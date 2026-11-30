@@ -22,6 +22,7 @@
     "#pipe": "./packages/pipe.ts",
     "#plugins": "./packages/plugins.ts",
     "#program-status": "./packages/program-status.ts",
-    "#trace/*": "./packages/trace/*.ts"
+    "#trace/*": "./packages/trace/*.ts",
+    "#forges": "./packages/forges.ts"
   }
 }
