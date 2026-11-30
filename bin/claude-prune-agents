@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 //
-// Remove completed background agents whose pull requests have all left the open
-// state.
+// Remove completed background agents whose pull requests or GitLab merge requests
+// have all left the open state.
 //
 // Completed agents (`claude agents`) accumulate indefinitely, and most of them
 // shipped a PR that has since merged. An agent is prunable when every PR it
@@ -19,6 +19,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { choose, log } from "#gum";
+import { type Host, mrRows, gitlabState, parseRemote, type Repo, slugHost, summaryMrRefs } from "#forges";
 import { writeAll } from "#pipe";
 
 const USAGE = [
@@ -84,16 +85,16 @@ export interface Worktree {
 // record of its branch.
 const WORKTREE = /^(.+)\/(?:\.worktrees|\.claude\/worktrees)\/([^/]+)/;
 
-// Worktrunk's central layout, <base>/.worktrees/<owner>/<repo>/<branch>.
-// Worktrunk sanitizes the slashes out of branch names, so exactly three
-// components after the marker separate it from a per-repo path.
-const CENTRAL_WORKTREE = /^(.+)\/\.worktrees\/([^/]+)\/([^/]+)\/([^/]+)\/?$/;
+// Worktrunk's central layout, <base>/.worktrees/<project path>/<branch>, where
+// the project path is owner/repo on GitHub and may nest subgroups on GitLab.
+// Worktrunk sanitizes the slashes out of branch names, so three or more
+// components after the marker separate it from a per-repo path. Components that
+// start with a dot are excluded so a nested .claude/worktrees stays per-repo.
+const CENTRAL_WORKTREE = /^(.+)\/\.worktrees\/((?:[^/.][^/]*\/)+[^/.][^/]*)\/([^/]+)\/?$/;
 
 export function splitWorktreePath(path: string): Worktree | undefined {
   const central = CENTRAL_WORKTREE.exec(path);
-  if (central) {
-    return { root: central[1], branch: central[4], slug: `${central[2]}/${central[3]}` };
-  }
+  if (central) return { root: central[1], branch: central[3], slug: central[2] };
   const match = WORKTREE.exec(path);
   return match ? { root: match[1], branch: match[2] } : undefined;
 }
@@ -137,12 +138,18 @@ export interface PrRef {
 
 const PR_URL = /github\.com\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/pull\/([0-9]+)/g;
 const BARE_REF = /#([0-9]+)/g;
+export const SIGIL: Record<Host, string> = { github: "#", gitlab: "!" };
 
-// Every PR reference in an agent's summary text. Full github.com URLs carry
-// their own repo, so a cross-repo link resolves against that repo. Bare #<n>
-// refs resolve against the agent's own repo, and are dropped when it has none,
-// since a bare number against the wrong repo would resolve to an unrelated PR.
-export function summaryPrRefs(summary: string, slug: string): PrRef[] {
+// Every PR reference in an agent's summary text, for the agent's own host only.
+// URLs carry their own repo, so a cross-repo link resolves against that repo.
+// Bare refs resolve against the agent's own repo, and are dropped when it has
+// none, since a bare number against the wrong repo would resolve to an
+// unrelated PR.
+export function summaryPrRefs(summary: string, slug: string, host: Host = "github"): PrRef[] {
+  return host === "gitlab" ? summaryMrRefs(summary, slug) : summaryGithubRefs(summary, slug);
+}
+
+function summaryGithubRefs(summary: string, slug: string): PrRef[] {
   const refs: PrRef[] = [];
   for (const match of summary.matchAll(PR_URL)) refs.push({ slug: match[1], number: match[2] });
   if (slug === "") return refs;
@@ -150,11 +157,11 @@ export function summaryPrRefs(summary: string, slug: string): PrRef[] {
   return refs;
 }
 
-export function prDisplay(prs: Pr[]): string {
+export function prDisplay(prs: Pr[], sigil = "#"): string {
   if (prs.length === 0) return "-";
   return prs
     .map((pr) =>
-      pr.state === "ERROR" ? "lookup failed" : `#${pr.number} ${pr.state.toLowerCase()}`,
+      pr.state === "ERROR" ? "lookup failed" : `${sigil}${pr.number} ${pr.state.toLowerCase()}`,
     )
     .join(", ");
 }
@@ -292,6 +299,7 @@ function isDirectory(path: string): boolean {
 }
 
 export interface Forge {
+  host: Host;
   // The <owner>/<repo> slug for a repo root, empty when there is none.
   slug(root: string): Promise<string>;
   branchPrs(slug: string, branch: string): Promise<Capture>;
@@ -304,6 +312,7 @@ export interface Forge {
 export function ghForge(): Forge {
   const slugs = new Map<string, string>();
   return {
+    host: "github",
     async slug(root: string): Promise<string> {
       if (root === "" || !isDirectory(root)) return "";
       const cached = slugs.get(root);
@@ -342,6 +351,69 @@ export function ghForge(): Forge {
   };
 }
 
+function remoteLookup(): (dir: string) => Promise<Repo | undefined> {
+  const remotes = new Map<string, Repo | undefined>();
+  return async (dir) => {
+    if (dir === "" || !isDirectory(dir)) return undefined;
+    if (remotes.has(dir)) return remotes.get(dir);
+    const origin = await lookup(["git", "-C", dir, "remote", "get-url", "origin"]);
+    const repo = origin.status === 0 ? parseRemote(origin.stdout) : undefined;
+    remotes.set(dir, repo);
+    return repo;
+  };
+}
+
+export function glabForge(remote = remoteLookup()): Forge {
+  return {
+    host: "gitlab",
+    async slug(root: string): Promise<string> {
+      const repo = await remote(root);
+      return repo?.host === "gitlab" ? repo.slug : "";
+    },
+    async branchPrs(slug: string, branch: string): Promise<Capture> {
+      const listing = await lookup([
+        "glab", "mr", "list", "--repo", slug, "--source-branch", branch, "--all", "--output", "json",
+      ]);
+      const rows = listing.status === 0 ? mrRows(listing.stdout) : undefined;
+      return rows === undefined ? { status: 1, stdout: "" } : { status: 0, stdout: rows };
+    },
+    async refState(slug: string, number: string): Promise<string> {
+      const view = await lookup(["glab", "mr", "view", number, "--repo", slug, "--output", "json"]);
+      if (view.status !== 0) return "";
+      try {
+        const payload: unknown = JSON.parse(view.stdout);
+        return isRecord(payload) ? gitlabState(payload.state) : "";
+      } catch {
+        return "";
+      }
+    },
+  };
+}
+
+export interface Forges {
+  github: Forge;
+  gitlab: Forge;
+  remote(dir: string): Promise<Repo | undefined>;
+}
+
+export function forges(): Forges {
+  const remote = remoteLookup();
+  return { github: ghForge(), gitlab: glabForge(remote), remote };
+}
+
+// The host comes from the first surviving checkout's origin. With every
+// checkout gone, a central worktree path still implies it through its depth.
+async function locateRepo(all: Forges, worktree: Worktree | undefined, root: string, dirs: string[]): Promise<Repo> {
+  let host: Host | undefined;
+  for (const dir of dirs) {
+    host = (await all.remote(dir))?.host;
+    if (host) break;
+  }
+  host ??= worktree?.slug ? slugHost(worktree.slug) : "github";
+  const slug = worktree?.slug ?? (await all[host].slug(root));
+  return { host, slug };
+}
+
 // Every PR an agent produced, in discovery order: the branch query first, then
 // the summary references. Refs that fail to resolve (issue numbers, another
 // repo's numbering) are dropped rather than treated as blocking.
@@ -366,7 +438,7 @@ export async function agentPrs(forge: Forge, slug: string, branch: string, summa
     }
   }
 
-  for (const ref of summaryPrRefs(summary, slug)) {
+  for (const ref of summaryPrRefs(summary, slug, forge.host)) {
     const key = `${ref.slug}#${ref.number}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -391,7 +463,7 @@ function readAgentState(id: string): AgentState {
   }
 }
 
-export async function classifyCandidate(forge: Forge, agent: Candidate, now: number): Promise<Row> {
+export async function classifyCandidate(all: Forges, agent: Candidate, now: number): Promise<Row> {
   const state = readAgentState(agent.id);
 
   // The worktree path is the branch signal, not cwd: a finished agent reports
@@ -400,15 +472,16 @@ export async function classifyCandidate(forge: Forge, agent: Candidate, now: num
   const root = worktree ? worktree.root : agent.cwd;
   const branch = worktree ? worktree.branch : "";
 
-  const slug = worktree?.slug ?? (await forge.slug(root));
-  const prs = await agentPrs(forge, slug, branch, state.summary);
+  const repo = await locateRepo(all, worktree, root, [state.worktreePath, agent.cwd]);
+  const forge = all[repo.host];
+  const prs = await agentPrs(forge, repo.slug, branch, state.summary);
   const decision = classifyAgent(prs.map((pr) => pr.state));
 
   return {
     id: agent.id,
     name: agent.name,
     age: formatAge(now - Math.trunc(agent.started / 1000)),
-    prs: prDisplay(prs),
+    prs: prDisplay(prs, SIGIL[repo.host]),
     action: decision.action,
     reason: decision.reason,
   };
@@ -605,7 +678,7 @@ export async function run(
   }
   if (candidates.length === 0) return { status: 0, stdout: "no completed agents\n", stderr: "" };
 
-  const forge = ghForge();
+  const forge = forges();
   const now = Math.floor(Date.now() / 1000);
   const scan = async () => {
     const scanned: Row[] = [];
