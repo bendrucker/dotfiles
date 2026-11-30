@@ -1,5 +1,5 @@
 [tools]
-go = "1.27.1"
+go = "1.27.4"
 "aqua:golangci/golangci-lint" = "2.14.0"
 "go:github.com/bendrucker/tailgate" = "0.0.0-20261125052933-88d34312cc79"
 "go:github.com/go-delve/delve/cmd/dlv" = "1.27.2"
