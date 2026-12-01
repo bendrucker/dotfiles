@@ -81,6 +81,13 @@ describe("splitWorktreePath", () => {
       branch: "feature-x",
       slug: "owner/repo",
     },
+    // A GitLab project path nests subgroups, so the branch is the last component.
+    {
+      path: "/src/.worktrees/group/sub/repo/feature-x",
+      root: "/src",
+      branch: "feature-x",
+      slug: "group/sub/repo",
+    },
   ])("$path splits into $root and $branch", ({ path, root, branch, slug }) => {
     expect(splitWorktreePath(path)).toStrictEqual(slug ? { root, branch, slug } : { root, branch });
   });
@@ -146,10 +153,34 @@ describe("summaryPrRefs", () => {
   test("finds nothing in a summary with no references", () => {
     expect(summaryPrRefs("nothing to see", "own/repo")).toEqual([]);
   });
+
+  test("ignores GitLab references for a GitHub agent", () => {
+    expect(summaryPrRefs("MR !12 and gitlab.com/g/p/-/merge_requests/3", "own/repo")).toEqual([]);
+  });
+});
+
+describe("summaryPrRefs on GitLab", () => {
+  test.each<{ name: string; summary: string; slug: string; expected: { slug: string; number: string }[] }>([
+    { name: "a bare ref", summary: "MR !1454 merged", slug: "g/app/api", expected: [{ slug: "g/app/api", number: "1454" }] },
+    { name: "a ref naming the own project", summary: "api!1451 is ready", slug: "g/app/api", expected: [{ slug: "g/app/api", number: "1451" }] },
+    { name: "a ref naming a sibling project", summary: "next: tenants!403", slug: "g/app/api", expected: [{ slug: "g/app/tenants", number: "403" }] },
+    { name: "a ref with a full path", summary: "g/infra/obs!28 green", slug: "g/app/api", expected: [{ slug: "g/infra/obs", number: "28" }] },
+    {
+      name: "a merge request URL",
+      summary: "https://gitlab.com/g/infra/obs/-/merge_requests/28",
+      slug: "g/app/api",
+      expected: [{ slug: "g/infra/obs", number: "28" }],
+    },
+    { name: "an issue ref", summary: "closes #12", slug: "g/app/api", expected: [] },
+    { name: "a bare ref with no repo", summary: "MR !7", slug: "", expected: [] },
+    { name: "a full path with no repo", summary: "g/infra/obs!28", slug: "", expected: [{ slug: "g/infra/obs", number: "28" }] },
+  ])("resolves $name", ({ summary, slug, expected }) => {
+    expect(summaryPrRefs(summary, slug, "gitlab")).toEqual(expected);
+  });
 });
 
 describe("prDisplay", () => {
-  test.each<{ name: string; prs: Pr[]; expected: string }>([
+  test.each<{ name: string; prs: Pr[]; sigil?: string; expected: string }>([
     { name: "renders a single dash for no PRs", prs: [], expected: "-" },
     {
       name: "lowercases the state beside the number",
@@ -164,8 +195,14 @@ describe("prDisplay", () => {
       ],
       expected: "lookup failed, #77 merged",
     },
-  ])("$name", ({ prs, expected }) => {
-    expect(prDisplay(prs)).toBe(expected);
+    {
+      name: "prefixes a GitLab MR with its sigil",
+      prs: [{ number: "5", state: "MERGED" }],
+      sigil: "!",
+      expected: "!5 merged",
+    },
+  ])("$name", ({ prs, sigil, expected }) => {
+    expect(prDisplay(prs, sigil)).toBe(expected);
   });
 });
 
@@ -338,6 +375,7 @@ describe("parseArguments", () => {
 describe("agentPrs", async () => {
   function forgeStub(overrides: Partial<Forge> = {}): Forge {
     return {
+      host: "github",
       slug: async () => "own/repo",
       branchPrs: async () => ({ status: 0, stdout: "" }),
       refState: async () => "",
@@ -413,6 +451,19 @@ describe("agentPrs", async () => {
     expect(await agentPrs(forge, "own/repo", "", "closes #4")).toEqual([]);
   });
 
+  test("reads only !<n> refs for a GitLab repo", async () => {
+    const views: string[] = [];
+    const forge = forgeStub({
+      host: "gitlab",
+      refState: async (slug, number) => {
+        views.push(`${slug}!${number}`);
+        return "MERGED";
+      },
+    });
+    expect(await agentPrs(forge, "g/app/api", "", "MR !7, issue #8")).toEqual([{ number: "7", state: "MERGED" }]);
+    expect(views).toEqual(["g/app/api!7"]);
+  });
+
   test("orders branch results ahead of summary references", async () => {
     const forge = forgeStub({
       branchPrs: async () => ({ status: 1, stdout: "" }),
@@ -460,6 +511,22 @@ case "$1 $2" in
       *flaky-branch*) exit 1 ;;
     esac
     ;;
+esac
+exit 0
+`;
+
+// `mr list` resolves a branch, `mr view` resolves a ref. glab answers in JSON.
+const GLAB_STUB = `#!/bin/sh
+${PROBE}printf '%s\\n' "$*" >> "$GLAB_LOG"
+case "$1 $2" in
+  "mr list")
+    case "$*" in
+      *merged-mr*) printf '[{"iid":5,"state":"merged"}]\\n' ;;
+      *open-mr*) printf '[{"iid":6,"state":"opened"}]\\n' ;;
+      *) printf '[]\\n' ;;
+    esac
+    ;;
+  "mr view") [ "$3" = "9" ] && printf '{"state":"merged"}\\n' || exit 1 ;;
 esac
 exit 0
 `;
@@ -578,6 +645,7 @@ beforeEach(() => {
   process.env.AGENTS_JSON = join(sandbox, "agents.json");
   process.env.CLAUDE_RM_LOG = join(sandbox, "removed.log");
   process.env.GH_LOG = join(sandbox, "gh.log");
+  process.env.GLAB_LOG = join(sandbox, "glab.log");
   process.env.GUM_LOG = join(sandbox, "gum.log");
   process.env.GUM_CHOOSE_INPUT = join(sandbox, "choose.in");
   process.env.CLAUDE_RM_STDIN = join(sandbox, "rm.stdin");
@@ -590,6 +658,7 @@ beforeEach(() => {
   for (const [name, script] of [
     ["claude", CLAUDE_STUB],
     ["gh", GH_STUB],
+    ["glab", GLAB_STUB],
     ["gum", GUM_STUB],
   ] as const) {
     writeStub(stubs, name, script);
@@ -614,6 +683,7 @@ beforeEach(() => {
   process.env.PATH = `${stubs}:${environment.PATH}`;
   probe("claude");
   probe("gh");
+  probe("glab");
   probe("gum");
 });
 
@@ -627,6 +697,7 @@ afterEach(() => {
     "CLAUDE_RM_EXIT",
     "GH_LOG",
     "GH_NO_SLUG",
+    "GLAB_LOG",
     "GUM_LOG",
     "GUM_PICK",
     "GUM_CHOOSE_INPUT",
@@ -665,6 +736,24 @@ describe("run --dry-run", () => {
 
   test("resolves a bare PR ref against the agent's own repo", async () => {
     expect((await run(["--dry-run"], false)).stdout).toContain("#77 merged");
+  });
+
+  // The worktrees are gone, so the subgroup depth of the path names GitLab.
+  test("resolves a GitLab agent's merge requests through glab", async () => {
+    const central = join(sandbox, ".worktrees", "group", "sub", "repo");
+    writeAgents([
+      { id: "glmerged", cwd: join(central, "merged-mr"), kind: "background", startedAt: 1, name: "gl merged", state: "done" },
+      { id: "glopen01", cwd: join(central, "open-mr"), kind: "background", startedAt: 1, name: "gl open", state: "done" },
+    ]);
+    writeState("glmerged", "", "MR !5 merged, follow-up !9 merged");
+    writeState("glopen01", "", "MR !6 open");
+
+    const outcome = await run(["--dry-run"], false);
+
+    expect(outcome.stdout).toMatch(/glmerged +gl merged +\S+ +!5 merged, !9 merged +stale +merged/);
+    expect(outcome.stdout).toMatch(/glopen01 +gl open +\S+ +!6 open +keep +open PR/);
+    expect(outcome.stdout).toContain("1 agent removable (1 kept)");
+    expect(ghCalls()).toEqual([]);
   });
 
   test("leaves agents that are not done alone", async () => {

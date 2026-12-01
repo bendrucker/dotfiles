@@ -12,7 +12,7 @@ coverage
 .vscode
 
 # Local settings for Claude Code
-.claude/settings.local.json
+**/.claude/settings.local.json
 .claude/scheduled_tasks.lock
 **/.claude/.cc-writes/
 CLAUDE.local.md

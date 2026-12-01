@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@bendrucker/oxlint-config": "0.1.2",
-    "oxlint": "1.95.0"
+    "oxlint": "1.96.0"
   },
   "imports": {
     "#harness": "./packages/harness/index.ts",
@@ -21,6 +21,8 @@
     "#worktree/*": "./packages/worktree/*.ts",
     "#pipe": "./packages/pipe.ts",
     "#plugins": "./packages/plugins.ts",
-    "#trace/*": "./packages/trace/*.ts"
+    "#program-status": "./packages/program-status.ts",
+    "#trace/*": "./packages/trace/*.ts",
+    "#forges": "./packages/forges.ts"
   }
 }
