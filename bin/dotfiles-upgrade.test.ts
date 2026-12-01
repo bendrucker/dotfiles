@@ -189,6 +189,8 @@ function runUpgrade(options: { path?: string; args?: string[]; env?: Record<stri
     env: {
       ...process.env,
       PATH: options.path ?? stubs,
+      // Unsandboxed, the plannotator step updates this machine's own binary.
+      HOME: sandbox,
       DOTFILES_HOME: home,
       XDG_STATE_HOME: state,
       THINGS_DATABASE: join(sandbox, "things.sqlite"),
@@ -496,6 +498,40 @@ describe("brew cleanup", () => {
     const run = runUpgrade();
     expect(run.status).toBe(0);
     expect(run.stderr).toContain("brew cleanup had issues");
+  });
+});
+
+describe("plannotator update", () => {
+  function plannotatorStub(body: string): string {
+    const bin = join(sandbox, ".local", "bin");
+    mkdirSync(bin, { recursive: true });
+    writeExecutable(join(bin, "plannotator"), body);
+    return join(sandbox, "plannotator-args");
+  }
+
+  test("runs the update where plannotator is installed", () => {
+    const args = plannotatorStub(`#!/bin/sh\nprintf '%s\\n' "$*" > '${join(sandbox, "plannotator-args")}'\n`);
+
+    const run = runUpgrade();
+    expect(run.status).toBe(0);
+    expect(readFileSync(args, "utf8")).toBe("update\n");
+  });
+
+  test("warns and carries on when the update fails", () => {
+    plannotatorStub("#!/bin/sh\nexit 1\n");
+    driftStub(`#!/bin/sh\n: > '${join(sandbox, "drifted")}'\n`);
+
+    const run = runUpgrade();
+    expect(run.status).toBe(0);
+    expect(run.stderr).toContain("plannotator update failed");
+    expect(filedTodos().length).toBe(0);
+    expect(existsSync(join(sandbox, "drifted"))).toBe(true);
+  });
+
+  test("skips the step where plannotator is not installed", () => {
+    const run = runUpgrade();
+    expect(run.status).toBe(0);
+    expect(run.stderr).not.toContain("plannotator");
   });
 });
 

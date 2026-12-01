@@ -2,8 +2,9 @@
 //
 // Nightly dotfiles sync and dependency upgrade, run unattended from launchd at
 // 3am (macos/mise.dotfiles-upgrade.toml). Syncs dotfiles, runs
-// scripts/install, cleans up Homebrew, reports packages no Brewfile declares,
-// and files a Things to-do on a failure nobody is awake to read.
+// scripts/install, cleans up Homebrew, updates plannotator, reports packages
+// no Brewfile declares, and files a Things to-do on a failure nobody is awake
+// to read.
 //
 // Takes no arguments.
 //
@@ -306,6 +307,25 @@ async function holdBackRootCasks(home: string): Promise<number> {
   });
 }
 
+// plannotator installs itself to ~/.local/bin, outside Homebrew and mise, and
+// its own auto-update is opt-in. A failed update keeps the old binary, so it
+// warns rather than filing.
+async function updatePlannotator(): Promise<void> {
+  const plannotator = join(process.env.HOME || homedir(), ".local", "bin", "plannotator");
+  if (!(await Bun.file(plannotator).exists())) return;
+  const status = await runInherited([
+    SPIN,
+    "--show-output",
+    "--show-error",
+    "--title",
+    "Updating plannotator",
+    "--",
+    plannotator,
+    "update",
+  ]);
+  if (status !== 0) await log("warn", "plannotator update failed");
+}
+
 function lockFile(): string {
   return join(stateDir(), `${JOB}.pid`);
 }
@@ -424,6 +444,8 @@ async function upgrade(home: string): Promise<number> {
   // Housekeeping after an install that already succeeded, so it changes no exit
   // code and files nothing.
   if (cleanup !== 0) await log("warn", "brew cleanup had issues");
+
+  await updatePlannotator();
 
   // Undeclared packages are reported and left installed. Nothing here removes
   // them: the install above already succeeded, a package no Brewfile names breaks
