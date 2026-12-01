@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { must, repoRoot } from "#harness";
 
 // A script mise has no task for never runs, and nothing says so. Each
-// <topic>/install.sh and <topic>/reload.sh is tied to the task that runs it.
-const scripts = must(["git", "ls-files", "--cached", "--others", "--exclude-standard", "*/install.sh", "*/reload.sh"], {
+// <topic>/install.sh, reload.sh, and upgrade.sh is tied to the task that runs it.
+const scripts = must(["git", "ls-files", "--cached", "--others", "--exclude-standard", "*/install.sh", "*/reload.sh", "*/upgrade.sh"], {
   cwd: repoRoot,
 })
   .split("\n")

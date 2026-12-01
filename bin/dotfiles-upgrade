@@ -2,8 +2,8 @@
 //
 // Nightly dotfiles sync and dependency upgrade, run unattended from launchd at
 // 3am (macos/mise.dotfiles-upgrade.toml). Syncs dotfiles, runs
-// scripts/install, cleans up Homebrew, reports packages no Brewfile declares,
-// and files a Things to-do on a failure nobody is awake to read.
+// scripts/install, runs each topic's upgrade task, reports packages no Brewfile
+// declares, and files a Things to-do on a failure nobody is awake to read.
 //
 // Takes no arguments.
 //
@@ -411,19 +411,14 @@ async function upgrade(home: string): Promise<number> {
     });
   }
 
-  const cleanup = await runInherited([
-    SPIN,
-    "--show-output",
-    "--show-error",
-    "--title",
-    "Running brew cleanup",
-    "--",
-    "brew",
-    "cleanup",
-  ]);
-  // Housekeeping after an install that already succeeded, so it changes no exit
-  // code and files nothing.
-  if (cleanup !== 0) await log("warn", "brew cleanup had issues");
+  // Each `<topic>:upgrade` task, for what only the nightly job moves forward.
+  // From / so no project config in the working directory adds tasks of its
+  // own. Housekeeping after an install that already succeeded, so a failure
+  // changes no exit code, files nothing, and stops none of the others.
+  const upgrades = await $`${SPIN} --show-output --show-error --title ${"Running topic upgrades"} -- mise run --continue-on-error ${"*:upgrade"}`
+    .cwd("/")
+    .nothrow();
+  if (upgrades.exitCode !== 0) await log("warn", "some topic upgrades had issues");
 
   // Undeclared packages are reported and left installed. Nothing here removes
   // them: the install above already succeeded, a package no Brewfile names breaks

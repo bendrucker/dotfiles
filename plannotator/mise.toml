@@ -1,0 +1,5 @@
+# plannotator installs itself to ~/.local/bin, outside Homebrew and mise, and
+# its own auto-update is opt-in. `update` reruns its installer with the last
+# install's flags. The Inbox agent keeps the old binary until it next starts.
+[tasks."plannotator:upgrade"]
+run = 'p="$HOME/.local/bin/plannotator"; [ ! -x "$p" ] || "$p" update </dev/null'
