@@ -250,7 +250,7 @@ beforeEach(() => {
   // new to the exec check every time. The launcher keeps that content constant.
   writeStub(join(stubs, "open"), `printf '%s\\n' "$2" >> '${opened}'`);
   stub("osascript", "#!/bin/sh\nexit 0\n");
-  // Unstubbed, `mise run` here runs this machine's own topic upgrades.
+  // Unstubbed, `mise run` here runs this machine's own topic updates.
   stub("mise", "#!/bin/sh\nexit 0\n");
   // A to-do names the machine it was filed from and is keyed on the hardware, so
   // both answers come from a stub rather than from whichever machine runs this.
@@ -443,7 +443,7 @@ describe("the install step", () => {
     expect(notes).toContain("mise install failed");
   });
 
-  test("stops before the topic upgrades and the drift check", () => {
+  test("stops before the topic updates and the drift check", () => {
     installStub(FAILING_INSTALL);
     stub("mise", `#!/bin/sh\n: > '${join(sandbox, "upgraded")}'\n`);
     driftStub(`#!/bin/sh\n: > '${join(sandbox, "drifted")}'\n`);
@@ -475,13 +475,13 @@ describe("the install step", () => {
   });
 });
 
-describe("topic upgrades", () => {
+describe("topic updates", () => {
   test("runs every topic's upgrade task, past any that fails", () => {
     const args = join(sandbox, "mise-args");
     stub("mise", `#!/bin/sh\nprintf '%s\\n' "$*" > '${args}'\n`);
 
     expect(runUpgrade().status).toBe(0);
-    expect(readFileSync(args, "utf8")).toBe("run --continue-on-error *:upgrade\n");
+    expect(readFileSync(args, "utf8")).toBe("run --continue-on-error *:update\n");
   });
 
   // Housekeeping after an install that already succeeded. Turning it into a
@@ -493,7 +493,7 @@ describe("topic upgrades", () => {
 
     const run = runUpgrade();
     expect(run.status).toBe(0);
-    expect(run.stderr).toContain("some topic upgrades had issues");
+    expect(run.stderr).toContain("some topic updates had issues");
     expect(filedTodos().length).toBe(0);
     expect(existsSync(join(sandbox, "drifted"))).toBe(true);
   });
