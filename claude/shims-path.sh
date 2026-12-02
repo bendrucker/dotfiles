@@ -1,8 +1,9 @@
 # shellcheck shell=sh
 # Claude Code's processes inherit install directories `mise activate` resolved
 # for the launching shell's cwd, so swap them for the shims, which resolve each
-# project's pin. The loop avoids word splitting, which zsh skips, because
-# CLAUDE_ENV_FILE runs this in the Bash tool's zsh after the snapshot.
+# project's pin. The loop avoids word splitting, which zsh skips, because a
+# SessionStart hook's CLAUDE_ENV_FILE sources this in the Bash tool's zsh after
+# the snapshot. Never export CLAUDE_ENV_FILE as this path: hooks write to it.
 __shims_data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
 __shims_path="$__shims_data/shims"
 __shims_rest="$PATH:"
