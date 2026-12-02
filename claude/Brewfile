@@ -1,5 +1,8 @@
 tap 'anthropics/tap', trusted: true
 tap 'lightpanda-io/browser', trusted: true
+# A forced `brew bundle` cleanup fails to untap rjyo/moshi while moshi-hook is
+# installed. Remove this line with migrations/202612020001-remove-moshi-hook.ts.
+tap 'rjyo/moshi', trusted: true
 tap 'steipete/tap', trusted: true
 
 cask 'anthropics/tap/ant'
