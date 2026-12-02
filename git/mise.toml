@@ -1,7 +1,9 @@
 [dotfiles]
 "~/.config/git/config" = "config"
 "~/.config/git/delta-catppuccin.gitconfig" = "delta-catppuccin.gitconfig"
-"~/.config/git/ignore" = "ignore"
+# A block in a regular file rather than a link: Claude Code appends its own
+# rules to the global excludes file, which would dirty the tracked one.
+"~/.config/git/ignore/dotfiles" = { source = "ignore", template = "tera" }
 # A copy rather than a link: theme-sync-delta rewrites its `features` line on
 # light/dark switches, which would dirty the tracked file through a link.
 "~/.config/git/delta-flavor.conf" = { source = "delta-flavor.conf", mode = "copy" }
