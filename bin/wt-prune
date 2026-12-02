@@ -22,8 +22,9 @@
 // branch so committed work is recoverable. A dirty tree with no open PR idle
 // past --archive-after (default 2w) is first snapshotted into
 // refs/archive/wt/<branch>/<date>, tracked and untracked files but not ignored
-// ones, then removed. A detached benchmark arm under tmp/arms/ is archived as
-// arms/<dir> the same way once idle for 3 days. Idle time is the newest of the
+// ones, then removed. A detached checkout under another checkout's tmp/ (a
+// benchmark arm, a lockfile regen) is archived as arms/<dir> the same way once
+// idle for 3 days. Idle time is the newest of the
 // tip commit, the worktree's creation, and its uncommitted edits.
 //
 // Interactive (-i / --interactive, standalone only): after the auto passes,
@@ -83,7 +84,6 @@ const DEFAULT_ARCHIVE_AFTER = "2w";
 
 // Benchmark arms are throwaway copies, so they go after days rather than weeks.
 export const ARM_IDLE = 3 * 86400;
-const ARM_PATH = "/tmp/arms/";
 
 export interface Options {
   dryRun: boolean;
@@ -258,8 +258,10 @@ export function classifyArm(idle: number | undefined): Decision {
   return { action: "keep", reason: "arm in use" };
 }
 
-export function isArm(path: string): boolean {
-  return path.includes(ARM_PATH);
+// Any tmp/ inside a checkout, not only the skills' tmp/arms/: sessions name
+// their own scratch dirs, and a nested checkout missed here pins its holder.
+export function isArm(path: string, worktrees: Worktree[]): boolean {
+  return worktrees.some((other) => path.startsWith(`${other.path}/tmp/`));
 }
 
 export function plural(count: number, noun: string): string {
@@ -517,7 +519,7 @@ async function armPass(
   explaining: boolean,
   gone: Set<string>,
 ): Promise<void> {
-  for (const worktree of detached(worktrees).filter((entry) => isArm(entry.path))) {
+  for (const worktree of detached(worktrees).filter((entry) => isArm(entry.path, worktrees))) {
     const decision: Decision = holdsWorktrees(worktree, worktrees, gone)
       ? { action: "keep", reason: "holds worktrees" }
       : classifyArm(await idleSecs(worktree));
