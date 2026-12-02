@@ -766,6 +766,41 @@ describe("prune (black box)", () => {
     expect(log("WT_REMOVE_LOG")).toBe("");
   });
 
+  // A repo renamed after a worktree was added leaves the worktree's .git file
+  // naming the old path, so every git command in it fails and both passes
+  // skipped it every night.
+  test.each<{ name: string; args: string[]; repaired: boolean }>([
+    { name: "a real run", args: [], repaired: true },
+    { name: "a dry run", args: ["--dry-run"], repaired: false },
+  ])("$name relinks a worktree whose main repo moved: $repaired", ({ args, repaired }) => {
+    oldCommit();
+    const path = join(sandbox, "elsewhere", "feature-x");
+    git(["-C", repo, "worktree", "add", "-q", "-b", "feature-x", path]);
+    const stale = `gitdir: ${join(sandbox, "renamed", ".git", "worktrees", "feature-x")}\n`;
+    writeFileSync(join(path, ".git"), stale);
+    mergedSurvivor();
+
+    expect(prune(args).status).toBe(0);
+    const gitfile = readFileSync(join(path, ".git"), "utf8");
+    if (repaired) expect(gitfile).toContain(join(repo, ".git", "worktrees", "feature-x"));
+    else expect(gitfile).toBe(stale);
+  });
+
+  test("removes a merged worktree nested inside another merged one, then the holder", () => {
+    listing([
+      worktree({ branch: "main", main: true, current: true, path: "/repo" }),
+      worktree({ branch: "outer", path: "/repo/.worktrees/outer" }),
+      worktree({ branch: "inner", path: "/repo/.worktrees/outer/.claude/worktrees/inner" }),
+    ]);
+    prStateIs("MERGED");
+    const result = prune([]);
+    expect(result.stdout).toBe("2 worktrees\n");
+    expect(log("WT_REMOVE_LOG").split("\n").filter(Boolean).map((line) => line.split(" ").at(-1))).toEqual([
+      "inner",
+      "outer",
+    ]);
+  });
+
   test("refuses a duration it cannot read instead of pruning differently", () => {
     mergedSurvivor();
     const result = prune(["--before", "30min"]);
