@@ -47,6 +47,15 @@ async function syncCall<T>(name: string, ...args: unknown[]): Promise<T> {
   return called.value;
 }
 
+// The relink also runs claude/local-settings.ts through the stubbed bun.
+function bunInstalls(): string {
+  return readLog("bun.log")
+    .split("\n")
+    .filter((line) => line.includes(" install "))
+    .map((line) => `${line}\n`)
+    .join("");
+}
+
 function readLog(name: string): string {
   try {
     return readFileSync(join(sandbox, name), "utf8");
@@ -758,7 +767,7 @@ describe("updatePlugins", () => {
 describe("installDependencies", () => {
   test("runs a frozen install at the root of the repo", async () => {
     expect(await syncCall("installDependencies", repo, process.env)).toBe(true);
-    expect(readLog("bun.log")).toBe(`${repo} install --frozen-lockfile\n`);
+    expect(bunInstalls()).toBe(`${repo} install --frozen-lockfile\n`);
   });
 
   test("warns when the install fails", async () => {
@@ -1152,7 +1161,7 @@ describe("sync", () => {
   ])("installs the repo's dependencies after the sync: $name", async ({ interactive }) => {
     expect(await syncCall("sync", repo, { interactive })).toBe(0);
     const log = output;
-    expect(readLog("bun.log")).toBe(`${repo} install --frozen-lockfile\n`);
+    expect(bunInstalls()).toBe(`${repo} install --frozen-lockfile\n`);
     expect(log.indexOf("Syncing Claude repository")).toBeLessThan(
       log.indexOf("Installing Claude repository dependencies"),
     );
@@ -1221,7 +1230,7 @@ describe("sync", () => {
     writeRepoSettings(settingsJson(HOOK, "changed"));
     expect(await syncCall("sync", repo)).toBe(1);
     expect(readLog("plugin.log")).toBe("");
-    expect(readLog("bun.log")).toBe("");
+    expect(bunInstalls()).toBe("");
   });
 });
 
