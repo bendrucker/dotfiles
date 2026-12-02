@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -15,6 +16,7 @@ import { fixture } from "#harness/fixture";
 import { call } from "#harness/call";
 import {
   claudeRepoHome,
+  deniedWrites,
   failureFields,
   failureFingerprint,
   repoRevision,
@@ -33,6 +35,7 @@ const environment = {
   XDG_STATE_HOME: process.env.XDG_STATE_HOME,
   THINGS_DATABASE: process.env.THINGS_DATABASE,
   CLAUDE_REPO_HOME: process.env.CLAUDE_REPO_HOME,
+  CLAUDECODE: process.env.CLAUDECODE,
 };
 
 // Every branch under test is a sequence of real git and CLI calls, so the
@@ -419,6 +422,8 @@ afterEach(() => {
   else process.env.THINGS_DATABASE = environment.THINGS_DATABASE;
   if (environment.CLAUDE_REPO_HOME === undefined) delete process.env.CLAUDE_REPO_HOME;
   else process.env.CLAUDE_REPO_HOME = environment.CLAUDE_REPO_HOME;
+  if (environment.CLAUDECODE === undefined) delete process.env.CLAUDECODE;
+  else process.env.CLAUDECODE = environment.CLAUDECODE;
   delete process.env.CLAUDE_PLUGIN_LOG;
   delete process.env.CLAUDE_UPDATE_FAILS;
   delete process.env.CLAUDE_UPDATE_FAILS_ONCE;
@@ -1229,7 +1234,62 @@ describe("sync", () => {
   });
 });
 
+describe("deniedWrites", () => {
+  test("passes over a directory that is not there", () => {
+    process.env.HOME = join(sandbox, "nowhere");
+
+    expect(deniedWrites(join(sandbox, "missing"))).toEqual([]);
+  });
+
+  test.skipIf(ignoresModes)("names the git directory it cannot write", () => {
+    process.env.HOME = join(sandbox, "nowhere");
+    chmodSync(join(repo, ".git"), 0o555);
+    try {
+      expect(deniedWrites(repo)).toEqual([join(repo, ".git")]);
+    } finally {
+      chmodSync(join(repo, ".git"), 0o755);
+    }
+  });
+
+  test("leaves no probe behind", () => {
+    process.env.HOME = join(sandbox, "nowhere");
+
+    expect(deniedWrites(repo)).toEqual([]);
+    expect(git("status", "--porcelain", "--ignored")).toBe("");
+  });
+});
+
 describe("main", () => {
+  // A sandboxed run fails at the first git write, after which every later step
+  // fails too and the to-do lists all of them.
+  describe.skipIf(ignoresModes)("when it cannot write the clone", () => {
+    beforeEach(() => {
+      process.env.CLAUDE_REPO_HOME = repo;
+      chmodSync(join(repo, ".git"), 0o555);
+    });
+
+    afterEach(() => {
+      chmodSync(join(repo, ".git"), 0o755);
+    });
+
+    test("stops before any step and files a to-do", async () => {
+      delete process.env.CLAUDECODE;
+
+      expect(await syncCall("main", ["--full"])).toBe(1);
+      expect(output).not.toContain("Syncing Claude repository");
+      expect(output).toContain("run `claude-sync` as the whole Bash command");
+      expect(todoCount()).toBe(1);
+    });
+
+    test("files nothing when a Claude Code session ran it", async () => {
+      process.env.CLAUDECODE = "1";
+
+      expect(await syncCall("main", ["--full"])).toBe(1);
+      expect(output).toContain("run `claude-sync` as the whole Bash command");
+      expect(todoCount()).toBe(0);
+    });
+  });
+
   // The whole run is captured as it happens, and a failure files a Things to-do
   // built from that log.
   test("files a to-do built from the captured log when the sync fails", async () => {
