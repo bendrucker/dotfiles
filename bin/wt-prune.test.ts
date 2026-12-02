@@ -421,12 +421,26 @@ describe("classifyArm", () => {
     expect(classifyArm(idle)).toEqual(expected);
   });
 
+  const checkouts = ["/src/o/streamdown", "/src/.worktrees/o/streamdown/feature"].map((path): Worktree => ({
+    kind: "worktree",
+    branch: "",
+    path,
+    isMain: false,
+    isCurrent: false,
+    timestamp: 0,
+    clean: true,
+    onRemote: false,
+    mainState: "",
+  }));
+
   test.each<{ path: string; arm: boolean }>([
     { path: "/src/o/streamdown/tmp/arms/base", arm: true },
+    { path: "/src/.worktrees/o/streamdown/feature/tmp/arm-base", arm: true },
     { path: "/src/o/streamdown/.worktrees/agent-1", arm: false },
-    { path: "/src/o/streamdown/tmp/armsx/base", arm: false },
+    { path: "/src/o/streamdown/tmpx/base", arm: false },
+    { path: "/Users/me/tmp/scratch", arm: false },
   ])("isArm($path) is $arm", ({ path, arm }) => {
-    expect(isArm(path)).toBe(arm);
+    expect(isArm(path, checkouts)).toBe(arm);
   });
 });
 
@@ -761,6 +775,23 @@ describe("prune (black box)", () => {
       worktree({ branch: "main", main: true, current: true, path: repo }),
       worktree({ branch: "", path: arm, dirty: true }),
     ]);
+    const result = prune(["--dry-run", "--before"]);
+    expect(result.stdout).toContain("arm in use");
+    expect(log("WT_REMOVE_LOG")).toBe("");
+  });
+
+  // A scratch checkout outside tmp/arms/ was never judged, so it pinned the
+  // worktree holding it forever.
+  test("judges a detached checkout under another worktree's tmp/ as an arm", () => {
+    const path = dirtySurvivor();
+    const arm = join(path, "tmp", "arm-base");
+    git(["-C", repo, "worktree", "add", "-q", "--detach", arm]);
+    listing([
+      worktree({ branch: "main", main: true, current: true, path: repo }),
+      worktree({ branch: "feature-x", path, dirty: true }),
+      worktree({ branch: "", path: arm, dirty: true }),
+    ]);
+    prStateIs("MERGED");
     const result = prune(["--dry-run", "--before"]);
     expect(result.stdout).toContain("arm in use");
     expect(log("WT_REMOVE_LOG")).toBe("");
