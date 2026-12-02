@@ -6,3 +6,9 @@
 # so the tools it installs are on $PATH for each of them.
 [tasks.bootstrap]
 depends = ["*:install"]
+
+# Deletes tool versions no tracked config selects, after forgetting configs
+# whose files are gone, such as a removed worktree's. A tool dropped from a
+# topic's mise.toml needs no migration. The reshim clears its shims.
+[tasks."mise:update"]
+run = "mise prune --yes && mise reshim"

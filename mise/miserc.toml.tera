@@ -1,8 +1,6 @@
 # Selects which of this repo's mise modules load on this machine. A module is a
 # topic's mise.<env>.toml, which loads only while <env> is in the list below.
-# Each module declares a LaunchAgent that must not be applied here, either
-# because its program is missing or because applying it would kill the run
-# doing the applying.
+# Each module declares a LaunchAgent that only some machines can run.
 #
 # A template error falls back to the raw text, which is not valid TOML and stops
 # every mise command, so each filter that can throw sits behind a test.
@@ -38,9 +36,4 @@ env = [
   # The nightly jobs need ~/.dotfiles to be a clone of its own. A symlink means
   # it points into a development checkout they must not sync or prune.
   {% if standalone %}"dotfiles-standalone",{% endif %}
-
-  # mise boots out an agent whose plist changed, and that kills the job's whole
-  # process tree. The nightly run applies agents through scripts/install, so it
-  # leaves its own agent out and the next interactive install updates it.
-  {% if standalone and get_env(name="DOTFILES_JOB", default="") != "dotfiles-upgrade" %}"dotfiles-upgrade",{% endif %}
 ]
