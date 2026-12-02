@@ -1,0 +1,146 @@
+#!/usr/bin/env bun
+//
+// Converge this machine on the dotfiles default branch within minutes of a
+// merge, so merging a PR is the approval for the installs and removals it
+// declares. Runs every 5 minutes from launchd
+// (macos/mise.dotfiles-standalone.toml).
+//
+// Each tick reads the branch head from the remote over HTTPS and exits when the
+// checkout already matches it. Otherwise it syncs and runs scripts/install with
+// Homebrew upgrades off. Packages and tools install at the versions the tree
+// declares, and the 3am job still moves them forward.
+//
+// Each tick's outcome is written to $XDG_STATE_HOME/dotfiles/dotfiles-converge.json,
+// where a session without a terminal on this machine can read it.
+//
+// Takes no arguments. DOTFILES_HOME (default ~/.dotfiles) selects the tree.
+
+import { $ } from "bun";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { log } from "#gum";
+import { logExcerpt } from "#jobs/excerpt";
+import { reportFailure, reportSuccess } from "#jobs/report";
+import { stateDir } from "#jobs/state";
+import { defaultBranch, gitQuiet, httpsEnv, reviewBlocking } from "#jobs/sync-gate";
+import { z } from "zod";
+import { acquireLock } from "./dotfiles-upgrade";
+
+const JOB = "dotfiles-converge";
+const LOG_TAIL_LINES = 100;
+const SPIN = join(dirname(realpathSync(import.meta.path)), "spin");
+
+const Outcome = z.enum(["current", "converged", "failed", "held", "dirty", "locked", "offline"]);
+const State = z.object({ outcome: Outcome, local: z.string(), remote: z.string(), at: z.string() });
+export type State = z.infer<typeof State>;
+type Outcome = z.infer<typeof Outcome>;
+
+// What a tick does, from the two heads and the last tick's record. A merge that
+// failed to converge is held until the branch moves again: retrying it every 5
+// minutes would rerun the same failing install, and the 3am job retries it with
+// its own report.
+export function plan(local: string, remote: string, last: State | null): "skip" | "hold" | "converge" {
+  if (remote === "" || remote === local) return "skip";
+  if (last?.outcome === "failed" && last.remote === remote) return "hold";
+  return "converge";
+}
+
+function statePath(): string {
+  return join(stateDir(), `${JOB}.json`);
+}
+
+export function readState(path = statePath()): State | null {
+  try {
+    return State.parse(JSON.parse(readFileSync(path, "utf8")));
+  } catch {
+    return null;
+  }
+}
+
+function writeState(state: State): void {
+  mkdirSync(stateDir(), { recursive: true });
+  writeFileSync(statePath(), `${JSON.stringify(state, null, 2)}\n`);
+}
+
+async function remoteHead(home: string, branch: string): Promise<string> {
+  const listed = await $`git -C ${home} ls-remote origin ${`refs/heads/${branch}`} < /dev/null`
+    .env({ ...process.env, ...(await httpsEnv()) })
+    .nothrow()
+    .quiet();
+  if (listed.exitCode !== 0) return "";
+  return listed.stdout.toString().split(/\s/)[0] ?? "";
+}
+
+async function step(cmd: string[], env: Record<string, string> = {}): Promise<{ status: number; output: string }> {
+  const child = await $`${cmd} 2>&1`.env({ ...process.env, ...env }).nothrow();
+  return { status: child.exitCode, output: child.stdout.toString() + child.stderr.toString() };
+}
+
+async function converge(home: string, remote: string): Promise<number> {
+  await log("info", `Converging on ${remote.slice(0, 12)}`);
+  const sync = await step([SPIN, "--show-output", "--show-error", "--title", "Syncing dotfiles", "--", join(home, "bin", "dotfiles-sync")]);
+  const install =
+    sync.status === 0
+      ? await step([join(home, "scripts", "install")], { HOMEBREW_BUNDLE_NO_UPGRADE: "1", HOMEBREW_NO_AUTO_UPDATE: "1" })
+      : sync;
+  if (install.status === 0) {
+    reportSuccess(JOB);
+    return 0;
+  }
+
+  await log("error", sync.status === 0 ? "install failed" : "sync failed");
+  await reportFailure({
+    job: JOB,
+    title: "Dotfiles converge failed",
+    command: sync.status === 0 ? join(home, "scripts", "install") : "dotfiles-sync",
+    output: logExcerpt(install.output, LOG_TAIL_LINES),
+    revision: remote.slice(0, 12),
+    extraMeta: "",
+    outputHeading: "Error Output",
+    // One to-do per merge that broke, rather than one per tick.
+    fingerprint: remote,
+  });
+  return 1;
+}
+
+export async function run(): Promise<number> {
+  const home = process.env.DOTFILES_HOME || join(process.env.HOME || homedir(), ".dotfiles");
+  const branch = await defaultBranch(home);
+  const local = (await gitQuiet(["rev-parse", "HEAD"], home)).stdout.trim();
+  const remote = await remoteHead(home, branch);
+  const record = (outcome: Outcome) => writeState({ outcome, local, remote, at: new Date().toISOString() });
+
+  const last = readState();
+  const action = plan(local, remote, last);
+  if (action === "skip") {
+    record(remote === "" ? "offline" : "current");
+    return 0;
+  }
+  if (action === "hold") {
+    record("held");
+    return 0;
+  }
+
+  // A dirty tree is the nightly sync gate's to report. Reporting it here too
+  // would file it every 5 minutes.
+  if ((await reviewBlocking(home, branch)).length > 0) {
+    record("dirty");
+    return 0;
+  }
+
+  // The nightly job's lock, so the two never run an install at once. A tick
+  // that finds it held tries again on the next one.
+  if (acquireLock() !== null) {
+    record("locked");
+    return 0;
+  }
+
+  const status = await converge(home, remote);
+  record(status === 0 ? "converged" : "failed");
+  return status;
+}
+
+if (import.meta.main) {
+  process.exit(await run());
+}

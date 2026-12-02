@@ -6,8 +6,8 @@
 # HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS. See
 # homebrew/CLAUDE.md.
 
-# The nightly job has no terminal for the sudo an upgrade can need, managed or
-# not. A hand run does, and keeps Homebrew's default.
-[ "${DOTFILES_JOB-}" = "dotfiles-upgrade" ] && exit 0
+# The unattended jobs have no terminal for the sudo an upgrade can need, managed
+# or not. A hand run does, and keeps Homebrew's default.
+case "${DOTFILES_JOB-}" in dotfiles-upgrade | dotfiles-converge) exit 0 ;; esac
 
 exec "$(dirname "$0")/brew-managed-machine" "$@"

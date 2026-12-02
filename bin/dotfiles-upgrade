@@ -317,7 +317,7 @@ const O_EXLOCK = 0x20;
 // The kernel drops the lock when its holder exits, however it exits, so a
 // leftover file holds nothing. A lock that cannot be taken lets the run go
 // ahead, since missing a night costs more than the rare overlap.
-function acquireLock(): string | null {
+export function acquireLock(): string | null {
   if (process.platform !== "darwin") return null;
   const path = lockFile();
   let fd: number;

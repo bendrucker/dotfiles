@@ -52,3 +52,15 @@ stdout_path = "/tmp/session-index-compact.log"
 stderr_path = "/tmp/session-index-compact.log"
 restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
 environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+
+# Installs what a merge declares within minutes of it, so a merged PR replaces a
+# hand-run install. It shares the nightly job's lock and DOTFILES_JOB handling.
+[bootstrap.macos.launchd.agents.dotfiles-converge]
+program = "/bin/zsh"
+args = ["-lc", "$HOME/.dotfiles/bin/dotfiles-converge"]
+start_interval = 300
+process_type = "Background"
+stdout_path = "/tmp/dotfiles-converge.log"
+stderr_path = "/tmp/dotfiles-converge.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
+environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", DOTFILES_JOB = "dotfiles-converge" }
