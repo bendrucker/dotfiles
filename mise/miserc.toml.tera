@@ -40,7 +40,8 @@ env = [
   {% if standalone %}"dotfiles-standalone",{% endif %}
 
   # mise boots out an agent whose plist changed, and that kills the job's whole
-  # process tree. The nightly run applies agents through scripts/install, so it
-  # leaves its own agent out and the next interactive install updates it.
-  {% if standalone and get_env(name="DOTFILES_JOB", default="") != "dotfiles-upgrade" %}"dotfiles-upgrade",{% endif %}
+  # process tree. The nightly and converge runs apply agents through
+  # scripts/install, so they leave their own module out and the next
+  # interactive install updates it.
+  {% if standalone and get_env(name="DOTFILES_JOB", default="") not in ["dotfiles-upgrade", "dotfiles-converge"] %}"dotfiles-upgrade",{% endif %}
 ]
