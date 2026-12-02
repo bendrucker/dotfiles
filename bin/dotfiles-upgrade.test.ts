@@ -250,8 +250,8 @@ beforeEach(() => {
   // new to the exec check every time. The launcher keeps that content constant.
   writeStub(join(stubs, "open"), `printf '%s\\n' "$2" >> '${opened}'`);
   stub("osascript", "#!/bin/sh\nexit 0\n");
-  // Unstubbed, a `brew cleanup` here runs against this machine's Homebrew cache.
-  stub("brew", "#!/bin/sh\nexit 0\n");
+  // Unstubbed, `mise run` here runs this machine's own topic updates.
+  stub("mise", "#!/bin/sh\nexit 0\n");
   // A to-do names the machine it was filed from and is keyed on the hardware, so
   // both answers come from a stub rather than from whichever machine runs this.
   stub("scutil", `#!/bin/sh\nprintf '%s\\n' '${MACHINE}'\n`);
@@ -443,13 +443,13 @@ describe("the install step", () => {
     expect(notes).toContain("mise install failed");
   });
 
-  test("stops before brew cleanup and the drift check", () => {
+  test("stops before the topic updates and the drift check", () => {
     installStub(FAILING_INSTALL);
-    stub("brew", `#!/bin/sh\n: > '${join(sandbox, "cleaned")}'\n`);
+    stub("mise", `#!/bin/sh\n: > '${join(sandbox, "upgraded")}'\n`);
     driftStub(`#!/bin/sh\n: > '${join(sandbox, "drifted")}'\n`);
 
     runUpgrade();
-    expect(existsSync(join(sandbox, "cleaned"))).toBe(false);
+    expect(existsSync(join(sandbox, "upgraded"))).toBe(false);
     expect(existsSync(join(sandbox, "drifted"))).toBe(false);
   });
 
@@ -475,27 +475,27 @@ describe("the install step", () => {
   });
 });
 
-describe("brew cleanup", () => {
+describe("topic updates", () => {
+  test("runs every topic's upgrade task, past any that fails", () => {
+    const args = join(sandbox, "mise-args");
+    stub("mise", `#!/bin/sh\nprintf '%s\\n' "$*" > '${args}'\n`);
+
+    expect(runUpgrade().status).toBe(0);
+    expect(readFileSync(args, "utf8")).toBe("run --continue-on-error *:update\n");
+  });
+
   // Housekeeping after an install that already succeeded. Turning it into a
   // failure would file a to-do and abort the drift check for something that
   // broke nothing.
-  test("warns and carries on when cleanup fails", () => {
-    stub("brew", "#!/bin/sh\nexit 5\n");
+  test("warns and carries on when an upgrade fails", () => {
+    stub("mise", "#!/bin/sh\nexit 5\n");
     driftStub(`#!/bin/sh\n: > '${join(sandbox, "drifted")}'\n`);
 
     const run = runUpgrade();
     expect(run.status).toBe(0);
-    expect(run.stderr).toContain("brew cleanup had issues");
+    expect(run.stderr).toContain("some topic updates had issues");
     expect(filedTodos().length).toBe(0);
     expect(existsSync(join(sandbox, "drifted"))).toBe(true);
-  });
-
-  test("carries on when brew is not installed at all", () => {
-    rmSync(join(stubs, "brew"));
-
-    const run = runUpgrade();
-    expect(run.status).toBe(0);
-    expect(run.stderr).toContain("brew cleanup had issues");
   });
 });
 

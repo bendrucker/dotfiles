@@ -30,3 +30,6 @@ trace_begin "brew bundle"
 brew bundle
 trace_end
 """
+
+[tasks."homebrew:update"]
+run = "brew cleanup"

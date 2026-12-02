@@ -76,6 +76,10 @@ Add a `<topic>:reload` task, running `reload.sh` with `timeout = "60s"`, only fo
 
 Exit 0 without doing anything when the tool is not installed or not running.
 
+## Updates
+
+Add a `<topic>:update` task for a step only the nightly job should run, like moving forward a tool that Homebrew and mise don't upgrade. `bin/dotfiles-upgrade` runs every one after a successful install and only warns on a failure. Put a one-line step in the task's `run`, and a longer one in `<topic>/update.sh`. Exit 0 when the tool is not installed, and never restart a server from one.
+
 ## Tests
 
 Put a test beside what it covers, named after it: `scripts/install-taps.test.ts` covers `scripts/install-taps`. Test shell scripts from TypeScript with `#harness`. Run `bun run test` to match the `bun` job, since bare `bun test` runs files serially. It points `GIT_CONFIG_GLOBAL` at `/dev/null` so fixture commits never reach your signing agent, and keeps that out of `bunfig.toml` because the integration tests read the installed git config. It records each file's duration in `tmp/test-timings.json` and starts the slowest files first on the next run. Run `mise run lint` to match the `lint` job.
