@@ -435,6 +435,19 @@ describe("installedPlugins", () => {
     expect(await ids()).toEqual(["installed@market", "missing@market"]);
   });
 
+  // Claude Code lists its bundled plugins at user scope with no installPath.
+  test("leaves out a listed plugin with no payload", async () => {
+    writeList([
+      record("installed@market", payload("market", "installed", "1.0.0")),
+      { id: "cc-plugin-privacy@builtin", scope: "user", enabled: true },
+    ]);
+    writeSettings({ enabledPlugins: { "installed@market": true } });
+
+    const read = await installedPlugins();
+    if (!read.ok) throw new Error(read.reason);
+    expect(read.plugins.map((plugin) => plugin.id)).toEqual(["installed@market"]);
+  });
+
   test("fails when the CLI could not be read", async () => {
     process.env.CLAUDE_LIST_STATUS = "1";
     expect((await installedPlugins()).ok).toBe(false);

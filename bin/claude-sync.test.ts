@@ -125,7 +125,7 @@ const claudeStub = [
 
 interface Listed {
   id: string;
-  installPath: string;
+  installPath?: string;
   scope?: string;
 }
 
@@ -471,6 +471,20 @@ describe("prunePlugins", () => {
     ]);
     writeSettings({ "alpha@first": true });
     writeInstalled(["gamma@first"]);
+
+    expect(await syncCall("prunePlugins", process.env)).toBe(true);
+    expect(readLog("plugin.log")).toBe("prune\n");
+  });
+
+  // Claude Code lists its bundled plugins at user scope with no installPath,
+  // and `claude plugin uninstall` reports each one as not installed.
+  test("leaves a builtin plugin alone", async () => {
+    writePluginList([
+      { id: "alpha@first", installPath: payload("first", "alpha", "1.0.0") },
+      { id: "cc-plugin-privacy@builtin" },
+    ]);
+    writeSettings({ "alpha@first": true });
+    process.env.CLAUDE_UNINSTALL_FAILS = "cc-plugin-privacy@builtin";
 
     expect(await syncCall("prunePlugins", process.env)).toBe(true);
     expect(readLog("plugin.log")).toBe("prune\n");
