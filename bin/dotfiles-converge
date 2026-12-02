@@ -73,8 +73,8 @@ async function remoteHead(home: string, branch: string): Promise<string> {
 }
 
 async function step(cmd: string[], env: Record<string, string> = {}): Promise<{ status: number; output: string }> {
-  const run = await $`${cmd} 2>&1`.env({ ...process.env, ...env }).nothrow();
-  return { status: run.exitCode, output: run.stdout.toString() + run.stderr.toString() };
+  const child = await $`${cmd} 2>&1`.env({ ...process.env, ...env }).nothrow();
+  return { status: child.exitCode, output: child.stdout.toString() + child.stderr.toString() };
 }
 
 async function converge(home: string, remote: string): Promise<number> {
