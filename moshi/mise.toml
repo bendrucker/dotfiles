@@ -1,7 +1,0 @@
-[dotfiles]
-"~/.config/moshi/config.toml" = "config.toml"
-
-[tasks."moshi:reload"]
-run = "if command -v bun >/dev/null; then bun moshi/reload.ts; fi"
-dir = "{{config_root}}/.."
-timeout = "60s"

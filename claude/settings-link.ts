@@ -1,4 +1,4 @@
-// herdr and moshi write ~/.claude/settings.json by replacing it, which leaves
+// herdr writes ~/.claude/settings.json by replacing it, which leaves
 // Claude reading a file the repo no longer reaches.
 
 import { $ } from "bun";
