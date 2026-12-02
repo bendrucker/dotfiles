@@ -2,7 +2,8 @@
 //
 // Converge this machine on the dotfiles default branch within minutes of a
 // merge, so merging a PR is the approval for the installs and removals it
-// declares. Runs every 5 minutes from launchd (macos/mise.dotfiles-upgrade.toml).
+// declares. Runs every 5 minutes from launchd
+// (macos/mise.dotfiles-standalone.toml).
 //
 // Each tick reads the branch head from the remote over HTTPS and exits when the
 // checkout already matches it. Otherwise it syncs and runs scripts/install with

@@ -47,6 +47,15 @@ async function syncCall<T>(name: string, ...args: unknown[]): Promise<T> {
   return called.value;
 }
 
+// The relink also runs claude/local-settings.ts through the stubbed bun.
+function bunInstalls(): string {
+  return readLog("bun.log")
+    .split("\n")
+    .filter((line) => line.includes(" install "))
+    .map((line) => `${line}\n`)
+    .join("");
+}
+
 function readLog(name: string): string {
   try {
     return readFileSync(join(sandbox, name), "utf8");
@@ -128,7 +137,7 @@ const claudeStub = [
 
 interface Listed {
   id: string;
-  installPath: string;
+  installPath?: string;
   scope?: string;
 }
 
@@ -464,6 +473,20 @@ describe("prunePlugins", () => {
     expect(readLog("plugin.log")).toBe("prune\n");
   });
 
+  // Claude Code lists its bundled plugins at user scope with no installPath,
+  // and `claude plugin uninstall` reports each one as not installed.
+  test("leaves a builtin plugin alone", async () => {
+    writePluginList([
+      { id: "alpha@first", installPath: payload("first", "alpha", "1.0.0") },
+      { id: "cc-plugin-privacy@builtin" },
+    ]);
+    writeSettings({ "alpha@first": true });
+    process.env.CLAUDE_UNINSTALL_FAILS = "cc-plugin-privacy@builtin";
+
+    expect(await syncCall("prunePlugins", process.env)).toBe(true);
+    expect(readLog("plugin.log")).toBe("prune\n");
+  });
+
   // The prune follows the uninstalls, so a dependency only the removed plugin
   // named is no longer needed by the time it looks.
   test("prunes dependencies after uninstalling", async () => {
@@ -744,7 +767,7 @@ describe("updatePlugins", () => {
 describe("installDependencies", () => {
   test("runs a frozen install at the root of the repo", async () => {
     expect(await syncCall("installDependencies", repo, process.env)).toBe(true);
-    expect(readLog("bun.log")).toBe(`${repo} install --frozen-lockfile\n`);
+    expect(bunInstalls()).toBe(`${repo} install --frozen-lockfile\n`);
   });
 
   test("warns when the install fails", async () => {
@@ -1138,7 +1161,7 @@ describe("sync", () => {
   ])("installs the repo's dependencies after the sync: $name", async ({ interactive }) => {
     expect(await syncCall("sync", repo, { interactive })).toBe(0);
     const log = output;
-    expect(readLog("bun.log")).toBe(`${repo} install --frozen-lockfile\n`);
+    expect(bunInstalls()).toBe(`${repo} install --frozen-lockfile\n`);
     expect(log.indexOf("Syncing Claude repository")).toBeLessThan(
       log.indexOf("Installing Claude repository dependencies"),
     );
@@ -1207,7 +1230,7 @@ describe("sync", () => {
     writeRepoSettings(settingsJson(HOOK, "changed"));
     expect(await syncCall("sync", repo)).toBe(1);
     expect(readLog("plugin.log")).toBe("");
-    expect(readLog("bun.log")).toBe("");
+    expect(bunInstalls()).toBe("");
   });
 });
 

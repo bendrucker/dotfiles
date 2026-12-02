@@ -1,9 +1,29 @@
+# The nightly jobs need ~/.dotfiles to be a clone of its own. A symlink means it
+# points into a development checkout they must not sync or prune.
+#
+# mise boots out an agent whose plist changed, which kills the job's whole
+# process tree. restart_when runs only while the job is running, and its check
+# never passes, so an apply leaves a running job and its old plist alone. The
+# next apply after the job exits updates it. That covers the nightly job, whose
+# own scripts/install applies these agents.
+[bootstrap.macos.launchd.agents.dotfiles-upgrade]
+program = "/bin/zsh"
+args = ["-lc", "$HOME/.dotfiles/bin/dotfiles-upgrade"]
+start_calendar_interval = { hour = 3, minute = 0 }
+stdout_path = "/tmp/dotfiles-upgrade.log"
+stderr_path = "/tmp/dotfiles-upgrade.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
+# DOTFILES_JOB reaches the scripts/install this job runs, where
+# scripts/brew-leave-self-updating reads it.
+environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", DOTFILES_JOB = "dotfiles-upgrade" }
+
 [bootstrap.macos.launchd.agents.claude-sync]
 program = "/bin/zsh"
 args = ["-lc", "$HOME/.dotfiles/bin/claude-sync --full"]
 start_calendar_interval = { hour = 3, minute = 30 }
 stdout_path = "/tmp/claude-sync.log"
 stderr_path = "/tmp/claude-sync.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
 environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
 
 [bootstrap.macos.launchd.agents.agent-prune]
@@ -12,6 +32,7 @@ args = ["-lc", "$HOME/.dotfiles/bin/agent-prune"]
 start_calendar_interval = { hour = 3, minute = 45 }
 stdout_path = "/tmp/agent-prune.log"
 stderr_path = "/tmp/agent-prune.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
 environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
 
 [bootstrap.macos.launchd.agents.worktree-prune]
@@ -20,6 +41,7 @@ args = ["-lc", "$HOME/.dotfiles/bin/worktree-prune"]
 start_calendar_interval = { hour = 4, minute = 0 }
 stdout_path = "/tmp/worktree-prune.log"
 stderr_path = "/tmp/worktree-prune.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
 environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
 
 [bootstrap.macos.launchd.agents.session-index-compact]
@@ -28,4 +50,17 @@ args = ["-lc", "$HOME/.dotfiles/bin/session-index-compact"]
 start_calendar_interval = { weekday = 0, hour = 4, minute = 30 }
 stdout_path = "/tmp/session-index-compact.log"
 stderr_path = "/tmp/session-index-compact.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
 environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+
+# Installs what a merge declares within minutes of it, so a merged PR replaces a
+# hand-run install. It shares the nightly job's lock and DOTFILES_JOB handling.
+[bootstrap.macos.launchd.agents.dotfiles-converge]
+program = "/bin/zsh"
+args = ["-lc", "$HOME/.dotfiles/bin/dotfiles-converge"]
+start_interval = 300
+process_type = "Background"
+stdout_path = "/tmp/dotfiles-converge.log"
+stderr_path = "/tmp/dotfiles-converge.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
+environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", DOTFILES_JOB = "dotfiles-converge" }

@@ -9,7 +9,7 @@ const FILE = "user/settings.json";
 let box: Sandbox;
 let repo: string;
 let output: string;
-const environment = { HOME: process.env.HOME, PATH: process.env.PATH };
+const environment = { HOME: process.env.HOME, PATH: process.env.PATH, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, XDG_STATE_HOME: process.env.XDG_STATE_HOME };
 
 const MODULE = join(import.meta.dir, "settings-link.ts");
 
@@ -58,6 +58,8 @@ beforeEach(() => {
   stubGum(box);
   process.env.HOME = box.dir;
   process.env.PATH = `${box.bin}:${environment.PATH}`;
+  process.env.XDG_CONFIG_HOME = box.path("config");
+  process.env.XDG_STATE_HOME = box.path("state");
 
   repo = box.mkdir("repo");
   mkdirSync(join(repo, "user"));
@@ -72,8 +74,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.HOME = environment.HOME;
-  process.env.PATH = environment.PATH;
+  for (const [name, value] of Object.entries(environment)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   box.remove();
 });
 
@@ -92,6 +96,16 @@ describe("relinkClaudeHome", () => {
     expect(await relink()).toBe(true);
     expect(lstatSync(box.path(".claude", "CLAUDE.md")).isSymbolicLink()).toBe(true);
     expect(output).not.toContain("Relinked");
+  });
+
+  test("regenerates local-settings.json from the settings.d fragments", async () => {
+    box.write("config/claude/settings.d/10-hosts.json", JSON.stringify({ theme: "dark" }));
+
+    expect(await relink()).toBe(true);
+    expect(JSON.parse(box.read("state/claude/local-settings.json"))).toEqual({
+      extraKnownMarketplaces: { bendrucker: { source: { source: "directory", path: repo } } },
+      theme: "dark",
+    });
   });
 
   test("fails when a directory sits where a link belongs", async () => {

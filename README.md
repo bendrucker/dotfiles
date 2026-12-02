@@ -92,7 +92,6 @@ Config files are declared in each topic's [`mise.toml`](git/mise.toml) under [`[
 [dotfiles]
 "~/.config/git/config" = "config"
 "~/.config/git/delta-catppuccin.gitconfig" = "delta-catppuccin.gitconfig"
-"~/.config/git/ignore" = "ignore"
 ```
 
 [`scripts/install-symlinks`](scripts/install-symlinks) links `conf.d` and runs `mise dot apply`, which fails on a missing source. Each link points through `~/.config/mise/conf.d`, so switching that one link moves them all. A real directory at a target stops the install rather than being replaced. Dropping a line leaves its link in place, so a removal ships a [migration](#migrations) that deletes it.
@@ -148,7 +147,7 @@ Writing the flag file and re-running `install-symlinks` happen in one step. It e
 
 ### Sync and Upgrade
 
-A launchd agent declared in [`macos/mise.dotfiles-upgrade.toml`](macos/mise.dotfiles-upgrade.toml) runs [`bin/dotfiles-upgrade`](bin/dotfiles-upgrade) nightly. It syncs from the remote, reruns `scripts/install`, and cleans up stale packages. On failure it files a Things task with the error.
+A launchd agent declared in [`macos/mise.dotfiles-standalone.toml`](macos/mise.dotfiles-standalone.toml) runs [`bin/dotfiles-upgrade`](bin/dotfiles-upgrade) nightly. It syncs from the remote, reruns `scripts/install`, and cleans up stale packages. On failure it files a Things task with the error.
 
 `dotfiles sync` runs the same pull by hand. It refuses to sync a dirty tree, fast-forwards only, and updates submodules.
 

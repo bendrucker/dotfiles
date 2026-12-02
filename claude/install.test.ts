@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { lstatSync, readdirSync, readlinkSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot, sandbox, shell, type Sandbox } from "#harness";
 
@@ -28,7 +28,7 @@ afterEach(() => {
 function call(fn: string, env: Record<string, string> = {}) {
   return shell(`. "$1" && ${fn}`, {
     args: [install],
-    env: { HOME: box.dir, CLAUDE_REPO_HOME: box.path("repo"), CLAUDE_MANAGED_DIR: box.path("managed"), CLAUDE_MANAGED_PREFS_DIR: box.path("prefs"), ...env },
+    env: { HOME: box.dir, CLAUDE_REPO_HOME: box.path("repo"), CLAUDE_MANAGED_DIR: box.path("managed"), CLAUDE_MANAGED_PREFS_DIR: box.path("prefs"), XDG_CONFIG_HOME: box.path("config"), XDG_STATE_HOME: box.path("state"), ...env },
   });
 }
 
@@ -106,8 +106,7 @@ describe("install_claude_managed", () => {
 
 describe("install_claude_local_marketplace", () => {
   test("declares the clone in a generated file the drop-in links to", () => {
-    const env = { XDG_STATE_HOME: box.path("state") };
-    const result = call("install_claude_local_marketplace", env);
+    const result = call("install_claude_local_marketplace");
 
     expect(result).toMatchObject({ status: 0, stdout: expect.stringContaining("60-local.json") });
     const file = box.path("state/claude/local-settings.json");
@@ -115,6 +114,45 @@ describe("install_claude_local_marketplace", () => {
     expect(JSON.parse(box.read("state/claude/local-settings.json"))).toEqual({
       extraKnownMarketplaces: { bendrucker: { source: { source: "directory", path: box.path("repo") } } },
     });
-    expect(call("install_claude_local_marketplace", env).stdout).toBe("");
+    expect(call("install_claude_local_marketplace").stdout).toBe("");
+  });
+
+  test("merges the settings.d fragments and drops one that is gone", () => {
+    box.write("config/claude/settings.d/10-hosts.json", JSON.stringify({ sandbox: { network: { allowedDomains: ["a.internal"] } } }));
+    box.write("config/claude/settings.d/20-more.json", JSON.stringify({ sandbox: { network: { allowedDomains: ["b.internal"] } } }));
+    box.write("config/claude/settings.d/30-broken.json", "{");
+
+    const result = call("install_claude_local_marketplace");
+
+    expect(result).toMatchObject({ status: 0, stderr: expect.stringContaining("30-broken.json") });
+    expect(JSON.parse(box.read("state/claude/local-settings.json"))).toEqual({
+      extraKnownMarketplaces: { bendrucker: { source: { source: "directory", path: box.path("repo") } } },
+      sandbox: { network: { allowedDomains: ["a.internal", "b.internal"] } },
+    });
+
+    rmSync(box.path("config/claude/settings.d/20-more.json"));
+    call("install_claude_local_marketplace");
+
+    expect(JSON.parse(box.read("state/claude/local-settings.json"))).toMatchObject({ sandbox: { network: { allowedDomains: ["a.internal"] } } });
+  });
+});
+
+describe("reload.sh", () => {
+  const reload = join(repoRoot, "claude", "reload.sh");
+  const env = () => ({ HOME: box.dir, CLAUDE_REPO_HOME: box.path("repo"), CLAUDE_MANAGED_PREFS_DIR: box.path("prefs"), XDG_CONFIG_HOME: box.path("config"), XDG_STATE_HOME: box.path("state") });
+
+  test("regenerates local-settings.json without linking the drop-in", () => {
+    box.write("config/claude/settings.d/10.json", JSON.stringify({ theme: "dark" }));
+
+    expect(shell(`"$1"`, { args: [reload], env: { ...env(), CLAUDE_MANAGED_DIR: box.path("managed") } }).status).toBe(0);
+
+    expect(JSON.parse(box.read("state/claude/local-settings.json"))).toMatchObject({ theme: "dark" });
+    expect(existsSync(box.path("managed"))).toBe(false);
+  });
+
+  test("does nothing without the config repo", () => {
+    expect(shell(`"$1"`, { args: [reload], env: { ...env(), CLAUDE_REPO_HOME: box.path("absent") } }).status).toBe(0);
+
+    expect(existsSync(box.path("state"))).toBe(false);
   });
 });
