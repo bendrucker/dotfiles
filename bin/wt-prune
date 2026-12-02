@@ -2,6 +2,9 @@
 //
 // wt prune [args]: per-repo worktree prune, summarized to one line.
 //
+// First, a real run relinks worktrees whose main repo was moved or renamed
+// (`git worktree repair`), since no pass can read or remove one until then.
+//
 // Integration pass: `wt step prune` removes worktrees integrated into the
 // default branch (including squash merges, via patch-id). Forge pass: for each
 // branch that survives, resolves the exact PR/MR state (gh/glab) and removes it
@@ -321,6 +324,8 @@ async function prune(options: Options): Promise<Outcome> {
   // background cleanup, so counting from it under-counts. The over-count it
   // trades for is the current worktree, which the probe lists and the real run
   // refuses.
+  if (!options.dryRun) await repairLinks();
+
   const seen = new Set<string>();
   const probe = await capture([
     "wt",
@@ -387,7 +392,7 @@ async function forgePass(
   // that worktree would delete them before they were archived.
   if (options.before !== undefined && !options.interactive) await armPass(worktrees, options, report, explaining, gone);
 
-  for (const worktree of worktrees) {
+  for (const worktree of deepestFirst(worktrees)) {
     if (worktree.kind !== "worktree" || worktree.branch === "") continue;
     if (worktree.isMain) continue;
     // Removed by the integration pass already, so it is not counted twice.
@@ -477,6 +482,26 @@ async function forgePass(
 
   // Recoverable entries sort ahead of the ones with no remote copy.
   return [...recoverable, ...localOnly];
+}
+
+// A nested worktree is decided before the one holding it, so a holder whose
+// only pin goes this run is not kept for it.
+function deepestFirst(worktrees: Worktree[]): Worktree[] {
+  return worktrees.toSorted((left, right) => depth(right) - depth(left));
+}
+
+function depth(worktree: Worktree): number {
+  return worktree.path.split("/").length;
+}
+
+// A linked worktree whose .git file names a main repo that has since moved or
+// been renamed fails every git command run in it, so worktrunk cannot read it
+// and `wt remove` refuses it. Repair rewrites that pointer from the main
+// worktree's own record, which survives the move.
+async function repairLinks(): Promise<void> {
+  const listed = await capture(["git", "worktree", "list", "--porcelain"]);
+  const main = /^worktree (.+)$/m.exec(listed)?.[1];
+  if (main !== undefined) await silently(["git", "-C", main, "worktree", "repair"]);
 }
 
 function detached(worktrees: Worktree[]): Worktree[] {

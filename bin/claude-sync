@@ -16,7 +16,7 @@
 
 import { $ } from "bun";
 import { createHash } from "node:crypto";
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { log } from "#gum";
@@ -54,7 +54,6 @@ import {
   settingsReplaced,
 } from "../claude/settings-link";
 import { withoutInstallerEntries } from "../claude/installer-entries";
-import { installClaudeHooks } from "../moshi/claude-hooks";
 
 const TITLE = "Claude Sync";
 const SYNC_JOB = "claude-sync";
@@ -420,11 +419,8 @@ async function claude(args: string[], env: Env): Promise<number> {
 // script's version marker, so that edit is discarded, whether it came through
 // the link or replaced it.
 //
-// moshi's and Rex's edits stay, so their installs run after herdr's restore.
-// A release that changes its hook dirties the clone for the sync gate to
-// surface. moshi replaces the link as it writes, so what it changed is carried
-// into the working copy. Rex writes through whichever file moshi left, so it
-// runs before that carry: after it, the dirty tree would refuse moshi's edit.
+// Rex's edit stays, so its install runs after herdr's restore. A release that
+// changes its hook dirties the clone for the sync gate to surface.
 export async function installAgentHooks(repoDir: string, env: Env): Promise<boolean> {
   let ok = true;
 
@@ -450,8 +446,6 @@ export async function installAgentHooks(repoDir: string, env: Env): Promise<bool
     if (settingsReplaced() && !(await relinkClaudeHome(repoDir, env))) ok = false;
   }
 
-  if (!(await installClaudeHooks(env))) ok = false;
-
   // Part of the Rex trial, through 2026-12-15.
   const rex = rexCommand(env);
   if (rex !== undefined) {
@@ -461,11 +455,6 @@ export async function installAgentHooks(repoDir: string, env: Env): Promise<bool
       await log("warn", "rex skill setup failed");
       ok = false;
     }
-  }
-
-  if (settingsReplaced()) {
-    await adoptReplacedSettings(repoDir);
-    if (!(await relinkClaudeHome(repoDir, env))) ok = false;
   }
 
   return ok;
@@ -616,12 +605,52 @@ async function body(args: string[]): Promise<number> {
   return 0;
 }
 
+// Every step writes the clone's git directory or ~/.claude, so a run that cannot
+// write either fails partway, reverting nothing and relinking nothing. Claude
+// Code's sandbox denies both, and escapes the command only when it is the whole
+// Bash invocation. A directory that is not there is left to the steps that
+// already report it.
+export function deniedWrites(repoDir: string): string[] {
+  const dirs = [join(repoDir, ".git"), join(process.env.HOME || homedir(), ".claude")];
+  return dirs.filter((dir) => isDirectory(dir) && !writable(dir));
+}
+
+function writable(dir: string): boolean {
+  const probe = join(dir, `.claude-sync-probe-${process.pid}`);
+  try {
+    closeSync(openSync(probe, "wx"));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code !== "EPERM" && code !== "EACCES" && code !== "EROFS";
+  }
+  rmSync(probe, { force: true });
+  return true;
+}
+
+export function deniedMessage(denied: string[]): string {
+  return [
+    ...denied.map((dir) => `ERROR Cannot write ${dir}: Operation not permitted`),
+    "ERROR claude-sync changed nothing. Under Claude Code's sandbox, run `claude-sync` as the whole Bash command, with no cd, env prefix, pipe, or &&, so its excludedCommands entry runs it unsandboxed.",
+  ].join("\n");
+}
+
 // The body runs as a child with both streams folded onto one pipe, which
 // streams live and is kept for the failure report: the `{ … } 2>&1 | tee` the
 // shell wrapped it in. The child keeps the terminal on stdin, so the sync gate
 // can still prompt.
 export async function main(args: string[]): Promise<number> {
   if (args[0] === BODY) return body(args.slice(1));
+
+  const denied = deniedWrites(claudeRepoHome());
+  if (denied.length > 0) {
+    const message = deniedMessage(denied);
+    writeAll(2, `${message}\n`);
+    // A session that ran it sandboxed reads the message and runs it again. The
+    // to-do is for the unattended run nobody is watching.
+    if (process.env.CLAUDECODE) return 1;
+    await reportSyncFailure(message, claudeRepoHome());
+    return 1;
+  }
 
   report(TITLE, { state: "working" });
   const run = await $`${process.execPath} ${import.meta.path} ${BODY} ${args} 2>&1`.nothrow();

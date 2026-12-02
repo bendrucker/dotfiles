@@ -72,7 +72,7 @@ When a change stops declaring something a machine already has (a Brewfile packag
 
 ## Config Reloads
 
-Add a `<topic>:reload` task, running `reload.sh` with `timeout = "60s"`, only for a tool that can re-read its config in place. Never restart a server, kill a session, or drop in-flight work from a reload, because the 3am job runs it unattended. `moshi:reload` is the one sanctioned exception. Do not copy it.
+Add a `<topic>:reload` task, running `reload.sh` with `timeout = "60s"`, only for a tool that can re-read its config in place. Never restart a server, kill a session, or drop in-flight work from a reload, because the 3am job runs it unattended.
 
 Exit 0 without doing anything when the tool is not installed or not running.
 
