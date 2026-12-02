@@ -226,10 +226,8 @@ function settingsJson(command: unknown, extra = "bar"): unknown {
 }
 
 const REX_COMMAND = "/bin/sh -c 'rex __internal session-start --agent claude 2>/dev/null || true'";
+const OLD_REX_COMMAND = "/bin/sh -c 'rex __internal session-start --agent claude'";
 const REX_EVENT = { UserPromptSubmit: [{ hooks: [{ type: "command", command: REX_COMMAND }] }] };
-const MOSHI_COMMAND = "'/opt/homebrew/bin/moshi-hook' claude-hook";
-const WRAPPED_MOSHI_COMMAND = `~/.claude/hooks/unless-desktop.sh ${MOSHI_COMMAND}`;
-const MOSHI_PLUGIN_DIRS = "/home/spec/.claude/moshi-plugin";
 
 function withHook(settings: unknown, command = REX_COMMAND): unknown {
   const base = settings as { hooks: { SessionStart: unknown[] } };
@@ -242,15 +240,9 @@ function withRexEvent(settings: unknown): unknown {
   return { ...base, hooks: { ...base.hooks, ...REX_EVENT } };
 }
 
-function withPluginDirs(settings: unknown, dirs = MOSHI_PLUGIN_DIRS): unknown {
-  const base = settings as { env: object };
-  return { ...base, env: { ...base.env, CLAUDE_CODE_PLUGIN_DIRS: dirs } };
-}
-
-// What the installers leave in the clone: moshi unwraps its committed hook and
-// adds its plugin dir, and rex appends its own hook.
+// What the installers leave in the clone: rex appends its own hook.
 function installed(settings: unknown): unknown {
-  return withPluginDirs(withHook(withHook(settings, MOSHI_COMMAND)));
+  return withHook(settings);
 }
 
 function repoSettingsText(): string {
@@ -351,8 +343,7 @@ beforeEach(() => {
   writeStub(join(stubs, "ioreg"), `printf '"IOPlatformUUID" = "%s"\\n' 0000-TEST`);
   // herdr writes through the link, or replaces it with HERDR_REPLACES. It writes
   // before it can fail, so a failed run still leaves an entry for the discard to
-  // take back. rex writes through the link and moshi-hook replaces it, as the
-  // real ones do.
+  // take back. rex writes through the link, as the real one does.
   const hookLog = join(sandbox, "hooks.log");
   const replaceNamed = (name: string) =>
     `jq '. + {"${name}":1}' "$HOME/.claude/settings.json" >"$HOME/.claude/settings.json.new" && mv "$HOME/.claude/settings.json.new" "$HOME/.claude/settings.json"`;
@@ -368,14 +359,6 @@ beforeEach(() => {
     ].join("\n"),
   );
   writeStub(join(stubs, "rex"), rexStub(hookLog));
-  writeStub(
-    join(stubs, "moshi-hook"),
-    [
-      `printf '%s %s\\n' "moshi-hook" "$*" >>"${hookLog}"`,
-      replaceNamed("moshi-hook"),
-      "exit 0",
-    ].join("\n"),
-  );
 
   process.env.HOME = sandbox;
   process.env.PATH = `${stubs}:${environment.PATH}`;
@@ -856,9 +839,7 @@ describe("syncRepo", () => {
   test.each<{ name: string; settings: unknown }>([
     { name: "rex beside a committed hook", settings: withHook(settingsJson(HOOK)) },
     { name: "rex in an event of its own", settings: withRexEvent(settingsJson(HOOK)) },
-    { name: "moshi's hook", settings: withHook(settingsJson(HOOK), MOSHI_COMMAND) },
-    { name: "moshi's plugin dir", settings: withPluginDirs(settingsJson(HOOK)) },
-    { name: "every installer at once", settings: installed(settingsJson(HOOK)) },
+    { name: "rex in both places", settings: withRexEvent(installed(settingsJson(HOOK))) },
   ])("clears installer-owned entries before the gate sees them: $name", async ({ settings }) => {
     writeRepoSettings(settings);
 
@@ -866,21 +847,21 @@ describe("syncRepo", () => {
     expect(settingsStatus()).toBe("clean");
   });
 
-  // HEAD carries moshi's hook wrapped, and the installer rewrites it bare. A
+  // HEAD carries an older release's hook, and the installer rewrites it. A
   // failed capture can also leave the edit staged and reformatted.
   test.each<{ name: string; staged: boolean }>([
     { name: "unstaged", staged: false },
     { name: "staged", staged: true },
   ])("clears installer entries that differ from the ones HEAD carries: $name", async ({ staged }) => {
-    writeRepoSettings(withHook(settingsJson(HOOK), WRAPPED_MOSHI_COMMAND));
-    git("commit", "-q", "-am", "moshi");
+    writeRepoSettings(withHook(settingsJson(HOOK), OLD_REX_COMMAND));
+    git("commit", "-q", "-am", "rex");
     writeRepoSettings(installed(settingsJson(HOOK)));
     if (staged) git("add", "user/settings.json");
     writeRepoSettings(installed(settingsJson(HOOK)), 4);
 
     expect(await syncCall("syncRepo", repo)).toBe(true);
     expect(settingsStatus()).toBe("clean");
-    expect(repoSettingsText()).toContain(WRAPPED_MOSHI_COMMAND);
+    expect(repoSettingsText()).toContain(OLD_REX_COMMAND);
   });
 
   // A release that changes the command still matches while HEAD carries the
@@ -896,8 +877,7 @@ describe("syncRepo", () => {
 
   test.each<{ name: string; settings: unknown }>([
     { name: "a real change beside them", settings: installed(settingsJson(HOOK, "changed")) },
-    { name: "a plugin dir moshi did not add", settings: withPluginDirs(settingsJson(HOOK), "/home/spec/plugins") },
-    { name: "a hook that only names moshi-hook", settings: withHook(settingsJson(HOOK), "moshi-hook status") },
+    { name: "a hook that only names rex", settings: withHook(settingsJson(HOOK), "rex session rename") },
   ])("stops at the gate beside installer-owned entries on $name", async ({ settings }) => {
     writeRepoSettings(settings);
 
@@ -1009,7 +989,7 @@ describe("claudeRepoHome", () => {
 
 // herdr's installer appends a SessionStart entry it cannot recognize in the
 // committed $HOME form, and its status check reads only the script's version
-// marker. moshi's and rex's edits stay for the next run's gate to revert.
+// marker. rex's edit stays for the next run's gate to revert.
 describe("installAgentHooks", () => {
   function repoSettings(): unknown {
     return JSON.parse(readFileSync(join(repo, "user", "settings.json"), "utf8"));
@@ -1023,26 +1003,23 @@ describe("installAgentHooks", () => {
     return { ...process.env, PATH: `${stubs}:/usr/bin:/bin` };
   }
 
-  // moshi replaces the link, so its entry only reaches the gate by being carried
-  // into the working copy.
-  test("discards herdr's settings edit and keeps moshi's", async () => {
+  test("discards herdr's settings edit and keeps rex's", async () => {
     expect(await syncCall("installAgentHooks", repo, process.env)).toBe(true);
     expect(readLog("hooks.log")).toBe(
       [
         "herdr integration install claude",
-        "moshi-hook install --target claude",
         "rex skill setup --agent claude --autostart=false",
         "",
       ].join("\n"),
     );
-    expect(repoSettings()).toEqual({ ...(settingsJson(HOOK) as object), "moshi-hook": 1, rex: 1 });
+    expect(repoSettings()).toEqual({ ...(settingsJson(HOOK) as object), rex: 1 });
     expect(linked()).toBe(true);
   });
 
   // Replacing the link leaves the repo untouched, so the discard comes from
   // relinking.
   test("discards herdr's edit when it replaces the link", async () => {
-    const env = without("rex", "moshi-hook");
+    const env = without("rex");
 
     expect(await syncCall("installAgentHooks", repo, { ...env, HERDR_REPLACES: "1" })).toBe(true);
     expect(output).toContain("Relinked ~/.claude/settings.json");
@@ -1054,7 +1031,7 @@ describe("installAgentHooks", () => {
   // take that back too: left in the tree, it holds the sync gate shut on every
   // later run, and that gate is what this step needs to clear to run again.
   test("reports a failed install and still discards what it wrote", async () => {
-    const env = without("rex", "moshi-hook");
+    const env = without("rex");
 
     expect(await syncCall("installAgentHooks", repo, { ...env, HERDR_FAILS: "1" })).toBe(false);
     expect(output).toContain("herdr integration install failed");
@@ -1065,7 +1042,7 @@ describe("installAgentHooks", () => {
   // install started belongs to whoever made it, and restoring the committed file
   // would take that with it.
   test("keeps an edit the install did not make", async () => {
-    const env = without("rex", "moshi-hook");
+    const env = without("rex");
     writeRepoSettings({ unrelated: 1 });
 
     expect(await syncCall("installAgentHooks", repo, env)).toBe(true);
@@ -1075,7 +1052,7 @@ describe("installAgentHooks", () => {
   // The entry survives a restore that could not write, and the sync gate blocks
   // on it the next night. Reporting it here is what says which run put it there.
   test.skipIf(ignoresModes)("reports a restore that could not run", async () => {
-    const env = without("rex", "moshi-hook");
+    const env = without("rex");
 
     expect(await syncCall("installAgentHooks", repo, { ...env, HERDR_LOCKS: "1" })).toBe(false);
     expect(output).toContain("Could not discard herdr's edit");
@@ -1084,7 +1061,7 @@ describe("installAgentHooks", () => {
 
   // A missing installer stays out of the log rather than warning every night.
   test("skips an installer that is not on PATH", async () => {
-    const env = without("herdr", "rex", "moshi-hook");
+    const env = without("herdr", "rex");
 
     expect(await syncCall("installAgentHooks", repo, env)).toBe(true);
     expect(output).toBe("");
@@ -1093,7 +1070,7 @@ describe("installAgentHooks", () => {
 
   // rex's entry stays live until the next run's gate reverts it.
   test("keeps rex's settings edit", async () => {
-    const env = without("herdr", "moshi-hook");
+    const env = without("herdr");
 
     expect(await syncCall("installAgentHooks", repo, env)).toBe(true);
     expect(repoSettings()).toEqual({ ...(settingsJson(HOOK) as object), rex: 1 });
@@ -1103,7 +1080,7 @@ describe("installAgentHooks", () => {
   // Outside a Rex terminal, rex is only in the app bundle, which is where the
   // nightly finds it.
   test("runs rex from the app bundle when it is not on PATH", async () => {
-    const env = without("herdr", "rex", "moshi-hook");
+    const env = without("herdr", "rex");
     const bundled = join(
       sandbox,
       "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
@@ -1115,7 +1092,7 @@ describe("installAgentHooks", () => {
   });
 
   test("reports a failed rex setup", async () => {
-    const env = without("herdr", "moshi-hook");
+    const env = without("herdr");
 
     expect(await syncCall("installAgentHooks", repo, { ...env, REX_FAILS: "1" })).toBe(false);
     expect(output).toContain("rex skill setup failed");
@@ -1135,7 +1112,7 @@ describe("sync", () => {
     expect(await syncCall("sync", repo)).toBe(0);
     const log = output;
     expect(log.indexOf("Syncing Claude repository")).toBeLessThan(log.indexOf("Installing herdr"));
-    expect(log.indexOf("Installing moshi")).toBeLessThan(log.indexOf("Updating marketplaces"));
+    expect(log.indexOf("Installing rex")).toBeLessThan(log.indexOf("Updating marketplaces"));
   });
 
   // So a marketplace losing its last plugin goes with it, unfetched on the way.

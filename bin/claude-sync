@@ -54,7 +54,6 @@ import {
   settingsReplaced,
 } from "../claude/settings-link";
 import { withoutInstallerEntries } from "../claude/installer-entries";
-import { installClaudeHooks } from "../moshi/claude-hooks";
 
 const TITLE = "Claude Sync";
 const SYNC_JOB = "claude-sync";
@@ -420,11 +419,8 @@ async function claude(args: string[], env: Env): Promise<number> {
 // script's version marker, so that edit is discarded, whether it came through
 // the link or replaced it.
 //
-// moshi's and Rex's edits stay, so their installs run after herdr's restore.
-// A release that changes its hook dirties the clone for the sync gate to
-// surface. moshi replaces the link as it writes, so what it changed is carried
-// into the working copy. Rex writes through whichever file moshi left, so it
-// runs before that carry: after it, the dirty tree would refuse moshi's edit.
+// Rex's edit stays, so its install runs after herdr's restore. A release that
+// changes its hook dirties the clone for the sync gate to surface.
 export async function installAgentHooks(repoDir: string, env: Env): Promise<boolean> {
   let ok = true;
 
@@ -450,8 +446,6 @@ export async function installAgentHooks(repoDir: string, env: Env): Promise<bool
     if (settingsReplaced() && !(await relinkClaudeHome(repoDir, env))) ok = false;
   }
 
-  if (!(await installClaudeHooks(env))) ok = false;
-
   // Part of the Rex trial, through 2026-12-15.
   const rex = rexCommand(env);
   if (rex !== undefined) {
@@ -461,11 +455,6 @@ export async function installAgentHooks(repoDir: string, env: Env): Promise<bool
       await log("warn", "rex skill setup failed");
       ok = false;
     }
-  }
-
-  if (settingsReplaced()) {
-    await adoptReplacedSettings(repoDir);
-    if (!(await relinkClaudeHome(repoDir, env))) ok = false;
   }
 
   return ok;

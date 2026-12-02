@@ -9,9 +9,6 @@
 # down with it. A tool whose only path to new config is a restart therefore has
 # no `<topic>:reload` task and picks the change up whenever it next starts.
 #
-# moshi is the exception: an unapplied config change is worse than
-# the unlikely approval a 3am restart drops.
-#
 # Each task runs `<topic>/reload.sh`, which self-gates and exits 0 without work
 # when its tool isn't installed or isn't running. Each carries a 60s timeout,
 # because a wedged program would otherwise hold the nightly job open with

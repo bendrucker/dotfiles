@@ -1,6 +1,5 @@
 tap 'anthropics/tap', trusted: true
 tap 'lightpanda-io/browser', trusted: true
-tap 'rjyo/moshi', trusted: true
 tap 'steipete/tap', trusted: true
 
 cask 'anthropics/tap/ant'
@@ -9,7 +8,6 @@ cask 'claude-devtools'
 cask 'commander'
 brew 'agent-browser', ci: :extra
 brew 'lightpanda-io/browser/lightpanda', ci: :extra
-brew 'rjyo/moshi/moshi-hook', restart_service: :changed
 if OS.mac?
   brew 'steipete/tap/peekaboo'
 end
