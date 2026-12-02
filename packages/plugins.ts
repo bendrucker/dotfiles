@@ -178,11 +178,12 @@ export function declaredPlugins(): Declaration {
 // The user-scope payloads `claude plugin list` reports, without the
 // declared-but-never-installed rows pluginInventory folds in. Those rows carry
 // no payload, so a caller deciding what to uninstall has nothing to do with
-// them.
+// them. Neither do the plugins built into Claude Code (`<name>@builtin`), which
+// the CLI lists at user scope with no installPath and refuses to uninstall.
 export async function installedPlugins(): Promise<Inventory> {
   let rows: InstalledPlugin[];
   try {
-    rows = await listedPlugins();
+    rows = (await listedPlugins()).filter((row) => row.installPath !== "");
   } catch (error) {
     return { ok: false, reason: describe(error) };
   }
