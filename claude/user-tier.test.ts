@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { lstatSync, readFileSync, symlinkSync } from "node:fs";
 import { sandbox, type Sandbox } from "#harness";
-import { managedOutranked, mergeSettings, writeUserTierSettings } from "./user-tier";
+import { managedOutranked, writeUserTierSettings } from "./user-tier";
 
 let box: Sandbox;
 
@@ -25,20 +25,9 @@ describe("managedOutranked", () => {
   });
 });
 
-describe("mergeSettings", () => {
-  test("merges objects by key, unions lists, and takes the later scalar", () => {
-    const user = { model: "opus", permissions: { allow: ["Bash(ls:*)", "Bash(jq:*)"] }, theme: "dark" };
-    const managed = { model: "sonnet", permissions: { allow: ["Bash(jq:*)", "Bash(bun:*)"], deny: ["Read(.env)"] } };
-
-    expect(mergeSettings(user, managed)).toEqual({
-      model: "sonnet",
-      permissions: { allow: ["Bash(ls:*)", "Bash(jq:*)", "Bash(bun:*)"], deny: ["Read(.env)"] },
-      theme: "dark",
-    });
-  });
-});
-
 describe("writeUserTierSettings", () => {
+  const env = () => ({ XDG_CONFIG_HOME: box.path("config") });
+
   beforeEach(() => {
     box.write("repo/user/settings.json", JSON.stringify({ theme: "dark" }));
     box.write("repo/managed/settings.json", JSON.stringify({ cleanupPeriodDays: 90 }));
@@ -48,7 +37,7 @@ describe("writeUserTierSettings", () => {
   test("replaces the link with a merged file and leaves the repo's copy alone", () => {
     symlinkSync(box.path("repo/user/settings.json"), box.path(".claude/settings.json"));
 
-    writeUserTierSettings(box.path("repo"), box.dir);
+    writeUserTierSettings(box.path("repo"), box.dir, env());
 
     expect(lstatSync(box.path(".claude/settings.json")).isFile()).toBe(true);
     expect(JSON.parse(readFileSync(box.path(".claude/settings.json"), "utf8"))).toEqual({
@@ -60,11 +49,23 @@ describe("writeUserTierSettings", () => {
   });
 
   test("leaves an up-to-date file unwritten", () => {
-    writeUserTierSettings(box.path("repo"), box.dir);
+    writeUserTierSettings(box.path("repo"), box.dir, env());
     const written = lstatSync(box.path(".claude/settings.json")).ino;
 
-    writeUserTierSettings(box.path("repo"), box.dir);
+    writeUserTierSettings(box.path("repo"), box.dir, env());
 
     expect(lstatSync(box.path(".claude/settings.json")).ino).toBe(written);
+  });
+
+  test("merges the settings.d fragments over the marketplace", () => {
+    box.write("config/claude/settings.d/10-hosts.json", JSON.stringify({ sandbox: { network: { allowedDomains: ["internal.example"] } } }));
+
+    writeUserTierSettings(box.path("repo"), box.dir, env());
+
+    expect(JSON.parse(readFileSync(box.path(".claude/settings.json"), "utf8"))).toMatchObject({
+      theme: "dark",
+      extraKnownMarketplaces: { bendrucker: { source: { source: "directory", path: box.path("repo") } } },
+      sandbox: { network: { allowedDomains: ["internal.example"] } },
+    });
   });
 });

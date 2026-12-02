@@ -4,3 +4,8 @@
 [tasks."claude:install"]
 run = "./claude/install.sh"
 dir = "{{config_root}}/.."
+
+[tasks."claude:reload"]
+run = "./claude/reload.sh"
+dir = "{{config_root}}/.."
+timeout = "60s"

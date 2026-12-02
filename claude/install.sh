@@ -72,15 +72,32 @@ install_claude_managed() {
 }
 
 # Declares the config repo clone as the bendrucker marketplace, so its plugins
-# load in place. The path holds $HOME, so it lives in a generated file the
+# load in place, with the private fragments in ~/.config/claude/settings.d
+# merged over it. The path holds $HOME, so it lives in a generated file the
 # drop-in links to, and a rewrite needs no sudo.
 install_claude_local_marketplace() {
-  local file="${XDG_STATE_HOME:-$HOME/.local/state}/claude/local-settings.json"
-  local json
-  json=$(printf '{"extraKnownMarketplaces":{"bendrucker":{"source":{"source":"directory","path":"%s"}}}}' "$CLAUDE_REPO_HOME")
-  mkdir -p "$(dirname "$file")"
-  [[ "$(cat "$file" 2>/dev/null)" == "$json" ]] || printf '%s\n' "$json" >"$file"
-  link_claude_managed 60-local.json "$file"
+  local file="${XDG_STATE_HOME:-$HOME/.local/state}/claude/local-settings.json" failed=""
+  write_claude_local_settings || failed=1
+  [[ -e "$file" ]] && link_claude_managed 60-local.json "$file"
+  [[ -z "$failed" ]]
+}
+
+write_claude_local_settings() {
+  if ! command -v bun >/dev/null || ! CLAUDE_REPO_HOME="$CLAUDE_REPO_HOME" bun "$(dirname "${BASH_SOURCE[0]}")/local-settings.ts"; then
+    echo "Could not write local-settings.json, keeping the last one" >&2
+    return 1
+  fi
+}
+
+# Regenerates every file built from the repo and the fragments, without the
+# sudo links. claude-sync and the claude:reload task run it.
+# install_claude_symlinks fails through set -e, which an || around it would
+# suspend, so it runs bare and last.
+refresh_claude_settings() {
+  local failed=""
+  write_claude_local_settings || failed=1
+  install_claude_symlinks local
+  [[ -z "$failed" ]]
 }
 
 # link_claude_managed <name> <source>

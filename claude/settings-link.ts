@@ -66,7 +66,7 @@ export async function relinkClaudeHome(
   repoDir: string,
   env: Record<string, string | undefined> = process.env,
 ): Promise<boolean> {
-  const status = await $`bash -c ${'. "$1" && install_claude_symlinks'} bash ${CLAUDE_INSTALL} < /dev/null`
+  const status = await $`bash -c ${'. "$1" && refresh_claude_settings'} bash ${CLAUDE_INSTALL} < /dev/null`
     .env({ ...env, CLAUDE_REPO_HOME: repoDir })
     .nothrow();
   if (status.exitCode !== 0) {
