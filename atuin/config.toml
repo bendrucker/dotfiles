@@ -4,6 +4,9 @@
 ## Put the selected command on the prompt (enter runs, tab edits).
 enter_accept = true
 
+## Search through the daemon, which thread capture runs on.
+search_mode = "daemon-fuzzy"
+
 ## Commands atuin must not record, on top of the built-in secrets_filter (on by
 ## default) and the leading-space rule both of which it applies already. Only
 ## the gap goes here: the built-in list covers AWS access key ids, GitHub,
@@ -42,3 +45,14 @@ history_filter = [
 [sync]
 ## Use the sync v2 record store.
 records = true
+
+## The keys `atuin setup --only --threads --daemon` sets, so the install task
+## that runs it leaves this file unchanged. autostart runs the daemon from a
+## launchd agent atuin manages itself.
+[daemon]
+enabled = true
+autostart = true
+
+## Capture agent sessions into the record store for `atuin resume`.
+[threads]
+enabled = true
