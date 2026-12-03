@@ -1,9 +1,10 @@
 [dotfiles]
-"~/.config/atuin/config.toml" = "config.toml"
+"~/.config/atuin/config.toml" = { source = "config.toml.tera", mode = "template" }
 
 # Installs atuin's own Claude Code hooks, thread capture, and daemon. config.toml
 # and the claude repo's user/settings.json already hold what it writes, so a
 # converged machine sees no file change. The hooks name /opt/homebrew/bin/atuin.
+# DOTFILES_ATUIN_THREADS=false turns thread capture off, matching config.toml.
 [tasks."atuin:install"]
-run = "[ \"$(uname)\" = Darwin ] && command -v atuin >/dev/null || exit 0; atuin setup --only --agent-history --agents claude-code --threads --daemon --no-import </dev/null"
+run = "[ \"$(uname)\" = Darwin ] && command -v atuin >/dev/null || exit 0; atuin setup --only --agent-history --agents claude-code --daemon --no-import \"$([ \"$DOTFILES_ATUIN_THREADS\" = false ] && echo --no-threads || echo --threads)\" </dev/null"
 depends = ["claude:install"]

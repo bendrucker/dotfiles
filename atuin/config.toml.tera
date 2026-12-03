@@ -47,12 +47,15 @@ history_filter = [
 records = true
 
 ## The keys `atuin setup --only --threads --daemon` sets, so the install task
-## that runs it leaves this file unchanged. autostart runs the daemon from a
-## launchd agent atuin manages itself.
+## that runs it leaves the rendered file unchanged. autostart runs the daemon
+## from a launchd agent atuin manages itself.
 [daemon]
 enabled = true
 autostart = true
 
-## Capture agent sessions into the record store for `atuin resume`.
+## Capture agent sessions into the record store for `atuin resume`. A machine
+## whose history syncs to the same account but must keep its agent sessions out
+## of it, such as a work laptop, sets DOTFILES_ATUIN_THREADS=false in
+## ~/.zshenv.local. atuin:install reads the same variable.
 [threads]
-enabled = true
+enabled = {{ get_env(name="DOTFILES_ATUIN_THREADS", default="true") != "false" }}
