@@ -31,5 +31,8 @@ brew bundle
 trace_end
 """
 
+# `brew bundle` upgrades only the formulae a Brewfile declares, so a dependency
+# like libgit2 can stay on a revision linked to a library that has since moved.
+# Casks stay with `brew bundle`, which holds back the ones that need sudo.
 [tasks."homebrew:update"]
-run = "brew cleanup"
+run = ["brew upgrade --formula", "brew cleanup"]
