@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 //
 // Claude configuration sync, run nightly from launchd with --full. A hand run
-// without it only installs the repo's dependencies, refreshes the marketplaces,
-// and updates the plugins.
+// without it only installs the repo's dependencies and atuin's hooks, refreshes
+// the marketplaces, and updates the plugins.
 //
 // It reverts a cosmetic rewrite of a tracked settings file, syncs the repo, relinks ~/.claude, installs the repo's
 // dependencies, reinstalls the vendor hooks, then brings the installed plugins
@@ -460,6 +460,20 @@ export async function installAgentHooks(repoDir: string, env: Env): Promise<bool
   return ok;
 }
 
+// atuin owns its claude-code hooks and writes them through the settings link.
+// The next run's gate reverts them, and this puts the installed release's back.
+export async function installAtuinHooks(env: Env): Promise<boolean> {
+  if (Bun.which("atuin", { PATH: env.PATH }) === null) return true;
+
+  await log("info", "Installing atuin claude hooks...");
+  const setup = await $`atuin setup --only --agent-history --agents claude-code --no-import < /dev/null`.env(env).nothrow();
+  if (setup.exitCode !== 0) {
+    await log("warn", "atuin setup failed");
+    return false;
+  }
+  return true;
+}
+
 // rex is on PATH only inside Rex terminals, so the nightly finds it in the app bundle.
 function rexCommand(env: Env): string | undefined {
   const onPath = Bun.which("rex", { PATH: env.PATH });
@@ -574,12 +588,15 @@ export async function sync(repoDir: string, options: SyncOptions = {}): Promise<
   // Right after the pull, so in-place plugins get the new revision's dependencies.
   const installed = await installDependencies(repoDir, env);
 
+  // On a hand run too, because the gate's revert took atuin's hooks out.
+  const hooked = await installAtuinHooks(env);
+
   if (options.interactive) {
     const refreshed = await updateMarketplaces(env);
-    return (await updatePlugins(env)) && refreshed && installed && linked ? 0 : 1;
+    return (await updatePlugins(env)) && refreshed && installed && linked && hooked ? 0 : 1;
   }
 
-  let status = linked && installed ? 0 : 1;
+  let status = linked && installed && hooked ? 0 : 1;
   // After the sync, so the pull that removes a stale script from the clone runs
   // against a clean tree and the installer puts the current one back.
   if (!(await installAgentHooks(repoDir, env))) status = 1;

@@ -7,6 +7,7 @@ interface InstallerHook { installer: string; command: RegExp }
 
 export const INSTALLER_HOOKS: InstallerHook[] = [
   { installer: "rex", command: /rex __internal/ },
+  { installer: "atuin", command: /(^|\/)atuin hook claude-code$/ },
 ];
 
 const Hook = z.looseObject({ command: z.string().optional() });
