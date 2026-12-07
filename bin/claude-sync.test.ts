@@ -310,6 +310,35 @@ function rexStub(hookLog: string): string {
   ].join("\n");
 }
 
+const ATUIN_COMMAND = "/opt/homebrew/bin/atuin hook claude-code";
+
+function withAtuinHooks(settings: unknown): unknown {
+  const base = settings as { hooks: Record<string, unknown[]> };
+  const group = (matcher: string) => ({ matcher, hooks: [{ type: "command", command: ATUIN_COMMAND }] });
+  return {
+    ...base,
+    hooks: {
+      ...base.hooks,
+      SessionStart: [...(base.hooks.SessionStart ?? []), group(".*")],
+      PreToolUse: [group("^Bash$")],
+      PostToolUse: [group("^Bash$")],
+      PostToolUseFailure: [group("^Bash$")],
+    },
+  };
+}
+
+// atuin rewrites the whole file through the link and drops its trailing newline.
+function atuinStub(hookLog: string): string {
+  return [
+    `printf '%s %s\\n' "atuin" "$*" >>"${hookLog}"`,
+    `jq '.hooks.PreToolUse = [{"matcher":"^Bash$","hooks":[{"type":"command","command":"${ATUIN_COMMAND}"}]}]' "$HOME/.claude/settings.json" >"$HOME/.claude/settings.json.new"`,
+    `printf '%s' "$(cat "$HOME/.claude/settings.json.new")" >"$HOME/.claude/settings.json"`,
+    `rm "$HOME/.claude/settings.json.new"`,
+    '[ -n "$ATUIN_FAILS" ] && exit 1',
+    "exit 0",
+  ].join("\n");
+}
+
 beforeEach(() => {
   sandbox = mkdtempSync(join(tmpdir(), "claude-sync-"));
   stubs = join(sandbox, "stub");
@@ -371,6 +400,7 @@ beforeEach(() => {
     ].join("\n"),
   );
   writeStub(join(stubs, "rex"), rexStub(hookLog));
+  writeStub(join(stubs, "atuin"), atuinStub(hookLog));
 
   process.env.HOME = sandbox;
   process.env.PATH = `${stubs}:${environment.PATH}`;
@@ -388,6 +418,7 @@ beforeEach(() => {
   process.env.HERDR_LOCKS = "";
   process.env.HERDR_REPLACES = "";
   process.env.REX_FAILS = "";
+  process.env.ATUIN_FAILS = "";
   process.env.BUN_INSTALL_FAILS = "";
   writeFileSync(process.env.CLAUDE_PLUGIN_LOG, "");
 
@@ -429,6 +460,7 @@ afterEach(() => {
   delete process.env.HERDR_LOCKS;
   delete process.env.HERDR_REPLACES;
   delete process.env.REX_FAILS;
+  delete process.env.ATUIN_FAILS;
   delete process.env.BUN_INSTALL_FAILS;
   rmSync(sandbox, { recursive: true, force: true });
 });
@@ -868,6 +900,8 @@ describe("syncRepo", () => {
     { name: "rex beside a committed hook", settings: withHook(settingsJson(HOOK)) },
     { name: "rex in an event of its own", settings: withRexEvent(settingsJson(HOOK)) },
     { name: "rex in both places", settings: withRexEvent(installed(settingsJson(HOOK))) },
+    { name: "atuin's hooks", settings: withAtuinHooks(settingsJson(HOOK)) },
+    { name: "atuin beside rex", settings: withAtuinHooks(installed(settingsJson(HOOK))) },
   ])("clears installer-owned entries before the gate sees them: $name", async ({ settings }) => {
     writeRepoSettings(settings);
 
@@ -906,6 +940,7 @@ describe("syncRepo", () => {
   test.each<{ name: string; settings: unknown }>([
     { name: "a real change beside them", settings: installed(settingsJson(HOOK, "changed")) },
     { name: "a hook that only names rex", settings: withHook(settingsJson(HOOK), "rex session rename") },
+    { name: "a hook that only names atuin", settings: withHook(settingsJson(HOOK), "atuin hook claude-code --debug") },
   ])("stops at the gate beside installer-owned entries on $name", async ({ settings }) => {
     writeRepoSettings(settings);
 
@@ -1012,6 +1047,35 @@ describe("claudeRepoHome", () => {
   test("falls back to ~/.claude-repo", () => {
     delete process.env.CLAUDE_REPO_HOME;
     expect(claudeRepoHome()).toBe(join(sandbox, ".claude-repo"));
+  });
+});
+
+describe("installAtuinHooks", () => {
+  test("writes atuin's hooks through the settings link", async () => {
+    expect(await syncCall("installAtuinHooks", process.env)).toBe(true);
+    expect(readLog("hooks.log")).toBe("atuin setup --only --agent-history --agents claude-code --no-import\n");
+    expect(repoSettingsText()).toContain(ATUIN_COMMAND);
+    expect(linked()).toBe(true);
+  });
+
+  test("reports a failed setup", async () => {
+    expect(await syncCall("installAtuinHooks", { ...process.env, ATUIN_FAILS: "1" })).toBe(false);
+    expect(output).toContain("atuin setup failed");
+  });
+
+  test("skips a machine without atuin", async () => {
+    rmSync(join(stubs, "atuin"));
+
+    expect(await syncCall("installAtuinHooks", { ...process.env, PATH: `${stubs}:/usr/bin:/bin` })).toBe(true);
+    expect(readLog("hooks.log")).toBe("");
+  });
+
+  // The next run's gate takes back what setup wrote.
+  test("leaves an edit the next gate clears", async () => {
+    await syncCall("installAtuinHooks", process.env);
+
+    expect(await syncCall("syncRepo", repo)).toBe(true);
+    expect(settingsStatus()).toBe("clean");
   });
 });
 
@@ -1305,7 +1369,7 @@ describe("main", () => {
 
     expect(await syncCall("main", [])).toBe(0);
     expect(readLog("plugin.log")).toContain("update alpha@first");
-    expect(readLog("hooks.log")).toBe("");
+    expect(readLog("hooks.log")).toBe("atuin setup --only --agent-history --agents claude-code --no-import\n");
   });
 
   test.each<{ name: string; lines: number }>([
