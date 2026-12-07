@@ -9,5 +9,5 @@
 "~/.config/git/delta-flavor.conf" = { source = "delta-flavor.conf", mode = "copy" }
 
 [tasks."git:install"]
-run = "if command -v bun >/dev/null; then ./git/install-signing; fi"
+run = "if command -v bun >/dev/null; then ./git/install-signing && ./git/install-agent-signing; fi"
 dir = "{{config_root}}/.."

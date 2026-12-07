@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs an ssh-agent that holds only the agent signing key, for launchd's
+# agent-signing job. The agent loads the key while it runs outside Claude Code's
+# sandbox, which denies sandboxed commands a read of the key file, so they can
+# sign through the socket but cannot copy the key.
+set -eu
+socket="${XDG_STATE_HOME:-$HOME/.local/state}/agent-signing.sock"
+key="$HOME/.ssh/agent_signing_ed25519"
+mkdir -p "$(dirname "$socket")"
+rm -f "$socket"
+ssh-agent -D -a "$socket" >/dev/null &
+agent=$!
+trap 'kill "$agent" 2>/dev/null' INT TERM
+tries=0
+until [ -S "$socket" ]; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 50 ]; then
+    echo "ssh-agent never opened $socket" >&2
+    kill "$agent" 2>/dev/null
+    exit 1
+  fi
+  sleep 0.1
+done
+SSH_AUTH_SOCK="$socket" ssh-add -q "$key"
+wait "$agent"

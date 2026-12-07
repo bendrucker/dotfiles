@@ -1,0 +1,13 @@
+# Serves the agent signing key. Loads only where mise/miserc.toml.tera finds the
+# key that git/install-agent-signing creates on a machine that opted in. A
+# restart drops the socket for a moment, and a signature attempted then fails
+# and is retried.
+[bootstrap.macos.launchd.agents.agent-signing]
+program = "/bin/sh"
+args = ["-c", 'exec "$HOME/.dotfiles/bin/agent-signing-agent"']
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/agent-signing.log"
+stderr_path = "~/Library/Logs/agent-signing.log"
+environment = { PATH = "/usr/bin:/bin:/usr/sbin:/sbin" }

@@ -154,6 +154,13 @@ describe("reporting", () => {
     });
   });
 
+  test("holds the agent signing key to its mode alone", () => {
+    credential("home/.ssh/agent_signing_ed25519", pem("OPENSSH", UNENCRYPTED_MARKER));
+    expect(verdicts(runAudit().stdout)).toEqual({});
+    chmodSync(box.path("home/.ssh/agent_signing_ed25519"), 0o644);
+    expect(verdicts(runAudit().stdout)).toEqual({ "~/.ssh/agent_signing_ed25519": "open" });
+  });
+
   // The OpenSSH marker says nothing about a PEM key, so testing for it alone
   // reported every legacy key as protected whether or not it was.
   test("tells an unencrypted legacy key from an encrypted one", () => {

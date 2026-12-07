@@ -1,0 +1,105 @@
+#!/usr/bin/env bun
+// Gives Claude Code sessions a commit identity of their own, so a commit an
+// agent made reads apart from one made by hand. A machine opts in by setting
+// dotfiles.agentTag in config.local, and the tag becomes the plus-address of the
+// agent committer. Agent commits keep the person as author, so nothing in their
+// metadata or message names an AI.
+//
+// The signing key is a plain ed25519 key, so it signs while the Mac is locked
+// and Secretive refuses. bin/agent-signing-agent serves it from its own
+// ssh-agent. It writes only untracked files: the key under ~/.ssh, the
+// identity in config.agent, the verification line in allowed_signers.
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { machineName } from "#jobs/machine";
+
+const home = process.env.HOME ?? "";
+const configDir = join(process.env.XDG_CONFIG_HOME ?? join(home, ".config"), "git");
+const agentConfig = join(configDir, "config.agent");
+const allowedSigners = join(configDir, "allowed_signers");
+const keyFile = join(home, ".ssh", "agent_signing_ed25519");
+
+function output(cmd: string[]): string | undefined {
+  const r = Bun.spawnSync({ cmd, stdout: "pipe", stderr: "pipe" });
+  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+}
+
+const tag = output(["git", "config", "dotfiles.agentTag"]);
+if (!tag) process.exit(0);
+if (!/^[a-z0-9-]+$/.test(tag)) {
+  console.error(`dotfiles.agentTag must be lowercase letters, digits, and hyphens: ${tag}`);
+  process.exit(0);
+}
+
+const email = output(["git", "config", "user.email"]);
+const at = email?.lastIndexOf("@") ?? -1;
+if (!email || at < 1) {
+  console.error("user.email is unset; skipping agent signing setup");
+  process.exit(0);
+}
+const committer = `${email.slice(0, at).split("+")[0]}+${tag}${email.slice(at)}`;
+
+if (!existsSync(keyFile)) {
+  if (!Bun.which("ssh-keygen")) {
+    console.error("ssh-keygen not found; skipping agent signing setup");
+    process.exit(0);
+  }
+  mkdirSync(join(home, ".ssh"), { recursive: true, mode: 0o700 });
+  // The comment is the tag, since forges show a key's fingerprint and its
+  // owner's title for it, never the comment, and the tag reads as a machine.
+  output(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", tag, "-f", keyFile]);
+}
+const publicKey = readFileSync(`${keyFile}.pub`, "utf8").split(" ").slice(0, 2).join(" ");
+
+const previous = existsSync(agentConfig) ? readFileSync(agentConfig, "utf8") : "";
+const config = `# Written by git/install-agent-signing. Claude Code sessions include it
+# through GIT_CONFIG_* in their settings env, and shells never read it.
+[committer]
+  email = ${committer}
+[user]
+  signingkey = key::${publicKey}
+[commit]
+  gpgsign = true
+[tag]
+  gpgSign = true
+[gpg "ssh"]
+  program = git-agent-sign
+# Secretive refuses to sign SSH logins while the Mac is locked. gh's credential
+# helper in git/config authenticates HTTPS.
+[url "https://github.com/"]
+  insteadOf = git@github.com:
+  insteadOf = ssh://git@github.com/
+`;
+mkdirSync(configDir, { recursive: true });
+if (config !== previous) writeFileSync(agentConfig, config);
+
+const allowed = existsSync(allowedSigners) ? readFileSync(allowedSigners, "utf8") : "";
+const signer = `${committer} ${publicKey}`;
+if (!allowed.split("\n").includes(signer)) {
+  const separator = allowed && !allowed.endsWith("\n") ? "\n" : "";
+  appendFileSync(allowedSigners, `${separator}${signer}\n`);
+}
+
+if (previous.includes(publicKey)) process.exit(0);
+
+// A new key goes to GitHub once, when it is first configured. GitHub marks a
+// commit verified only when its committer address is verified on the account,
+// so the same first run checks the plus-address too.
+const title = `Git Signing (${await machineName()}, ${tag})`;
+const gh = Bun.which("gh");
+const added = gh && Bun.spawnSync({
+  cmd: ["gh", "ssh-key", "add", "-", "--type", "signing", "--title", title],
+  stdin: new TextEncoder().encode(publicKey),
+  stdout: "ignore",
+  stderr: "pipe",
+});
+if (!added || added.exitCode !== 0) {
+  console.error(`Could not add the agent signing key to GitHub. Grant the scope and add it:
+  gh auth refresh -h github.com -s admin:ssh_signing_key
+  echo '${publicKey}' | gh ssh-key add - --type signing --title '${title}'`);
+}
+const emails = gh ? output(["gh", "api", "user/emails", "--jq", ".[] | select(.verified) | .email"]) : undefined;
+if (emails !== undefined && !emails.split("\n").includes(committer)) {
+  console.error(`Agent commits show as unverified until GitHub verifies ${committer}: https://github.com/settings/emails`);
+}

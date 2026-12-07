@@ -1,0 +1,11 @@
+#!/bin/sh
+# gpg.ssh.program for agent sessions, set by the config.agent that
+# git/install-agent-signing writes. The agent signing key sits in its own
+# ssh-agent, which bin/agent-signing-agent serves for launchd, so signing works
+# while the Mac is locked and Secretive refuses.
+socket="${XDG_STATE_HOME:-$HOME/.local/state}/agent-signing.sock"
+if [ -S "$socket" ]; then
+  SSH_AUTH_SOCK="$socket"
+  export SSH_AUTH_SOCK
+fi
+exec ssh-keygen "$@"
