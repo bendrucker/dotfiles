@@ -21,5 +21,7 @@ until [ -S "$socket" ]; do
   fi
   sleep 0.1
 done
-SSH_AUTH_SOCK="$socket" ssh-add -q "$key"
+# The passphrase comes from the login keychain, and a missing entry fails
+# instead of waiting on a prompt nobody sees.
+SSH_AUTH_SOCK="$socket" SSH_ASKPASS_REQUIRE=never ssh-add -q --apple-use-keychain "$key"
 wait "$agent"

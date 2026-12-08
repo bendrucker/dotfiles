@@ -28,11 +28,19 @@ esac`,
   *) echo "$* $(cat)" >> "\${0%/bin/*}/gh.log"; exit "\${GH_STATUS:-0}" ;;
 esac`,
   );
-  // Writes the key pair at the path after -f and logs the comment after -C.
+  // Writes the key pair at the path after -f, logs the comment after -C, and
+  // keeps the passphrase after -N for ssh-add to check.
   box.stub(
     "ssh-keygen",
-    `while [ $# -gt 0 ]; do case "$1" in -f) f="$2"; shift ;; -C) c="$2"; shift ;; esac; shift; done
-echo "PRIVATE KEY" > "$f"; echo "${key} $c" > "$f.pub"; echo "$c" >> "\${0%/bin/*}/keygen.log"`,
+    `while [ $# -gt 0 ]; do case "$1" in -f) f="$2"; shift ;; -C) c="$2"; shift ;; -N) n="$2"; shift ;; esac; shift; done
+echo "PRIVATE KEY" > "$f"; echo "${key} $c" > "$f.pub"; echo "$c" >> "\${0%/bin/*}/keygen.log"; echo "$n" > "\${0%/bin/*}/passphrase"`,
+  );
+  box.stub("ssh-agent", 'exec "$@"');
+  // Logs whether SSH_ASKPASS answered with the passphrase the key was made with.
+  box.stub(
+    "ssh-add",
+    `[ "$("$SSH_ASKPASS")" = "$(cat "\${0%/bin/*}/passphrase")" ] && match=passphrase
+echo "$SSH_ASKPASS_REQUIRE $1 $2 \${3##*/} $match" >> "\${0%/bin/*}/ssh-add.log"; exit "\${SSH_ADD_STATUS:-0}"`,
   );
 });
 
@@ -61,6 +69,8 @@ describe("install-agent-signing", () => {
     expect(agent("url.https://github.com/.insteadOf")).toBe("git@github.com:\nssh://git@github.com/");
     expect(agent("url.https://gitlab.com/.insteadOf")).toBe("git@gitlab.com:\nssh://git@gitlab.com/");
     expect(box.read("keygen.log")).toBe("studio\n");
+    expect(box.read("passphrase").trim()).toHaveLength(43);
+    expect(box.read("ssh-add.log")).toBe("force -q --apple-use-keychain agent_signing_ed25519 passphrase\n");
     expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\n`);
     expect(box.read("gh.log")).toBe(`ssh-key add - --type signing --title Git Signing (Studio, studio) ${key}\n`);
     expect(box.read("glab.log")).toBe(
@@ -111,6 +121,15 @@ describe("install-agent-signing", () => {
   test("names the address GitHub has not verified", () => {
     const r = install({ GH_EMAILS: "me@example.com" });
     expect(r.stderr).toContain("until GitHub verifies me+studio@example.com");
+  });
+
+  test("removes the key it made when the keychain refuses the passphrase", () => {
+    const r = install({ SSH_ADD_STATUS: "1" });
+    expect(r.status).toBe(0);
+    expect(r.stderr.trim()).toBe("Could not store the agent signing passphrase in the keychain; skipping agent signing setup");
+    expect(existsSync(box.path(".ssh/agent_signing_ed25519"))).toBe(false);
+    expect(existsSync(box.path(".ssh/agent_signing_ed25519.pub"))).toBe(false);
+    expect(existsSync(box.path("config/git/config.agent"))).toBe(false);
   });
 
   test("prints the commands to run when GitHub refuses the key", () => {

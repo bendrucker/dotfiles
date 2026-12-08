@@ -5,12 +5,14 @@
 // agent committer. Agent commits keep the person as author, so nothing in their
 // metadata or message names an AI.
 //
-// The signing key is a plain ed25519 key, so it signs while the Mac is locked
-// and Secretive refuses. bin/agent-signing-agent serves it from its own
-// ssh-agent. It writes only untracked files: the key under ~/.ssh, the
+// The signing key is an ed25519 key whose random passphrase sits in the login
+// keychain, which stays unlocked when the screen locks, so it signs while
+// Secretive refuses. bin/agent-signing-agent loads it into its own ssh-agent. It writes only untracked files: the key under ~/.ssh, the
 // identity in config.agent, and allowed_signers.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { machineName } from "#jobs/machine";
@@ -58,15 +60,37 @@ function identities(): { condition: string; email: string }[] {
 }
 const orgs = identities();
 
-if (!existsSync(keyFile)) {
+if (!existsSync(keyFile)) createKey();
+
+function createKey() {
   if (!Bun.which("ssh-keygen")) {
     console.error("ssh-keygen not found; skipping agent signing setup");
     process.exit(0);
   }
   mkdirSync(join(home, ".ssh"), { recursive: true, mode: 0o700 });
+  const passphrase = randomBytes(32).toString("base64url");
   // The comment is the tag, since forges show a key's fingerprint and its
   // owner's title for it, never the comment, and the tag reads as a machine.
-  output(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", tag, "-f", keyFile]);
+  output(["ssh-keygen", "-q", "-t", "ed25519", "-N", passphrase, "-C", tag, "-f", keyFile]);
+  // Apple's ssh-add stores the passphrase once it unlocks the key, and it
+  // reads it from SSH_ASKPASS, here inside a throwaway agent.
+  const dir = mkdtempSync(join(tmpdir(), "agent-signing-"));
+  const askpass = join(dir, "askpass");
+  writeFileSync(askpass, '#!/bin/sh\nprintf \'%s\\n\' "$AGENT_SIGNING_PASSPHRASE"\n', { mode: 0o700 });
+  const stored = output(["ssh-agent", "ssh-add", "-q", "--apple-use-keychain", keyFile], {
+    SSH_ASKPASS: askpass,
+    SSH_ASKPASS_REQUIRE: "force",
+    AGENT_SIGNING_PASSPHRASE: passphrase,
+  });
+  rmSync(dir, { recursive: true });
+  if (stored === undefined) {
+    // Without the keychain entry nothing can unlock the key this run made,
+    // and any other ssh-add rejects --apple-use-keychain.
+    rmSync(keyFile, { force: true });
+    rmSync(`${keyFile}.pub`, { force: true });
+    console.error("Could not store the agent signing passphrase in the keychain; skipping agent signing setup");
+    process.exit(0);
+  }
 }
 const publicKey = readFileSync(`${keyFile}.pub`, "utf8").split(" ").slice(0, 2).join(" ");
 

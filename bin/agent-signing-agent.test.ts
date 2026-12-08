@@ -41,7 +41,7 @@ describe("agent-signing-agent", () => {
     const log = box.path("ssh-add.log");
     for (let i = 0; i < 100 && !existsSync(log); i++) await Bun.sleep(50);
     expect(box.read("ssh-add.log")).toBe(
-      `${box.path("agent-signing.sock")} -q ${box.path(".ssh/agent_signing_ed25519")}\n`,
+      `${box.path("agent-signing.sock")} -q --apple-use-keychain ${box.path(".ssh/agent_signing_ed25519")}\n`,
     );
     proc.kill("SIGTERM");
     expect(await proc.exited).not.toBe(0);
