@@ -1,0 +1,3 @@
+[tasks."ah:install"]
+run = "./ah/install.sh"
+dir = "{{config_root}}/.."

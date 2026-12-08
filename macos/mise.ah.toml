@@ -1,0 +1,15 @@
+# Keeps the ah server running. It talks to Rex's socket and opens windows, so
+# it has to start outside any agent sandbox. Loads only where
+# mise/miserc.toml.tera finds an install ah/install.sh finished.
+#
+# `ah server restart` stops the server and starts a detached one itself, so the
+# agent waits out a server something else started instead of losing the race
+# for the port every ThrottleInterval, then takes over when that one stops.
+[bootstrap.macos.launchd.agents.ah]
+program = "/bin/zsh"
+args = ["-c", 'path=("$HOME/.local/share/mise/shims" "$HOME/.local/bin" "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS" $path); a="$HOME/.local/share/ah/ah/ah.ts"; while "$a" server status 2>/dev/null | grep -q "^running"; do sleep 30; done; exec "$a" server serve']
+run_at_load = true
+keep_alive = true
+stdout_path = "~/Library/Logs/ah.log"
+stderr_path = "~/Library/Logs/ah.log"
+environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
