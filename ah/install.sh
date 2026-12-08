@@ -27,41 +27,56 @@ stamp="$root/ah/node_modules/.dotfiles-install"
 # shellcheck source=../scripts/shell/git-sync.sh
 source ../scripts/shell/git-sync.sh
 
-# Clone owner/repo into dir over HTTPS and check out rev. A checkout with local
-# changes stays where it is, since someone may be working in it.
-checkout() {
-  local repo=$1 dir=$2 rev=$3
+# Succeed when dir can move to rev. A checkout with local changes stays where
+# it is, since someone may be working in it.
+movable() {
+  local dir=$2 rev=$3
 
-  if [[ ! -e $dir ]]; then
-    echo "› cloning $repo"
-    (git_https_env "$repo" && git clone --quiet "https://github.com/$repo" "$dir") || return 1
-  elif [[ ! -e $dir/.git ]]; then
+  [[ -e $dir ]] || return 0
+  if [[ ! -e $dir/.git ]]; then
     echo "✗ $dir is not a git checkout; leaving it alone" >&2
     return 1
   fi
-
   [[ "$(git -C "$dir" rev-parse HEAD)" == "$rev" ]] && return 0
-
   if [[ -n "$(git -C "$dir" status --porcelain)" ]]; then
     echo "✗ $dir has local changes; leaving it at $(git -C "$dir" rev-parse --short HEAD)" >&2
     return 1
   fi
+}
 
-  if ! git -C "$dir" cat-file -e "$rev^{commit}" 2>/dev/null; then
-    (git_https_env "$repo" && git -C "$dir" fetch --quiet origin "$rev") || return 1
+# Clone owner/repo into dir over HTTPS, or fetch rev into it.
+fetch() {
+  local repo=$1 dir=$2 rev=$3
+
+  if [[ ! -e $dir ]]; then
+    echo "› cloning $repo"
+    (git_https_env "$repo" && git clone --quiet "https://github.com/$repo" "$dir")
+  elif ! git -C "$dir" cat-file -e "$rev^{commit}" 2>/dev/null; then
+    (git_https_env "$repo" && git -C "$dir" fetch --quiet origin "$rev")
   fi
+}
 
+checkout() {
+  local repo=$1 dir=$2 rev=$3
+
+  [[ "$(git -C "$dir" rev-parse HEAD)" == "$rev" ]] && return 0
   echo "› checking out $repo at ${rev:0:12}"
   git -C "$dir" -c advice.detachedHead=false checkout --quiet --detach "$rev"
 }
 
 mkdir -p "$root"
 
-if ! checkout david-crespo/jjack "$root/jjack" "$jjack_rev" ||
-  ! checkout david-crespo/ah "$root/ah" "$ah_rev"; then
-  echo "✗ ah is not at its pinned commit; leaving its install as it is" >&2
-  exit 0
-fi
+# ah links jjack, so neither moves unless both can, and the pair stays one that
+# was pinned together.
+repos=(david-crespo/jjack "$root/jjack" "$jjack_rev" david-crespo/ah "$root/ah" "$ah_rev")
+for step in movable fetch checkout; do
+  for repo dir rev in "${repos[@]}"; do
+    "$step" "$repo" "$dir" "$rev" || {
+      echo "✗ ah is not at its pinned commit; leaving its install as it is" >&2
+      exit 0
+    }
+  done
+done
 
 # npm ci clears node_modules, stamp included, so a failed install retries on
 # the next run. ah runs from source, so it needs its dev dependencies.

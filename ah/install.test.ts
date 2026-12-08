@@ -126,14 +126,15 @@ describe("ah/install.sh", () => {
     expect(calls("git")).toEqual(["clone https", "clone https", "fetch https"]);
   });
 
-  test("leaves a checkout with local changes where it is", () => {
+  test("moves neither checkout when one has local changes", () => {
     install();
     writeFileSync(join(checkout("ah"), "README.md"), "edited\n");
-    const result = install({ AH_REV: land("ah", "two") });
+    const result = install({ AH_REV: land("ah", "two"), JJACK_REV: land("jjack", "two") });
 
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("has local changes");
     expect(head("ah")).toBe(pins.AH_REV);
+    expect(head("jjack")).toBe(pins.JJACK_REV);
     expect(calls("npm")).toHaveLength(1);
   });
 
