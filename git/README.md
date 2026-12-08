@@ -10,11 +10,9 @@ Commits are signed with an SSH key held in Secretive, so the private half never 
 
 ## Agent Commits
 
-Claude Code sessions commit as you, with a `+<tag>` committer address and their own key, so agent commits read apart from yours. Opt a machine in with `git config --file ~/.config/git/config.local dotfiles.agentTag studio`.
+Claude Code sessions commit as you, with a `+<tag>` committer address and their own key, so agent commits read apart from yours. Opt a machine in with `git config --file ~/.config/git/config.local dotfiles.agentTag studio`. In repos where a `config.local` `includeIf` sets a work `user.email`, the committer stays that address.
 
-`install-agent-signing` creates a passphrase-free ed25519 key, which works while the Mac is locked, registers it with GitHub and gitlab.com for signing and auth, and writes `~/.config/git/config.agent`, which Claude Code includes through `GIT_CONFIG_*`. The `agent-signing` launchd job serves the key from its own ssh-agent, and the sandbox denies reads of the key file.
-
-Agent SSH to github.com and gitlab.com must negotiate a hybrid post-quantum key exchange (ML-KEM or sntrup761), and HTTPS pushes there go over SSH, since github.com serves HTTPS with classical key exchange only. The signatures stay ed25519 because neither forge verifies a post-quantum SSH key type yet.
+`install-agent-signing` creates a passphrase-free ed25519 key, which signs while the Mac is locked, registers it with GitHub and gitlab.com, and writes `~/.config/git/config.agent`, which Claude Code includes through `GIT_CONFIG_*`. That file also rewrites SSH remotes on both forges to HTTPS. The `agent-signing` launchd job serves the key from its own ssh-agent, and the sandbox denies reads of the key file.
 
 ## Credentials
 

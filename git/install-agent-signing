@@ -5,12 +5,10 @@
 // agent committer. Agent commits keep the person as author, so nothing in their
 // metadata or message names an AI.
 //
-// The key is a plain ed25519 key, so it signs and authenticates while the Mac
-// is locked and Secretive refuses. bin/agent-signing-agent serves it from its
-// own ssh-agent. Forges verify only ed25519, ECDSA, and RSA signatures, so the
-// post-quantum part is the transport: agent SSH to the forges must negotiate a
-// hybrid PQ key exchange. It writes only untracked files: the key under ~/.ssh,
-// the identity in config.agent, its ssh config, and allowed_signers.
+// The signing key is a plain ed25519 key, so it signs while the Mac is locked
+// and Secretive refuses. bin/agent-signing-agent serves it from its own
+// ssh-agent. It writes only untracked files: the key under ~/.ssh, the
+// identity in config.agent, and allowed_signers.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -20,13 +18,9 @@ import { machineName } from "#jobs/machine";
 const home = process.env.HOME ?? "";
 const configDir = join(process.env.XDG_CONFIG_HOME ?? join(home, ".config"), "git");
 const agentConfig = join(configDir, "config.agent");
-const sshConfig = join(configDir, "ssh_config.agent");
 const allowedSigners = join(configDir, "allowed_signers");
 const keyFile = join(home, ".ssh", "agent_signing_ed25519");
-const socket = join(process.env.XDG_STATE_HOME ?? join(home, ".local", "state"), "agent-signing.sock");
 const forges = ["github.com", "gitlab.com"];
-// Hybrid ML-KEM and Streamlined NTRU Prime exchanges, in preference order.
-const pqKex = ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com"];
 
 function output(cmd: string[], env: Record<string, string> = {}): string | undefined {
   const r = Bun.spawnSync({ cmd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
@@ -64,15 +58,6 @@ function identities(): { condition: string; email: string }[] {
 }
 const orgs = identities();
 
-// An unknown name in KexAlgorithms is fatal to ssh, so offer only the ones this
-// client knows. OpenSSH 8.5 and later know at least the sntrup761 one.
-const supported = output(["ssh", "-Q", "kex"])?.split("\n") ?? [];
-const kex = pqKex.filter((name) => supported.includes(name));
-if (kex.length === 0) {
-  console.error("ssh offers no post-quantum key exchange; skipping agent signing setup");
-  process.exit(0);
-}
-
 if (!existsSync(keyFile)) {
   if (!Bun.which("ssh-keygen")) {
     console.error("ssh-keygen not found; skipping agent signing setup");
@@ -92,19 +77,6 @@ function writeIfChanged(path: string, contents: string): string {
   return previous;
 }
 
-// Settings for the forges come first, since ssh keeps the first value it reads,
-// and the person's own config fills in the rest.
-writeIfChanged(sshConfig, `# Written by git/install-agent-signing, for core.sshCommand in config.agent.
-Host ${forges.join(" ")}
-  KexAlgorithms ${kex.join(",")}
-  IdentityAgent ${socket}
-  IdentityFile ${keyFile}.pub
-  IdentitiesOnly yes
-
-Match all
-Include ~/.ssh/config
-`);
-
 const previous = writeIfChanged(agentConfig, `# Written by git/install-agent-signing. Claude Code sessions include it
 # through GIT_CONFIG_* in their settings env, and shells never read it.
 [committer]
@@ -117,10 +89,9 @@ const previous = writeIfChanged(agentConfig, `# Written by git/install-agent-sig
   gpgSign = true
 [gpg "ssh"]
   program = git-agent-sign
-[core]
-  sshCommand = ssh -F ${sshConfig}
-# github.com serves HTTPS with classical key exchange only, so pushes go over SSH.
-${forges.map((host) => `[url "git@${host}:"]\n  pushInsteadOf = https://${host}/\n`).join("")}${orgs
+# Secretive refuses to sign SSH logins while the Mac is locked. gh and glab
+# authenticate HTTPS through the credential helpers in git/config.
+${forges.map((host) => `[url "https://${host}/"]\n  insteadOf = git@${host}:\n  insteadOf = ssh://git@${host}/\n`).join("")}${orgs
   .map(({ condition }, i) => `[includeIf "${condition}"]\n  path = agent-identities/${i}\n`)
   .join("")}`);
 if (orgs.length > 0) mkdirSync(join(configDir, "agent-identities"), { recursive: true });
@@ -142,19 +113,16 @@ if (previous.includes(publicKey)) process.exit(0);
 // A new key goes to each forge once, when it is first configured. A forge marks
 // a commit verified only when its committer address is verified on the
 // account, so the same first run checks the plus-address too.
-const title = `Git Agent (${await machineName()}, ${tag})`;
+const title = `Git Signing (${await machineName()}, ${tag})`;
 const stdin = new TextEncoder().encode(publicKey);
 const ok = (cmd: string[], env: Record<string, string> = {}) =>
   Bun.spawnSync({ cmd, stdin, env: { ...process.env, ...env }, stdout: "ignore", stderr: "pipe" }).exitCode === 0;
 
 if (Bun.which("gh")) {
-  const types = ["signing", "authentication"].filter(
-    (type) => !ok(["gh", "ssh-key", "add", "-", "--type", type, "--title", title]),
-  );
-  if (types.length > 0) {
-    console.error(`Could not add the agent key to GitHub. Grant the scopes and add it:
-  gh auth refresh -h github.com -s admin:ssh_signing_key,admin:public_key
-${types.map((type) => `  echo '${publicKey}' | gh ssh-key add - --type ${type} --title '${title}'`).join("\n")}`);
+  if (!ok(["gh", "ssh-key", "add", "-", "--type", "signing", "--title", title])) {
+    console.error(`Could not add the agent signing key to GitHub. Grant the scope and add it:
+  gh auth refresh -h github.com -s admin:ssh_signing_key
+  echo '${publicKey}' | gh ssh-key add - --type signing --title '${title}'`);
   }
   const emails = output(["gh", "api", "user/emails", "--jq", ".[] | select(.verified) | .email"]);
   if (emails !== undefined && !emails.split("\n").includes(committer)) {
@@ -163,9 +131,9 @@ ${types.map((type) => `  echo '${publicKey}' | gh ssh-key add - --type ${type} -
 }
 
 if (Bun.which("glab") && output(["glab", "auth", "status", "--hostname", "gitlab.com"]) !== undefined) {
-  if (!ok(["glab", "ssh-key", "add", "--title", title, "--usage-type", "auth_and_signing"], { GITLAB_HOST: "gitlab.com" })) {
-    console.error(`Could not add the agent key to GitLab. Add it:
-  echo '${publicKey}' | GITLAB_HOST=gitlab.com glab ssh-key add --title '${title}' --usage-type auth_and_signing`);
+  if (!ok(["glab", "ssh-key", "add", "--title", title, "--usage-type", "signing"], { GITLAB_HOST: "gitlab.com" })) {
+    console.error(`Could not add the agent signing key to GitLab. Add it:
+  echo '${publicKey}' | GITLAB_HOST=gitlab.com glab ssh-key add --title '${title}' --usage-type signing`);
   }
   const raw = output(["glab", "api", "--hostname", "gitlab.com", "user/emails"]);
   const schema = z.array(z.object({ email: z.string(), confirmed_at: z.string().nullable() }));

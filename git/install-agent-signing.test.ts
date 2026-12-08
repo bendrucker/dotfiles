@@ -12,7 +12,6 @@ beforeEach(() => {
   box = sandbox("install-agent-signing");
   box.write("gitconfig", "[user]\n  email = me@example.com\n[dotfiles]\n  agentTag = studio\n");
   box.stub("scutil", "echo Studio");
-  box.stub("ssh", `printf '%s\\n' \${SSH_KEX:-curve25519-sha256 sntrup761x25519-sha512@openssh.com mlkem768x25519-sha256}`);
   box.write("glab-emails.json", '[{"email":"me+studio@example.com","confirmed_at":"2026-01-01"}]');
   box.stub(
     "glab",
@@ -59,20 +58,13 @@ describe("install-agent-signing", () => {
     expect(agent("user.signingkey")).toBe(`key::${key}`);
     expect(agent("commit.gpgsign")).toBe("true");
     expect(agent("gpg.ssh.program")).toBe("git-agent-sign");
-    expect(agent("url.git@github.com:.pushInsteadOf")).toBe("https://github.com/");
-    expect(agent("url.git@gitlab.com:.pushInsteadOf")).toBe("https://gitlab.com/");
-    expect(agent("core.sshCommand")).toBe(`ssh -F ${box.path("config/git/ssh_config.agent")}`);
-    const ssh = box.read("config/git/ssh_config.agent");
-    expect(ssh).toContain("Host github.com gitlab.com\n  KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com\n");
-    expect(ssh).toContain(`IdentityAgent ${box.path(".local/state/agent-signing.sock")}`);
-    expect(ssh).toContain("Match all\nInclude ~/.ssh/config\n");
+    expect(agent("url.https://github.com/.insteadOf")).toBe("git@github.com:\nssh://git@github.com/");
+    expect(agent("url.https://gitlab.com/.insteadOf")).toBe("git@gitlab.com:\nssh://git@gitlab.com/");
     expect(box.read("keygen.log")).toBe("studio\n");
     expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\n`);
-    expect(box.read("gh.log")).toBe(
-      ["signing", "authentication"].map((t) => `ssh-key add - --type ${t} --title Git Agent (Studio, studio) ${key}\n`).join(""),
-    );
+    expect(box.read("gh.log")).toBe(`ssh-key add - --type signing --title Git Signing (Studio, studio) ${key}\n`);
     expect(box.read("glab.log")).toBe(
-      `gitlab.com ssh-key add --title Git Agent (Studio, studio) --usage-type auth_and_signing ${key}\n`,
+      `gitlab.com ssh-key add --title Git Signing (Studio, studio) --usage-type signing ${key}\n`,
     );
   });
 
@@ -105,7 +97,7 @@ describe("install-agent-signing", () => {
     install();
     install();
     expect(box.read("keygen.log")).toBe("studio\n");
-    expect(box.read("gh.log").split("\n").filter(Boolean)).toHaveLength(2);
+    expect(box.read("gh.log").split("\n").filter(Boolean)).toHaveLength(1);
     expect(box.read("glab.log").split("\n").filter(Boolean)).toHaveLength(1);
     expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\n`);
   });
@@ -124,8 +116,8 @@ describe("install-agent-signing", () => {
   test("prints the commands to run when GitHub refuses the key", () => {
     const r = install({ GH_STATUS: "1" });
     expect(r.status).toBe(0);
-    expect(r.stderr).toContain("gh auth refresh -h github.com -s admin:ssh_signing_key,admin:public_key");
-    expect(r.stderr).toContain(`echo '${key}' | gh ssh-key add - --type authentication`);
+    expect(r.stderr).toContain("gh auth refresh -h github.com -s admin:ssh_signing_key");
+    expect(r.stderr).toContain(`echo '${key}' | gh ssh-key add - --type signing`);
   });
 
   test("names the address GitLab has not confirmed", () => {
@@ -146,12 +138,8 @@ describe("install-agent-signing", () => {
     expect(existsSync(box.path("glab.log"))).toBe(false);
   });
 
-  test("offers only the post-quantum exchanges ssh knows", () => {
-    install({ SSH_KEX: "curve25519-sha256 sntrup761x25519-sha512@openssh.com" });
-    expect(box.read("config/git/ssh_config.agent")).toContain("KexAlgorithms sntrup761x25519-sha512@openssh.com\n");
-  });
 
-  test.each<{ name: string; gitconfig: string; stderr: string; env?: Record<string, string> }>([
+  test.each<{ name: string; gitconfig: string; stderr: string }>([
     { name: "without an agent tag", gitconfig: "[user]\n  email = me@example.com\n", stderr: "" },
     {
       name: "with a tag outside the allowed characters",
@@ -163,15 +151,9 @@ describe("install-agent-signing", () => {
       gitconfig: "[dotfiles]\n  agentTag = studio\n",
       stderr: "user.email is unset; skipping agent signing setup",
     },
-    {
-      name: "when ssh has no post-quantum key exchange",
-      gitconfig: "[user]\n  email = me@example.com\n[dotfiles]\n  agentTag = studio\n",
-      stderr: "ssh offers no post-quantum key exchange; skipping agent signing setup",
-      env: { SSH_KEX: "curve25519-sha256" },
-    },
-  ])("does nothing $name", ({ gitconfig, stderr, env }) => {
+  ])("does nothing $name", ({ gitconfig, stderr }) => {
     box.write("gitconfig", gitconfig);
-    const r = install(env);
+    const r = install();
     expect(r.status).toBe(0);
     expect(r.stderr.trim()).toBe(stderr);
     expect(existsSync(box.path(".ssh/agent_signing_ed25519"))).toBe(false);
