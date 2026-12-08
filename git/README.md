@@ -10,18 +10,12 @@ Commits are signed with an SSH key held in Secretive, so the private half never 
 
 ## Agent Commits
 
-Claude Code sessions commit under their own identity, so the commits an agent made read apart from the ones made by hand. Both keep you as author. Only the committer address and the signing key differ, so nothing in a commit sent upstream names an AI.
+Claude Code sessions commit as you, with a `+<tag>` committer address and their own key, so agent commits read apart from yours. Opt a machine in with `git config --file ~/.config/git/config.local dotfiles.agentTag studio`.
 
-A machine opts in with a tag, which becomes the plus-address of the agent committer:
+`install-agent-signing` creates a passphrase-free ed25519 key, which works while the Mac is locked, registers it with GitHub and gitlab.com for signing and auth, and writes `~/.config/git/config.agent`, which Claude Code includes through `GIT_CONFIG_*`. The `agent-signing` launchd job serves the key from its own ssh-agent, and the sandbox denies reads of the key file.
 
-```sh
-git config --file ~/.config/git/config.local dotfiles.agentTag studio
-```
-
-`install-agent-signing` then creates a plain ed25519 key at `~/.ssh/agent_signing_ed25519`, which signs while the Mac is locked, and writes `~/.config/git/config.agent` with the committer address, the key, and an HTTPS rewrite for GitHub. Claude Code's settings include that file through `GIT_CONFIG_*`, and shells never read it. It registers the key with GitHub on its first run. GitHub marks agent commits verified only once the plus-address is verified on the account.
-
-The `agent-signing` launchd job (`bin/agent-signing-agent`) holds the key in an ssh-agent of its own, and `bin/git-agent-sign` signs through its socket. Claude Code's sandbox allows the socket and denies reads of the key file, so a sandboxed command can sign but can't copy the key.
+Agent SSH to github.com and gitlab.com must negotiate a hybrid post-quantum key exchange (ML-KEM or sntrup761), and HTTPS pushes there go over SSH, since github.com serves HTTPS with classical key exchange only. The signatures stay ed25519 because neither forge verifies a post-quantum SSH key type yet.
 
 ## Credentials
 
-SSH through Secretive is the transport for GitHub. When HTTPS needs credentials, `gh auth git-credential` supplies them for `github.com` and `gist.github.com`, and other hosts keep `osxkeychain`. The GitHub Transport section of the repo's `CLAUDE.md` covers why.
+SSH through Secretive is the transport for GitHub. When HTTPS needs credentials, `gh auth git-credential` supplies them for `github.com` and `gist.github.com`, `glab auth git-credential` for `gitlab.com`, and other hosts keep `osxkeychain`. The GitHub Transport section of the repo's `CLAUDE.md` covers why.
