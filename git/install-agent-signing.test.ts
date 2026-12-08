@@ -79,7 +79,7 @@ describe("install-agent-signing", () => {
   test("keeps each org identity's own address as committer in its repos", () => {
     box.write(
       "gitconfig",
-      `[user]\n  email = me@example.com\n[dotfiles]\n  agentTag = studio\n[include]\n  path = ${box.path("config/git/config.local")}\n`,
+      `[user]\n  name = Me\n  email = me@example.com\n[dotfiles]\n  agentTag = studio\n[include]\n  path = ${box.path("config/git/config.local")}\n`,
     );
     box.write("config/git/config.local", `[includeIf "gitdir:${box.path("work")}/"]\n  path = work.gitconfig\n`);
     box.write("config/git/work.gitconfig", "[user]\n  email = me@work.example\n");
