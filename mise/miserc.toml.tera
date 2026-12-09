@@ -37,6 +37,10 @@ env = [
   # git/install-agent-signing creates the key only on a machine that opts in.
   {% if agent_signing_key is file %}"agent-signing",{% endif %}
 
+  # The Spotlight daemon and its script are root-owned, so applying them asks
+  # for sudo, which the unattended nightly install must never do.
+  {% if os() == "macos" and get_env(name="NONINTERACTIVE", default="") == "" %}"spotlight",{% endif %}
+
   # The nightly jobs need ~/.dotfiles to be a clone of its own. A symlink means
   # it points into a development checkout they must not sync or prune.
   {% if standalone %}"dotfiles-standalone",{% endif %}

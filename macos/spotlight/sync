@@ -1,0 +1,76 @@
+#!/bin/zsh
+
+# Sync Spotlight's Privacy list with the folders a tracked list names under one
+# home directory. Runs as root from a LaunchDaemon, since the Privacy list is
+# a root-only plist and per-folder markers like .metadata_never_index no longer
+# stop indexing. The list stays writable by its owner, so this accepts only
+# existing folders under that home and removes only entries it added itself.
+#
+# usage: sync <list> <home>
+
+emulate -L zsh
+setopt err_exit no_unset pipe_fail extended_glob
+
+list=$1 home=${2:a}
+plist=${SPOTLIGHT_VOLUME_CONFIGURATION:-/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist}
+# The entries this script added. Others came from System Settings and stay.
+state=${SPOTLIGHT_SYNC_STATE:-/var/db/dotfiles-spotlight-exclusions}
+
+# ~/.dotfiles comes and goes with the install, and an empty list would read as
+# a request to remove everything this added.
+if [[ ! -r $list ]]; then
+  print -u2 "spotlight: no list at $list, leaving the Privacy list alone"
+  exit 0
+fi
+
+wanted=()
+for line in "${(@f)$(<$list)}"; do
+  line=${${line%%\#*}##[[:space:]]#}
+  line=${line%%[[:space:]]#}
+  [[ -n $line ]] || continue
+  # :A resolves symlinks, so a link out of the home directory is caught here.
+  dir=$home/$line
+  dir=${dir:A}
+  if [[ ! -d $dir || $dir != $home/* ]]; then
+    print -u2 "spotlight: skipping $line: not a folder under $home"
+    continue
+  fi
+  wanted+=$dir
+done
+
+current() {
+  plutil -extract Exclusions xml1 -o - "$plist" 2>/dev/null | sed -n 's|^[[:space:]]*<string>\(.*\)</string>$|\1|p'
+}
+
+if ! plutil -extract Exclusions xml1 -o - "$plist" >/dev/null 2>&1; then
+  plutil -insert Exclusions -array "$plist"
+fi
+
+previous=()
+[[ -r $state ]] && previous=(${(f)"$(<$state)"})
+ours=(${previous:*wanted})
+changed=
+
+for dir in ${previous:|wanted}; do
+  entries=(${(f)"$(current)"})
+  index=${entries[(ie)$dir]}
+  (( index <= $#entries )) || continue
+  plutil -remove "Exclusions.$(( index - 1 ))" "$plist"
+  print "spotlight: removed $dir"
+  changed=1
+done
+
+entries=(${(f)"$(current)"})
+for dir in $wanted; do
+  (( ${entries[(Ie)$dir]} )) && continue
+  # plutil takes one insert per call.
+  plutil -insert Exclusions -string "$dir" -append "$plist"
+  print "spotlight: excluded $dir"
+  ours+=$dir
+  changed=1
+done
+
+print -l -- $ours >| $state
+
+# mds reads the list when it starts, and launchd restarts it.
+[[ -z $changed ]] || killall mds

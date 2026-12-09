@@ -1,0 +1,12 @@
+# Folders under the home directory that Spotlight should not index, one per
+# line. macos/spotlight/sync applies them to the Privacy list as root. Each one
+# is rewritten often and rebuilt from a lockfile, a pinned version, or the
+# network. Spotlight indexes hidden folders too.
+.cache
+.npm
+.bun/install/cache
+.local/share/mise
+.claude
+.vscode/extensions
+Library/Caches
+Library/Developer

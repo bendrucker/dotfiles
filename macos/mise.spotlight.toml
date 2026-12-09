@@ -1,0 +1,26 @@
+# Keeps the folders in spotlight/exclusions.txt out of Spotlight. The Privacy
+# list is root-only, so a root daemon applies the tracked list, and the nightly
+# job only updates the list. Installing or changing the daemon or its script
+# needs sudo, so mise/miserc.toml.tera loads this module only in an
+# interactive install.
+
+[bootstrap.directories."/usr/local/libexec"]
+owner = "root"
+group = "wheel"
+mode = "0755"
+
+# Root runs it, so it lives where only root can change it.
+[bootstrap.files."/usr/local/libexec/dotfiles-spotlight-sync"]
+source = "spotlight/sync"
+owner = "root"
+group = "wheel"
+mode = "0755"
+
+[bootstrap.macos.launchd.daemons.spotlight-sync]
+program = "/usr/local/libexec/dotfiles-spotlight-sync"
+args = ["{{ env.HOME }}/.dotfiles/macos/spotlight/exclusions.txt", "{{ env.HOME }}"]
+run_at_load = true
+start_interval = 3600
+stdout_path = "/var/log/dotfiles-spotlight-sync.log"
+stderr_path = "/var/log/dotfiles-spotlight-sync.log"
+requires_paths = ["/usr/local/libexec/dotfiles-spotlight-sync"]
