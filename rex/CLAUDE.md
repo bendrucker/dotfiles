@@ -10,17 +10,17 @@ A Rex plugin is a folder of Rex config that gives people palette actions and giv
 - Have the CLI build data. Render it as JSON for agents, with empty and null fields dropped and paths under `~`, and as a table of text for people.
 - Raise a whole failure as a Lua error with stderr as its message, so `rex do` exits non-zero. Return a partial failure as one flat `errors` list of strings in the data. Time out each external call inside the CLI, below the `rex.exec` timeout.
 - Put logic in TypeScript with `#harness` tests beside it. Lua only wires actions to the CLI, and its only check is `rex do`.
-- Check an action from the worktree's config: `rex do <abs worktree>/rex/config/init.lua --action <name> key=value`. Never load a `rex:try` trial for a check.
-- `rex do <file> --action` runs the action in the caller's process, not on the server, so from an agent's sandbox it sees only what the sandbox sees, such as background Claude sessions alone. A sandboxed check proves the action loads and runs. Run it unsandboxed when the data must be complete.
-- Never `rex do` an action that prompts (`rex.ui.pick`, `rex.ui.input`) against the live server. Check it with `rex-preview` draw or record only.
+- For a quick load check, run the worktree's config: `rex do <abs worktree>/rex/config/init.lua --action <name> key=value`. It runs the action in the caller's process, not on the server, so a sandboxed run sees only what the sandbox sees, such as background Claude sessions alone. Run it unsandboxed when the data must be complete.
+- Check behaviour (a pane it opens, a prompt, a run on the server) on an isolated Rex server loaded with the worktree's config. With no app connected there, a prompt fails at once with `no answer: no_client`, which proves everything before it ran. A CLI the action runs reaches that server too, unless it passes its own `-S`.
+- Never check against the live server, and never load a `rex:try` trial for a check.
 
 ## Rex Limits
 
 - Arguments are `key=value`, never positional. Declare each in `args` with a type such as `"string?"`.
 - The server's PATH lacks Homebrew and bun. Run a CLI through `cli.run` or `cli.json`, which go through zsh.
-- `ctx.block_id` can be stale from the iPad palette. Use `ctx.session_id` and the session's active window.
+- `ctx.block_id` is the focused block the invoking client reports. Use it to place something beside the pane a keybinding or the Mac palette ran from, never from the iPad palette, which can report it stale. To choose where to act, use `ctx.session_id` and that session's active window.
 - Decoding and re-encoding JSON in Lua sorts keys and drops nulls. An empty table encodes as `{}`.
-- `rex do` runs an action against the session in `$REX_SESSION`.
+- `rex do` ignores `$REX_SESSION`. Pass `-s <session>` to set `ctx.session_id`, which is nil otherwise. `ctx.block_id` is nil from `rex do`, and `ctx.origin` is `api`.
 
 ## `config/lib/cli.lua`
 
