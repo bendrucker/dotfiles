@@ -1,0 +1,193 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`index joins each project to its live Rex session and names the bad record 1`] = `
+{
+  "errors": [
+    "session "Broken": order: Invalid input: expected int, received number",
+  ],
+  "projects": [
+    {
+      "description": "Generic fixture",
+      "name": "Work",
+      "path": "~/notes",
+      "repos": [
+        "acme/api",
+        "group/infra",
+      ],
+      "sources": [
+        "linear:issue:ENG-1",
+        "Acme (github:search:org:acme is:open)",
+        "gitlab:project:group/infra",
+      ],
+      "tabs": 1,
+    },
+    {
+      "name": "Other",
+    },
+  ],
+}
+`;
+
+exports[`show returns every section 1`] = `
+{
+  "agents": [
+    {
+      "cwd": "~/src/acme/api/lib",
+      "id": "aaaa1111",
+      "name": "in-repo",
+      "session": "background",
+      "status": "working",
+    },
+    {
+      "cwd": "/elsewhere",
+      "id": "bbbb2222",
+      "name": "in-pane",
+      "session": "Work",
+      "status": "idle",
+    },
+  ],
+  "description": "Generic fixture",
+  "errors": [
+    "session "Broken": order: Invalid input: expected int, received number",
+  ],
+  "name": "Work",
+  "path": "~/notes",
+  "repos": [
+    "acme/api",
+    "group/infra",
+  ],
+  "requests": [
+    {
+      "author": "octo",
+      "branch": "fix-thing",
+      "draft": true,
+      "title": "Fix the thing",
+      "url": "https://github.com/acme/api/pull/7",
+    },
+    {
+      "author": "bot",
+      "branch": "bump",
+      "title": "Bump modules",
+      "url": "https://gitlab.com/group/infra/-/merge_requests/4",
+    },
+  ],
+  "session": {
+    "id": "session:w",
+    "tabs": [
+      "Api Fix",
+    ],
+  },
+  "sources": [
+    {
+      "assignee": "Sam",
+      "id": "ENG-1",
+      "kind": "issue",
+      "state": "In Progress",
+      "title": "Parent",
+      "url": "https://linear.app/acme/issue/ENG-1",
+    },
+    {
+      "id": "ENG-2",
+      "kind": "issue",
+      "state": "Todo",
+      "title": "Child",
+      "url": "https://linear.app/acme/issue/ENG-2",
+    },
+    {
+      "assignee": "octo",
+      "id": "acme/web#3",
+      "kind": "issue",
+      "state": "open",
+      "title": "Broken build",
+      "url": "https://github.com/acme/web/issues/3",
+    },
+    {
+      "id": "acme/web#9",
+      "kind": "pr",
+      "state": "open",
+      "title": "Add cache",
+      "url": "https://github.com/acme/web/pull/9",
+    },
+    {
+      "id": "group/infra!4",
+      "kind": "mr",
+      "state": "opened",
+      "title": "Bump modules",
+      "url": "https://gitlab.com/group/infra/-/merge_requests/4",
+    },
+    {
+      "assignee": "ops",
+      "id": "group/infra#2",
+      "kind": "issue",
+      "state": "opened",
+      "title": "Rotate keys",
+      "url": "https://gitlab.com/group/infra/-/issues/2",
+    },
+  ],
+  "worktrees": [
+    {
+      "branch": "main",
+      "main": true,
+      "path": "~/src/acme/api",
+      "repo": "acme/api",
+    },
+    {
+      "branch": "main",
+      "main": true,
+      "path": "~/src/group/infra",
+      "repo": "group/infra",
+    },
+  ],
+}
+`;
+
+exports[`show passes each source's container to its CLI 1`] = `
+[
+  "gh api -X GET search/issues -f q=org:acme is:open -f per_page=50",
+  "gh pr list -R acme/api --state open --limit 50 --json number,title,url,headRefName,author,isDraft",
+  "glab issue list -R group/infra -O json -P 50",
+  "glab mr list -R group/infra -F json -P 50",
+  "glab mr list -R group/infra -F json -P 50",
+  "linear --workspace acme api <graphql> --variables-json {"id":"ENG-1"}",
+]
+`;
+
+exports[`show missing rex, glab, and linear become section errors 1`] = `
+[
+  "session "Broken": order: Invalid input: expected int, received number",
+  "session: rex: rex is not installed",
+  "requests: ~/src/group/infra: glab is not installed",
+  "sources: linear:issue:ENG-1: linear is not installed",
+  "sources: gitlab:project:group/infra: glab is not installed",
+  "agents: rex: rex is not installed",
+]
+`;
+
+exports[`table prints every section at the given width 1`] = `
+"Work · live, 1 tab · ~/notes · acme/api, group/infra
+Generic fixture
+
+Requests (2)
+  acme/api#7     Fix the thing  fix-thing  draft
+  group/infra!4  Bump modules   bump
+
+Worktrees (2)
+  acme/api     main  ~/src/acme/api     main
+  group/infra  main  ~/src/group/infra  main
+
+Sources (6)
+  ENG-1          Parent        In Progress  Sam
+  ENG-2          Child         Todo
+  acme/web#3     Broken build  open         octo
+  acme/web#9     Add cache     open
+  group/infra!4  Bump modules  opened
+  group/infra#2  Rotate keys   opened       ops
+
+Agents (2)
+  in-repo   working  background
+  in-pane   idle     Work
+
+Errors (1)
+  session "Broken": order: Invalid input: expected int, received number
+"
+`;

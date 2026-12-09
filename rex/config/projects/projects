@@ -4,6 +4,11 @@
 //
 //   projects list [--rows summary|attention|status] [--timeout MS] [--entries FILE]
 //
+// Inspection for the `projects` and Inspect Project actions: index, show, and
+// which print compact JSON, and table prints text fitted to the pane.
+//
+//   projects index | show <name> [--sections LIST] | which [dir] | table <name> [--width N]
+//
 // Every design but summary also counts agents and open PRs and MRs.
 // --entries reads the projects, sessions, and counts from a JSON file instead,
 // so a preview can show representative rows.
@@ -14,9 +19,13 @@ import { createExec, type Exec, messageOf, withTimeout } from "#rex-project/exec
 import { defaultEnvironment, defaultRecordsFile, loadRecords, ownerOf, type Project } from "#rex-project/records";
 import { liveSessions, locate, requestsSection, resolveRepos, sessionTabs } from "#rex-project/sections";
 import { listAgents, listPanes, showsAgent, statusOf } from "../../../bin/rex-claude-attach";
+import { COMMANDS, inspect } from "./inspect";
 import { type Attention, DESIGNS, type Design, entries, type Entry, type Live, type PlacedAgent, rows, tally } from "./rows";
 
-const USAGE = "usage: projects list [--rows summary|attention|status] [--timeout MS] [--entries FILE]";
+const USAGE = [
+  "usage: projects list [--rows summary|attention|status] [--timeout MS] [--entries FILE]",
+  "       projects index | show <name> [--sections LIST] | which [dir] | table <name> [--width N]",
+].join("\n");
 
 const Entries = z.array(
   z.object({
@@ -88,9 +97,25 @@ async function withAttention(exec: Exec, list: Entry[], projects: Project[], tim
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
-    options: { rows: { type: "string" }, timeout: { type: "string" }, entries: { type: "string" } },
+    options: {
+      rows: { type: "string" },
+      timeout: { type: "string" },
+      entries: { type: "string" },
+      sections: { type: "string" },
+      width: { type: "string" },
+    },
     allowPositionals: true,
   });
+  const command = COMMANDS.find((c) => c === positionals[0]);
+  if (command !== undefined) {
+    const timeoutMs = Number(values.timeout ?? 8000);
+    const width = values.width === undefined ? undefined : Number(values.width);
+    if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || (width !== undefined && !(Number.isInteger(width) && width > 0))) {
+      warn(USAGE);
+      return 2;
+    }
+    return inspect(command, positionals[1], { timeoutMs, sections: values.sections, width });
+  }
   const design = DESIGNS.find((d) => d === (values.rows ?? "summary"));
   const timeoutMs = Number(values.timeout ?? 8000);
   if (positionals[0] !== "list" || design === undefined || !Number.isInteger(timeoutMs) || timeoutMs <= 0) {
