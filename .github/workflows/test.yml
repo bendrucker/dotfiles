@@ -19,30 +19,57 @@ concurrency:
 env:
   MISE_SYSTEM_CONFIG_FILE: ${{ github.workspace }}/.github/mise.toml
 jobs:
+  # macOS runners are scarce, so a PR runs a macOS job only when it changes
+  # something that job tests. Other events skip this job and run both. A job
+  # skipped by its `if` still reports its literal name, which the branch
+  # ruleset counts as passing, so the macOS jobs stand apart from the Linux
+  # ones and share their steps through anchors.
+  changes:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    outputs:
+      bootstrap: ${{ steps.decide.outputs.bootstrap }}
+      skill-tests: ${{ steps.decide.outputs.skill-tests }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        # The merge commit's first parent, for the diff below.
+        fetch-depth: 2
+    - name: Decide which macOS jobs run
+      id: decide
+      run: |
+        changed="$RUNNER_TEMP/changed"
+        git diff --name-only HEAD^1 HEAD | tee "$changed"
+        ci='^\.github/(workflows/test\.yml|mise\.toml)$'
+        bootstrap=false
+        skill_tests=false
+        # Docs, unit tests, Claude config, and the rest of .github never reach
+        # an install. Integration tests run after bootstrap, so they do.
+        if grep -qE "$ci|\.integration\.test\.ts$" "$changed" ||
+          grep -qvE '\.md$|\.test\.ts$|^\.claude/|^\.github/' "$changed"; then
+          bootstrap=true
+        fi
+        if grep -qE "$ci|^\.claude/(skills|hooks)/" "$changed"; then
+          skill_tests=true
+        fi
+        echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
+        echo "skill-tests=$skill_tests" >> "$GITHUB_OUTPUT"
   bootstrap:
     strategy:
       fail-fast: false
       matrix:
-        name: [linux, macos]
         # A PR also takes the upgrade path a machine takes: main installed
         # first, this head over it, then a second run that must change nothing.
         pass: ${{ fromJSON(github.event_name == 'pull_request' && '["fresh", "upgrade"]' || '["fresh"]') }}
-        # macOS runners are scarce, so a PR takes only the upgrade pass there.
-        # Main pushes and the nightly install the head fresh.
-        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"macos","pass":"fresh"}]' || '[]') }}
-        include:
-          - name: linux
-            # Not 22.04: its glibc predates Homebrew's minimum, so brew builds
-            # its own toolchain there, and gcc's post-install declares an
-            # install step the image's pinned brew lacks.
-            os: ubuntu-latest
-          - name: macos
-            os: macos-15
-    # The branch ruleset requires `bootstrap (macos)`.
-    name: bootstrap (${{ matrix.name }}${{ matrix.pass == 'upgrade' && matrix.name != 'macos' && ', upgrade' || '' }})
-    runs-on: ${{ matrix.os }}
+    name: bootstrap (linux${{ matrix.pass == 'upgrade' && ', upgrade' || '' }})
+    # Not 22.04: its glibc predates Homebrew's minimum, so brew builds
+    # its own toolchain there, and gcc's post-install declares an
+    # install step the image's pinned brew lacks.
+    runs-on: ubuntu-latest
     timeout-minutes: 60
-    steps:
+    env:
+      BOOTSTRAP_PASS: ${{ matrix.pass }}
+    steps: &bootstrap-steps
     - uses: actions/checkout@v7
       with:
         submodules: true
@@ -155,7 +182,7 @@ jobs:
     # globs below never see main's copy. Relinking ~/.dotfiles afterwards is
     # what a sync does to a machine: every installed link follows it.
     - name: Install main
-      if: ${{ matrix.pass == 'upgrade' }}
+      if: ${{ env.BOOTSTRAP_PASS == 'upgrade' }}
       run: |
         git fetch --no-tags --depth=1 origin main
         git worktree add --detach "$RUNNER_TEMP/main" FETCH_HEAD
@@ -192,13 +219,13 @@ jobs:
       run: ./scripts/bootstrap </dev/null
       env: *bootstrap-env
     - name: Check that skipped formulae still resolve
-      if: ${{ matrix.pass == 'fresh' && env.HOMEBREW_DOTFILES_CORE_ONLY }}
+      if: ${{ env.BOOTSTRAP_PASS == 'fresh' && env.HOMEBREW_DOTFILES_CORE_ONLY }}
       run: |
         comm -13 <(brew bundle list --formula --file=Brewfile | sort) \
           <(env -u HOMEBREW_DOTFILES_CORE_ONLY brew bundle list --formula --file=Brewfile | sort) |
           xargs brew info --formula >/dev/null
     - name: Install again and expect no changes
-      if: ${{ matrix.pass == 'upgrade' }}
+      if: ${{ env.BOOTSTRAP_PASS == 'upgrade' }}
       run: |
         snapshot() {
           { find "$HOME" -maxdepth 1 -type l; find "$HOME/.config" -type l; } |
@@ -231,7 +258,7 @@ jobs:
       if: ${{ always() && steps.bootstrap.outcome != 'skipped' }}
       uses: actions/upload-artifact@v7
       with:
-        name: bootstrap-trace-${{ matrix.name }}-${{ matrix.pass }}
+        name: bootstrap-trace-${{ runner.os }}-${{ env.BOOTSTRAP_PASS }}
         path: ${{ runner.temp }}/trace
         if-no-files-found: warn
     # scripts/install puts the mise shims on PATH for its own children only.
@@ -344,7 +371,7 @@ jobs:
           /opt/homebrew-cached
           /home/linuxbrew/.linuxbrew
     - name: Save neovim plugins and parsers
-      if: ${{ matrix.pass == 'fresh' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.nvim.outputs.cache-hit != 'true' }}
+      if: ${{ env.BOOTSTRAP_PASS == 'fresh' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.nvim.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@v6
       with:
         key: ${{ steps.nvim-key.outputs.key }}
@@ -357,6 +384,18 @@ jobs:
         path: |
           ~/.config/herdr/plugins/github
           ~/.config/herdr/plugins.json
+  # The branch ruleset requires `bootstrap (macos)`.
+  bootstrap-macos:
+    name: bootstrap (macos)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.bootstrap != 'false' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      # A PR takes only the upgrade pass here. Main pushes and the nightly
+      # install the head fresh.
+      BOOTSTRAP_PASS: ${{ github.event_name == 'pull_request' && 'upgrade' || 'fresh' }}
+    steps: *bootstrap-steps
   # scripts/vm-setup is the path for a bare Linux VM with no Homebrew, which
   # is as often an arm64 guest on a Mac or Graviton as an x86_64 cloud session.
   # It always exits 0, so the tools it links are what prove it worked.
@@ -423,22 +462,15 @@ jobs:
           path: tmp/test-timings.json
           key: bun-test-timings-${{ github.sha }}
   skill-tests:
-    strategy:
-      matrix:
-        include:
-          - name: linux
-            # Not 22.04: its glibc predates Homebrew's minimum, so brew builds
-            # its own toolchain there and these tests need no compiler.
-            os: ubuntu-latest
-          - name: macos
-            os: macos-15
-    name: skill tests (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
+    name: skill tests (linux)
+    # Not 22.04: its glibc predates Homebrew's minimum, so brew builds
+    # its own toolchain there and these tests need no compiler.
+    runs-on: ubuntu-latest
     # The pins live in a topic file that reaches mise through a conf.d link
     # only bootstrap lays, so name it here for mise-action and the shims.
-    env:
+    env: &skill-tests-env
       MISE_GLOBAL_CONFIG_FILE: ${{ github.workspace }}/system/mise.toml
-    steps:
+    steps: &skill-tests-steps
       - uses: actions/checkout@v7
       # The skill under test queries shell history through duckdb, and builds
       # its own fixture database the same way.
@@ -449,6 +481,13 @@ jobs:
       # matched against discovered files, and discovery skips dot directories.
       - name: Run tests
         run: bun test ./.claude/skills/ ./.claude/hooks/
+  skill-tests-macos:
+    name: skill tests (macos)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.skill-tests != 'false' }}
+    runs-on: macos-15
+    env: *skill-tests-env
+    steps: *skill-tests-steps
   lint:
     runs-on: ubuntu-latest
     # The pins live in a topic file that reaches mise through a conf.d link
