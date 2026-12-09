@@ -1,4 +1,4 @@
-// herdr writes ~/.claude/settings.json by replacing it, which leaves
+// A tool that writes ~/.claude/settings.json by replacing it leaves
 // Claude reading a file the repo no longer reaches.
 
 import { $ } from "bun";

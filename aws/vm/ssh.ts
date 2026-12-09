@@ -20,8 +20,8 @@ export interface Tools {
   configFile?: string;
 }
 
-// herdr's server runs under launchd, whose PATH holds neither aws nor the
-// Session Manager plugin, so both go in by absolute path.
+// ssh started from an app or launchd gets a PATH with neither aws nor the
+// Session Manager plugin. Both go in by absolute path.
 export function proxyCommand(toolPaths: Tools): string {
   const env = [`PATH=${dirname(toolPaths.plugin)}:/usr/bin:/bin`];
   if (toolPaths.configFile) env.push(`AWS_CONFIG_FILE=${toolPaths.configFile}`);
@@ -61,8 +61,8 @@ export function sshEntry(host: string, instanceId: string, tailnetIp: string | u
     `  UserKnownHostsFile ${quote(knownHosts)}`,
     // Session Manager drops a session idle for 20 minutes.
     "  ServerAliveInterval 30",
-    // herdr connects per forwarded command, and Secretive fails the odd
-    // signature. A shared connection signs once.
+    // Secretive fails the odd signature. A shared connection signs once for a
+    // run of commands.
     "  ControlMaster auto",
     `  ControlPath ${quote(`${stateDir()}/%C`)}`,
     "  ControlPersist 10m",

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apply the active catppuccin flavor to fzf by writing the opts cache file.
-# Shells and the fzf pickers herdr plugins launch read it via
+# Shells and the fzf pickers they launch read it via
 # FZF_DEFAULT_OPTS_FILE (set once to this constant path), so they pick up the
 # new palette on their next launch without any per-process environment push.
 set -euo pipefail

@@ -131,19 +131,6 @@ jobs:
       run: |
         sudo mv /opt/homebrew /opt/homebrew.image
         sudo mv /opt/homebrew-cached /opt/homebrew
-    # herdr reads which plugins are installed from plugins.json, so the plugin
-    # trees alone restore as missing and every one is installed again.
-    - name: Restore herdr plugins
-      id: herdr
-      if: ${{ github.event_name != 'schedule' }}
-      uses: actions/cache/restore@v6
-      with:
-        key: herdr-plugins-${{ runner.os }}-${{ hashFiles('herdr/plugins.list') }}
-        restore-keys: |
-          herdr-plugins-${{ runner.os }}-
-        path: |
-          ~/.config/herdr/plugins/github
-          ~/.config/herdr/plugins.json
     # Formulae and casks come from the live API while the image pins brew, so
     # they use DSL it lacks. Must follow the cache restore, which rewrites
     # brew's own prefix. Also fetches every tap.
@@ -349,14 +336,6 @@ jobs:
       with:
         key: ${{ steps.nvim-key.outputs.key }}
         path: ~/.local/share/nvim
-    - name: Save herdr plugins
-      if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.herdr.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v6
-      with:
-        key: ${{ steps.herdr.outputs.cache-primary-key }}
-        path: |
-          ~/.config/herdr/plugins/github
-          ~/.config/herdr/plugins.json
   # scripts/vm-setup is the path for a bare Linux VM with no Homebrew, which
   # is as often an arm64 guest on a Mac or Graviton as an x86_64 cloud session.
   # It always exits 0, so the tools it links are what prove it worked.
@@ -465,8 +444,6 @@ jobs:
       # Homebrew's libxml2 is keg-only, so apt is what puts xmllint on PATH.
       - name: Install xmllint
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
-      # herdr is not installed here, so the config check runs in bootstrap
-      # instead, where herdr/install.sh put it.
       # The prek pinned in system/mise.toml rather than prek-action's own, so a
       # Renovate bump to it runs here before it reaches a machine.
       - name: Cache hook environments
@@ -476,8 +453,6 @@ jobs:
           key: prek-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
       - name: Run hooks
         run: prek run --all-files --show-diff-on-failure --color=always
-        env:
-          SKIP: herdr-config
       # Every check reports, rather than the first failure hiding the rest.
       # Interleaved output keeps lint-ts's annotations at the start of a line,
       # where GitHub reads them.

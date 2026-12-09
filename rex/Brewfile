@@ -1,0 +1,4 @@
+# plannotator-tui — the default app behind Rex's Review Changes action, and the
+# reviewer for a Markdown document an agent hands over.
+tap 'plannotator/tap', trusted: true
+brew 'plannotator/tap/plannotator-tui'

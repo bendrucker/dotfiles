@@ -48,8 +48,6 @@ Dispatch and monitor background agents (`claude --bg` / `claude agents`).
 
 `ca` opens the agent view. From there, logs, stop, and attach are a keypress away. Launch new agents with the `claude-launch` command below.
 
-herdr reaches the same view on `prefix+alt+a`, in a popup, through `herdr-claude-agents`. Its sidebar is no substitute: that lists the agent occupying each pane, and a background agent occupies none, so the view is the only place they appear.
-
 ### Launcher
 
 `claude-launch` walks you through a launch:
@@ -81,7 +79,7 @@ The config repo's own plugins come from `~/.claude-repo`, the clone `claude/mise
 
 The third-party marketplaces still come from GitHub, and Claude Code copies their plugins into `~/.claude/plugins/cache`. The update and prune passes below exist for those copies.
 
-`claude-sync --full` runs nightly. It syncs the Claude config repo, installs its dependencies, reinstalls the herdr and Rex integrations, uninstalls the plugins the synced `settings.json` no longer declares, refreshes every marketplace, then updates every plugin installed at user scope, disabled ones included. `claude plugin enable` does not update, so a plugin skipped while disabled would come back stale months later. Each install is skipped where its binary is absent. A relative-path plugin from a marketplace registered from a local path is skipped by the update pass, and installed only when it has no install record. An entry there that names a repo of its own is copied and updated like any other.
+`claude-sync --full` runs nightly. It syncs the Claude config repo, installs its dependencies, reinstalls the Rex integration, uninstalls the plugins the synced `settings.json` no longer declares, refreshes every marketplace, then updates every plugin installed at user scope, disabled ones included. `claude plugin enable` does not update, so a plugin skipped while disabled would come back stale months later. The install is skipped where Rex is absent. A relative-path plugin from a marketplace registered from a local path is skipped by the update pass, and installed only when it has no install record. An entry there that names a repo of its own is copied and updated like any other.
 
 `session-index-compact` runs weekly from launchd, Sundays at 4:30. It runs the session index's `refresh.ts --compact` from the clone, which applies a `raw` rewrite an interactive refresh deferred and compacts the database. A failure files a to-do.
 
@@ -89,11 +87,9 @@ The third-party marketplaces still come from GitHub, and Claude Code copies thei
 
 A hand run of `claude-sync`, say after pushing to the config repo, only installs the dependencies, refreshes every marketplace, and updates the plugins. The hook installs and both prunes run only with `--full`, which the launchd job passes. A failed marketplace refresh fails either run.
 
-The herdr install writes `~/.claude/hooks/herdr-agent-state.sh`, which the config repo gitignores. It also appends a `SessionStart` entry to `settings.json`, which the sync discards: herdr cannot recognize the committed `$HOME` form of the same entry and only checks the script's version marker. What comes back is the file as it stood before the install, so an edit already in the tree survives. The restore runs whether or not the install finished, because an entry left behind stops the next night's run at the sync gate, before it reaches the step that would clear it.
-
 The Rex install owns its entries in `settings.json`: every hook that runs `rex __internal`. Before the gate, the sync drops those entries from both the working copy and HEAD. When nothing else differs, it restores the file to HEAD, staged changes included, and the install puts its entries back later in the run. A hand run skips the install, so those entries stay out until the next full run. A diff beside them still stops the run at the gate.
 
-The herdr install writes `~/.claude/settings.json` by replacing it, which breaks the symlink into the config repo. Every run relinks `~/.claude` with `install_claude_symlinks` from `claude/install.sh`, after the gate and after each install, and warns for each link it repaired. Before the gate, the sync copies a replaced `settings.json` into the config repo when its content differs, so a real change stops at the gate instead of being lost in the relink. A replacement that is not valid JSON is discarded.
+A tool that writes `~/.claude/settings.json` by replacing it breaks the symlink into the config repo. Every run relinks `~/.claude` with `install_claude_symlinks` from `claude/install.sh`, after the gate and after each install, and warns for each link it repaired. Before the gate, the sync copies a replaced `settings.json` into the config repo when its content differs, so a real change stops at the gate instead of being lost in the relink. A replacement that is not valid JSON is discarded.
 
 A plugin no longer offered by its marketplace is left alone, with an info line in the log. Nothing can update it, so the fix is to uninstall it.
 

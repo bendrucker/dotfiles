@@ -305,6 +305,7 @@ function rexStub(hookLog: string): string {
     `jq '. + {"rex":1}' "$HOME/.claude/settings.json" >"$HOME/.claude/settings.json.new"`,
     `cat "$HOME/.claude/settings.json.new" >"$HOME/.claude/settings.json"`,
     `rm "$HOME/.claude/settings.json.new"`,
+    '[ -n "$REX_STDERR" ] && cat "$REX_STDERR" >&2',
     '[ -n "$REX_FAILS" ] && exit 1',
     "exit 0",
   ].join("\n");
@@ -382,23 +383,7 @@ beforeEach(() => {
   // both answers come from a stub rather than from whichever machine runs this.
   writeStub(join(stubs, "scutil"), `printf '%s\\n' 'Testbox'`);
   writeStub(join(stubs, "ioreg"), `printf '"IOPlatformUUID" = "%s"\\n' 0000-TEST`);
-  // herdr writes through the link, or replaces it with HERDR_REPLACES. It writes
-  // before it can fail, so a failed run still leaves an entry for the discard to
-  // take back. rex writes through the link, as the real one does.
   const hookLog = join(sandbox, "hooks.log");
-  const replaceNamed = (name: string) =>
-    `jq '. + {"${name}":1}' "$HOME/.claude/settings.json" >"$HOME/.claude/settings.json.new" && mv "$HOME/.claude/settings.json.new" "$HOME/.claude/settings.json"`;
-  writeStub(
-    join(stubs, "herdr"),
-    [
-      `printf '%s %s\\n' "herdr" "$*" >>"${hookLog}"`,
-      `if [ -n "$HERDR_REPLACES" ]; then ${replaceNamed("herdr")}; else printf '{"herdr":1}\\n' >"$AGENT_HOOK_REPO/user/settings.json"; fi`,
-      `[ -n "$HERDR_LOCKS" ] && chmod 0444 "$AGENT_HOOK_REPO/user/settings.json"`,
-      '[ -n "$HERDR_STDERR" ] && cat "$HERDR_STDERR" >&2',
-      '[ -n "$HERDR_FAILS" ] && exit 1',
-      "exit 0",
-    ].join("\n"),
-  );
   writeStub(join(stubs, "rex"), rexStub(hookLog));
   writeStub(join(stubs, "atuin"), atuinStub(hookLog));
 
@@ -412,12 +397,8 @@ beforeEach(() => {
   process.env.CLAUDE_UNINSTALL_FAILS = "";
   process.env.CLAUDE_REMOVE_FAILS = "";
   process.env.CLAUDE_DRAINS_STDIN = "";
-  process.env.AGENT_HOOK_REPO = repo;
-  process.env.HERDR_FAILS = "";
-  process.env.HERDR_STDERR = "";
-  process.env.HERDR_LOCKS = "";
-  process.env.HERDR_REPLACES = "";
   process.env.REX_FAILS = "";
+  process.env.REX_STDERR = "";
   process.env.ATUIN_FAILS = "";
   process.env.BUN_INSTALL_FAILS = "";
   writeFileSync(process.env.CLAUDE_PLUGIN_LOG, "");
@@ -454,12 +435,8 @@ afterEach(() => {
   delete process.env.CLAUDE_UNINSTALL_FAILS;
   delete process.env.CLAUDE_DRAINS_STDIN;
   delete process.env.CLAUDE_PRUNE_SKIPS;
-  delete process.env.AGENT_HOOK_REPO;
-  delete process.env.HERDR_FAILS;
-  delete process.env.HERDR_STDERR;
-  delete process.env.HERDR_LOCKS;
-  delete process.env.HERDR_REPLACES;
   delete process.env.REX_FAILS;
+  delete process.env.REX_STDERR;
   delete process.env.ATUIN_FAILS;
   delete process.env.BUN_INSTALL_FAILS;
   rmSync(sandbox, { recursive: true, force: true });
@@ -1079,92 +1056,30 @@ describe("installAtuinHooks", () => {
   });
 });
 
-// herdr's installer appends a SessionStart entry it cannot recognize in the
-// committed $HOME form, and its status check reads only the script's version
-// marker. rex's edit stays for the next run's gate to revert.
 describe("installAgentHooks", () => {
   function repoSettings(): unknown {
     return JSON.parse(readFileSync(join(repo, "user", "settings.json"), "utf8"));
   }
 
-  // PATH excludes the Homebrew prefix, so a removed stub leaves that installer
-  // absent on the runner.
-  function without(...installers: string[]): Record<string, string | undefined> {
-    for (const name of installers) rmSync(join(stubs, name));
+  // PATH excludes the Homebrew prefix, so a removed stub leaves rex absent on
+  // the runner.
+  function withoutRex(): Record<string, string | undefined> {
+    rmSync(join(stubs, "rex"));
     symlinkSync(Bun.which("jq") ?? "/usr/bin/jq", join(stubs, "jq"));
     return { ...process.env, PATH: `${stubs}:/usr/bin:/bin` };
   }
 
-  test("discards herdr's settings edit and keeps rex's", async () => {
-    expect(await syncCall("installAgentHooks", repo, process.env)).toBe(true);
-    expect(readLog("hooks.log")).toBe(
-      [
-        "herdr integration install claude",
-        "rex skill setup --agent claude --autostart=false",
-        "",
-      ].join("\n"),
-    );
-    expect(repoSettings()).toEqual({ ...(settingsJson(HOOK) as object), rex: 1 });
-    expect(linked()).toBe(true);
-  });
-
-  // Replacing the link leaves the repo untouched, so the discard comes from
-  // relinking.
-  test("discards herdr's edit when it replaces the link", async () => {
-    const env = without("rex");
-
-    expect(await syncCall("installAgentHooks", repo, { ...env, HERDR_REPLACES: "1" })).toBe(true);
-    expect(output).toContain("Relinked ~/.claude/settings.json");
-    expect(linked()).toBe(true);
-    expect(settingsStatus()).toBe("clean");
-  });
-
-  // herdr writes its entry before it can fail on a later step. The discard has to
-  // take that back too: left in the tree, it holds the sync gate shut on every
-  // later run, and that gate is what this step needs to clear to run again.
-  test("reports a failed install and still discards what it wrote", async () => {
-    const env = without("rex");
-
-    expect(await syncCall("installAgentHooks", repo, { ...env, HERDR_FAILS: "1" })).toBe(false);
-    expect(output).toContain("herdr integration install failed");
-    expect(settingsStatus()).toBe("clean");
-  });
-
-  // Only what herdr wrote comes back out. An edit already in the tree when the
-  // install started belongs to whoever made it, and restoring the committed file
-  // would take that with it.
-  test("keeps an edit the install did not make", async () => {
-    const env = without("rex");
-    writeRepoSettings({ unrelated: 1 });
-
-    expect(await syncCall("installAgentHooks", repo, env)).toBe(true);
-    expect(repoSettings()).toEqual({ unrelated: 1 });
-  });
-
-  // The entry survives a restore that could not write, and the sync gate blocks
-  // on it the next night. Reporting it here is what says which run put it there.
-  test.skipIf(ignoresModes)("reports a restore that could not run", async () => {
-    const env = without("rex");
-
-    expect(await syncCall("installAgentHooks", repo, { ...env, HERDR_LOCKS: "1" })).toBe(false);
-    expect(output).toContain("Could not discard herdr's edit");
-    expect(repoSettings()).toEqual({ herdr: 1 });
-  });
-
   // A missing installer stays out of the log rather than warning every night.
-  test("skips an installer that is not on PATH", async () => {
-    const env = without("herdr", "rex");
-
-    expect(await syncCall("installAgentHooks", repo, env)).toBe(true);
+  test("skips rex when it is not installed", async () => {
+    expect(await syncCall("installAgentHooks", withoutRex())).toBe(true);
     expect(output).toBe("");
     expect(readLog("hooks.log")).toBe("");
   });
 
   // rex's entry stays live until the next run's gate reverts it.
   test("keeps rex's settings edit", async () => {
-    const env = without("herdr");
-
-    expect(await syncCall("installAgentHooks", repo, env)).toBe(true);
+    expect(await syncCall("installAgentHooks", process.env)).toBe(true);
+    expect(readLog("hooks.log")).toBe("rex skill setup --agent claude --autostart=false\n");
     expect(repoSettings()).toEqual({ ...(settingsJson(HOOK) as object), rex: 1 });
     expect(linked()).toBe(true);
   });
@@ -1172,21 +1087,19 @@ describe("installAgentHooks", () => {
   // Outside a Rex terminal, rex is only in the app bundle, which is where the
   // nightly finds it.
   test("runs rex from the app bundle when it is not on PATH", async () => {
-    const env = without("herdr", "rex");
+    const env = withoutRex();
     const bundled = join(
       sandbox,
       "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
     );
     writeStub(bundled, rexStub(join(sandbox, "hooks.log")));
 
-    expect(await syncCall("installAgentHooks", repo, env)).toBe(true);
+    expect(await syncCall("installAgentHooks", env)).toBe(true);
     expect(readLog("hooks.log")).toBe("rex skill setup --agent claude --autostart=false\n");
   });
 
   test("reports a failed rex setup", async () => {
-    const env = without("herdr");
-
-    expect(await syncCall("installAgentHooks", repo, { ...env, REX_FAILS: "1" })).toBe(false);
+    expect(await syncCall("installAgentHooks", { ...process.env, REX_FAILS: "1" })).toBe(false);
     expect(output).toContain("rex skill setup failed");
   });
 });
@@ -1203,7 +1116,7 @@ describe("sync", () => {
   test("reinstalls the hooks after the sync and before the plugins", async () => {
     expect(await syncCall("sync", repo)).toBe(0);
     const log = output;
-    expect(log.indexOf("Syncing Claude repository")).toBeLessThan(log.indexOf("Installing herdr"));
+    expect(log.indexOf("Syncing Claude repository")).toBeLessThan(log.indexOf("Installing rex"));
     expect(log.indexOf("Installing rex")).toBeLessThan(log.indexOf("Updating marketplaces"));
   });
 
@@ -1247,7 +1160,7 @@ describe("sync", () => {
   });
 
   test("fails when a hook install fails, and still updates the plugins", async () => {
-    process.env.HERDR_FAILS = "1";
+    process.env.REX_FAILS = "1";
     expect(await syncCall("sync", repo)).toBe(1);
     expect(readLog("plugin.log")).toContain("update alpha@first");
   });
@@ -1258,12 +1171,12 @@ describe("sync", () => {
   });
 
   test("updates the plugins alone when interactive", async () => {
-    process.env.HERDR_FAILS = "1";
+    process.env.REX_FAILS = "1";
     expect(await syncCall("sync", repo, { interactive: true })).toBe(0);
     const log = output;
     expect(readLog("plugin.log")).toContain("update alpha@first");
     expect(log).toContain("Updating marketplaces");
-    for (const skipped of ["Installing herdr", "Pruning undeclared"]) {
+    for (const skipped of ["Installing rex", "Pruning undeclared"]) {
       expect(log).not.toContain(skipped);
     }
   });
@@ -1376,16 +1289,16 @@ describe("main", () => {
     { name: "a short log", lines: 1 },
     { name: "a log past one pipe buffer", lines: 3000 },
   ])("carries a child's stderr into the to-do from $name", async ({ lines }) => {
-    const said = join(sandbox, "herdr-said");
+    const said = join(sandbox, "rex-said");
     const filler = `${"x".repeat(60)}\n`.repeat(lines - 1);
-    writeFileSync(said, `${filler}herdr-said-the-last-line\n`);
+    writeFileSync(said, `${filler}rex-said-the-last-line\n`);
     process.env.CLAUDE_REPO_HOME = repo;
-    process.env.HERDR_STDERR = said;
-    process.env.HERDR_FAILS = "1";
+    process.env.REX_STDERR = said;
+    process.env.REX_FAILS = "1";
 
     expect(await syncCall("main", ["--full"])).toBe(1);
     expect(output.split("x".repeat(60)).length - 1).toBe(lines - 1);
-    expect(readLog("todos")).toContain("herdr-said-the-last-line");
+    expect(readLog("todos")).toContain("rex-said-the-last-line");
   });
 
   // Nothing else runs the whole of a clean night, and the branch it ends on has
