@@ -20,45 +20,40 @@ env:
   MISE_SYSTEM_CONFIG_FILE: ${{ github.workspace }}/.github/mise.toml
 jobs:
   # macOS runners are scarce, so a PR runs a macOS job only when it changes
-  # something that job tests. Every other event runs both. A job skipped by its
-  # `if` still reports its literal name, which the branch ruleset counts as
-  # passing, so the macOS jobs stand apart from the Linux ones and share their
-  # steps through anchors.
+  # something that job tests. Other events skip this job and run both. A job
+  # skipped by its `if` still reports its literal name, which the branch
+  # ruleset counts as passing, so the macOS jobs stand apart from the Linux
+  # ones and share their steps through anchors.
   changes:
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     outputs:
       bootstrap: ${{ steps.decide.outputs.bootstrap }}
       skill-tests: ${{ steps.decide.outputs.skill-tests }}
     steps:
     - uses: actions/checkout@v7
-      if: ${{ github.event_name == 'pull_request' }}
       with:
         # The merge commit's first parent, for the diff below.
         fetch-depth: 2
     - name: Decide which macOS jobs run
       id: decide
       run: |
-        if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-          echo bootstrap=true >> "$GITHUB_OUTPUT"
-          echo skill-tests=true >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
         changed="$RUNNER_TEMP/changed"
         git diff --name-only HEAD^1 HEAD | tee "$changed"
         ci='^\.github/(workflows/test\.yml|mise\.toml)$'
+        bootstrap=false
+        skill_tests=false
         # Docs, unit tests, Claude config, and the rest of .github never reach
         # an install. Integration tests run after bootstrap, so they do.
         if grep -qE "$ci|\.integration\.test\.ts$" "$changed" ||
           grep -qvE '\.md$|\.test\.ts$|^\.claude/|^\.github/' "$changed"; then
-          echo bootstrap=true >> "$GITHUB_OUTPUT"
-        else
-          echo bootstrap=false >> "$GITHUB_OUTPUT"
+          bootstrap=true
         fi
         if grep -qE "$ci|^\.claude/(skills|hooks)/" "$changed"; then
-          echo skill-tests=true >> "$GITHUB_OUTPUT"
-        else
-          echo skill-tests=false >> "$GITHUB_OUTPUT"
+          skill_tests=true
         fi
+        echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
+        echo "skill-tests=$skill_tests" >> "$GITHUB_OUTPUT"
   bootstrap:
     strategy:
       fail-fast: false
