@@ -16,6 +16,24 @@ Run `mise run rex:try` from a worktree to load its `rex/config` into the running
 
 The server fixes its config path when it starts, so `rex:try` leaves `~/.config/rex` alone. It writes the worktree's `init.lua` path to `~/.local/state/rex-try/config`, and the deployed `init.lua` loads that file instead of itself. Every reload, including the nightly one, keeps loading the worktree until `rex:restore` removes the pointer. A pointer to a removed worktree falls back to the deployed config.
 
+## Writing a Plugin
+
+A plugin is a folder under `config/` that `init.lua` loads with `dofile`. Rex doesn't have a plugin manager. The plugin's `init.lua` declares its actions, and a TypeScript CLI beside it builds and renders the data, with tests beside that. Actions run the CLI through `config/lib/cli.lua`.
+
+```text
+config/
+├── init.lua            # the trial pointer, then one dofile per plugin
+├── lib/cli.lua         # runs a CLI from Lua
+└── widgets/
+    ├── init.lua        # actions: widgets, widgets_open
+    ├── widgets         # the CLI
+    ├── compact.ts      # JSON for agents
+    ├── table.ts        # text for people
+    └── table.test.ts
+```
+
+Each plugin has one read-only action that returns data for agents, and a separate action for each thing it opens or changes. [`CLAUDE.md`](CLAUDE.md) holds the rules, and `config/projects/` is the reference plugin.
+
 ## Review Changes
 
 `config/review/` is a Rex plugin, which `init.lua` loads with `dofile(config_dir .. "/review/init.lua")`. Both run CLIs through `config/lib/cli.lua`.
