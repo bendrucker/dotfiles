@@ -12,7 +12,7 @@ Each UI change to `rex/config` ends with an Inbox message that shows every propo
 A scene is a JSON file under `tmp/` naming the action and the prompt to show:
 
 ```json
-{ "action": "claude_attach", "answers": ["filter:waiting"], "type": "ah" }
+{ "action": "claude", "args": { "attach": "" }, "answers": ["filter:waiting"], "type": "ah" }
 ```
 
 - `action`: the action's name in the worktree's `rex/config/init.lua`.
@@ -46,7 +46,7 @@ It prints `{"endpoint", "rex", "log"}`. Prefix every command with the printed `r
 
 ```bash
 rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock session new check -c "$PWD"
-rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock do projects_inspect key=value
+rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock do projects inspect=<name>
 rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock capture -s check -b <block> --trim --unwrap
 ```
 

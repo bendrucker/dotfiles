@@ -32,25 +32,25 @@ config/
     └── table.test.ts
 ```
 
-Each plugin has one read-only action that returns data for agents, and a separate action for each thing it opens or changes. [`CLAUDE.md`](CLAUDE.md) holds the rules, and `config/projects/` is the reference plugin.
+Each plugin here has one action, named for the plugin, that takes the command as an argument. Run bare from the palette, it asks which command. Run bare from `rex do`, it returns the plugin's data. [`CLAUDE.md`](CLAUDE.md) holds the rules, and `config/projects/` is the reference plugin.
 
 ## Review Changes
 
 `config/review/` is a Rex plugin, which `init.lua` loads with `dofile(config_dir .. "/review/init.lua")`. Both run CLIs through `config/lib/cli.lua`.
 
-Run **Review Changes** from the command palette with an agent's pane focused. It runs `plannotator-tui rex review`, which opens a split beside the agent's pane on the agent's repository. An agent can open one itself with `rex do review_changes block="$REX_BLOCK" base=<ref>`, where every argument is optional. From the palette, it asks for the app, a base, and for Hunk a mode. `rex do` never prompts. With `base`, the diff runs from that ref to the working tree. `doc=<file>` runs `plannotator-tui rex open <file> --gate` instead, which adds Approve. plannotator-tui sends feedback to the agent itself, with `E` to send and `S` to send and close.
+Run **Review** from the command palette with an agent's pane focused and pick **Review Changes**. It runs `plannotator-tui rex review`, which opens a split beside the agent's pane on the agent's repository. An agent can open one itself with `rex do review block="$REX_BLOCK" base=<ref>`, where every argument is optional. From the palette, it asks for the app, a base, and for Hunk a mode. `rex do` never prompts. With `base`, the diff runs from that ref to the working tree. `doc=<file>` runs `plannotator-tui rex open <file> --gate` instead, which adds Approve. plannotator-tui sends feedback to the agent itself, with `E` to send and `S` to send and close.
 
-**Review Branch** opens the same review from where the branch forked from `origin/HEAD`, and **Review Last Commit** from `HEAD~1`. Both include uncommitted changes, and both take `app=hunk` too.
+**Review Branch** (`scope=branch`) opens the same review from where the branch forked from `origin/HEAD`, and **Review Last Commit** (`scope=commit`) from `HEAD~1`. Both include uncommitted changes, and both take `app=hunk` too.
 
 `app=hunk` opens [Hunk](../hunk/) through `config/review/review`, which couples it to the agent. Press `c` on a line to leave a note, then end the round with a key from either pane:
 
 | Key | Action | The agent receives |
 | --- | --- | --- |
-| `cmd+s` | Review: Send | `[review: changes]` with each new comment, its location and quoted code, and how to answer it |
-| `shift+cmd+a` | Review: Approve | `[review: approved]` |
-| `shift+cmd+x` | Review: Dismiss | `[review: dismissed]`, which it treats as a success |
+| `cmd+s` | `review outcome=send` | `[review: changes]` with each new comment, its location and quoted code, and how to answer it |
+| `shift+cmd+a` | `review outcome=approve` | `[review: approved]` |
+| `shift+cmd+x` | `review outcome=dismiss` | `[review: dismissed]`, which it treats as a success |
 
-Each message is submitted to the agent and explains itself, without a prompt or rule on the agent's side. Send focuses the agent. The agent fixes each comment and answers it by piping `{"id": ..., "text": ...}` to `rex do review_reply --args -`, which keeps the reply out of shell quoting. When its turn ends, focus returns to the review, with the agent's answers shown as `Claude` replies under each note. Hunk keeps notes only while its window is open. Approve and Dismiss close the review. Quitting Hunk or closing its pane approves once every note has a reply, and otherwise sends `[review: closed]` with what is still open.
+Each message is submitted to the agent and explains itself, without a prompt or rule on the agent's side. Send focuses the agent. The agent fixes each comment and answers it by piping `{"reply": ..., "text": ...}` to `rex do review --args -`, which keeps the reply out of shell quoting. When its turn ends, focus returns to the review, with the agent's answers shown as `Claude` replies under each note. Hunk keeps notes only while its window is open. Approve and Dismiss close the review. Quitting Hunk or closing its pane approves once every note has a reply, and otherwise sends `[review: closed]` with what is still open.
 
 Hunk loads `config/review/hunk-extension.ts`. In a live Hunk review (`mode=live`), saving a note signals `run` to deliver it at once, and `ctrl+g` holds notes until pressed again, when the backlog arrives in order. The status line shows whether notes are live or held, how many delivered notes are open or answered, and when Claude is working. `run` keeps that status in `<agent-block>.status.json` beside the events file.
 
@@ -66,25 +66,25 @@ Replies go through a Rex action, which finds the review's window from its state,
 
 ## Browser
 
-Run **Open Browser** from the command palette to open [terminal-browser](https://terminal-browser.com) in a split to the right of the focused pane. When a browser is already open beside that pane, it opens a tab there instead. `terminal-browser:install` installs it and upgrades it on every install, which restarts any browser that is open. The action lives in the `config/browser/` plugin.
+Run **Open Browser** (`rex do browser`) from the command palette to open [terminal-browser](https://terminal-browser.com) in a split to the right of the focused pane. When a browser is already open beside that pane, it opens a tab there instead. `terminal-browser:install` installs it and upgrades it on every install, which restarts any browser that is open. The action lives in the `config/browser/` plugin.
 
 ## Plannotator Inbox
 
 `config/plannotator/` shows the Plannotator Inbox in Rex. The `pane` script runs it in terminal-browser, and the `plannotator` CLI beside it does the rest.
 
-Run **Plannotator Inbox** to open the Inbox in a pane to the right of the focused pane, at 40% of its width, without moving focus. When a pane labeled Plannotator Inbox is already open in the session, the action focuses it instead. **Plannotator Inbox in New Tab** opens it in a new tab instead. An agent opens one beside its own pane with `rex do plannotator_inbox block="$REX_BLOCK"`. The pane zooms the page out to a normal text size with terminal-browser's own zoom, because terminal-browser renders the Inbox's text about twice its usual size. Links off the Inbox open in a browser on the device of the pane's Rex owner.
+Run **Plannotator Inbox** from the command palette and pick **Plannotator Inbox** (`open=pane`) to open the Inbox in a pane to the right of the focused pane, at 40% of its width, without moving focus. When a pane labeled Plannotator Inbox is already open in the session, the action focuses it instead. **Plannotator Inbox in New Tab** (`open=tab`) opens it in a new tab instead. An agent opens one beside its own pane with `rex do plannotator open=pane block="$REX_BLOCK"`. The pane zooms the page out to a normal text size with terminal-browser's own zoom, because terminal-browser renders the Inbox's text about twice its usual size. Links off the Inbox open in a browser on the device of the pane's Rex owner.
 
-**Toggle Plannotator Inbox** shows the Inbox in a floating pane over the active tab, and hides it again on the next run. A hidden Inbox keeps running, minimized or detached. Showing it again skips the browser's startup. Run from another tab, it brings the Inbox there.
+**Toggle Plannotator Inbox** (`open=float`) shows the Inbox in a floating pane over the active tab, and hides it again on the next run. A hidden Inbox keeps running, minimized or detached. Showing it again skips the browser's startup. Run from another tab, it brings the Inbox there.
 
-**Open Plannotator Inbox** opens the Inbox with the link opener of the app that ran it, through `client.url.open`. Apps get the Inbox's localhost address. On the Mac that runs the server it opens in the default browser. An app on another device forwards the port to this Mac: the iPad shows it in Rex's in-app browser, and another Mac in its browser. **Open Plannotator Inbox over Tailnet** gives a remote app the Inbox's `tailnet_url` instead, which the iPad opens in Safari.
+**Open Plannotator Inbox** (`open=browser`) opens the Inbox with the link opener of the app that ran it, through `client.url.open`. Apps get the Inbox's localhost address. On the Mac that runs the server it opens in the default browser. An app on another device forwards the port to this Mac: the iPad shows it in Rex's in-app browser, and another Mac in its browser. **Open Plannotator Inbox over Tailnet** (`open=browser via=tailnet`) gives a remote app the Inbox's `tailnet_url` instead, which the iPad opens in Safari.
 
 `rex do plannotator` reports the Inbox's state, `url`, and `tailnet_url` as JSON. With `-s <session>`, it also reports the pane showing the Inbox.
 
 ## Background Agents
 
-Run **Claude Agents** from the command palette to open `claude agents` in a floating pane along the right edge of the tab, a quarter of its width. It starts in the focused pane's directory, so sessions you dispatch from it start there too. Quitting the agent view closes the pane.
+Run **Claude** from the command palette and pick **Claude Agents** (`open=agents`) to open `claude agents` in a floating pane along the right edge of the tab, a quarter of its width. It starts in the focused pane's directory, so sessions you dispatch from it start there too. Quitting the agent view closes the pane.
 
-Attaching from the agent view opens the session inside that narrow pane. To work in a session, run **Attach Claude Session** instead. It opens a picker in the command palette listing background sessions and the interactive ones Rex panes show, with sessions waiting on you first. Typing filters the list. The items after the sessions narrow it to sessions that need input, hide finished ones, or show them all again.
+Attaching from the agent view opens the session inside that narrow pane. To work in a session, pick **Attach Claude Session** (`attach=`) instead. It opens a picker in the command palette listing background sessions and the interactive ones Rex panes show, with sessions waiting on you first. Typing filters the list. The items after the sessions narrow it to sessions that need input, hide finished ones, or show them all again.
 
 Picking a session focuses the pane already showing it. Otherwise a second picker chooses where `claude attach` runs:
 
@@ -94,7 +94,7 @@ Picking a session focuses the pane already showing it. Otherwise a second picker
 | Split | A pane split to the right of the pane you ran the action from |
 | Float | A floating pane over that tab |
 
-`rex do claude` prints the sessions the picker offers as JSON, with each one's status, directory, and the Rex pane showing it. `config/claude/claude table` prints them as a table, waiting ones first. `config/claude/claude attach <id|name>` attaches from a shell, with `--as tab|pane|float` in place of the second picker. `--no-focus` leaves focus where it is and marks the session's tab or pane unread, so a background session that needs you shows in Activity without pulling you to it.
+`rex do claude` prints the sessions the picker offers as JSON, with each one's status, directory, and the Rex pane showing it. `rex do claude attach=<id> [as=tab|pane|float]` attaches one without the pickers. `config/claude/claude table` prints them as a table, waiting ones first. `config/claude/claude attach <id|name>` attaches from a shell, with `--as tab|pane|float` in place of the second picker. `--no-focus` leaves focus where it is and marks the session's tab or pane unread, so a background session that needs you shows in Activity without pulling you to it.
 
 ### Known Rex Bugs
 
@@ -151,8 +151,8 @@ The plugin skips an invalid record, names it in the output's `errors`, and keeps
 rex do projects
 rex do projects show=<name> [sections=session,worktrees,requests,sources,agents]
 rex do projects which=<dir>
-rex do projects_inspect [name=<name>]
-rex do projects_switch
+rex do projects inspect=<name>
+rex do projects switch=<name>
 ```
 
 `projects` is read-only and returns compact JSON: empty and null fields are dropped, paths start with `~`, repos are slugs, and partial failures go into one flat `errors` list of `"section: target: message"` strings. Each external call times out after 8 seconds and becomes one of those errors. Lua re-encodes the value, so keys come back sorted.
@@ -174,11 +174,11 @@ A Claude session belongs to the project when a pane in the project's Rex session
 
 ### Switch Project
 
-The **Switch Project** palette action (`projects_switch`) lists every live Rex session and every declared project. Picking a live one goes to its session. Picking a declared project with no session creates one labeled with its name, with a first tab in its `path` or its first repo's checkout, then goes to it. The action switches the app that ran it and never reads the focused pane, which the iPad palette can report stale.
+**Switch Project** (`switch=`) lists every live Rex session and every declared project. Picking a live one goes to its session. Picking a declared project with no session creates one labeled with its name, with a first tab in its `path` or its first repo's checkout, then goes to it. The action switches the app that ran it and never reads the focused pane, which the iPad palette can report stale.
 
 ### Inspect Project
 
-The **Inspect Project** palette action (`projects_inspect`) picks a project from the same list and opens its sections as aligned tables in a floating pane over the active window of the action's session. The pane pages through `less` and closes when you quit it.
+**Inspect Project** (`inspect=`) picks a project from the same list and opens its sections as aligned tables in a floating pane over the active window of the action's session. The pane pages through `less` and closes when you quit it.
 
 ## Agent Resume
 
