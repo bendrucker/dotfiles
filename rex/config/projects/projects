@@ -1,0 +1,89 @@
+#!/usr/bin/env bun
+//
+// Rows for the Switch Project palette action, as JSON.
+//
+//   projects list [--rows summary|attention|status] [--timeout MS]
+//
+// Every design but summary also counts agents and open PRs and MRs.
+
+import { parseArgs } from "node:util";
+import { createExec, type Exec, messageOf, withTimeout } from "#rex-project/exec";
+import { defaultEnvironment, defaultRecordsFile, loadRecords, ownerOf, type Project } from "#rex-project/records";
+import { liveSessions, locate, requestsSection, resolveRepos, sessionTabs } from "#rex-project/sections";
+import { listAgents, listPanes, showsAgent, statusOf } from "../../../bin/rex-claude-attach";
+import { type Attention, DESIGNS, type Design, entries, type Entry, type Live, type PlacedAgent, rows, tally } from "./rows";
+
+const USAGE = "usage: projects list [--rows summary|attention|status] [--timeout MS]";
+
+function warn(message: string): void {
+  process.stderr.write(`${message}\n`);
+}
+
+async function live(exec: Exec): Promise<Live[]> {
+  const sessions = await liveSessions(exec).catch((error: unknown) => {
+    warn(`rex: ${messageOf(error)}`);
+    return [];
+  });
+  return Promise.all(
+    sessions.map(async (s) => ({ ...s, tabs: (await sessionTabs(exec, s.id).catch(() => [])).length })),
+  );
+}
+
+async function placedAgents(exec: Exec, projects: Project[], timeoutMs: number): Promise<PlacedAgent[]> {
+  const [agents, panes] = await withTimeout(Promise.all([listAgents(), listPanes()]), timeoutMs, "agents");
+  const owners = new Map<string, Promise<string | undefined>>();
+  const ownerAt = (cwd: string) => {
+    if (!owners.has(cwd)) owners.set(cwd, locate(exec, cwd).then((at) => ownerOf(projects, at)?.project.name));
+    return owners.get(cwd);
+  };
+  return Promise.all(
+    agents.map(async (agent) => {
+      const home = panes.find((p) => showsAgent(p, agent))?.label ?? (await ownerAt(agent.cwd));
+      return { group: statusOf(agent).group, ...(home === undefined ? {} : { home }) };
+    }),
+  );
+}
+
+async function requests(exec: Exec, project: Project): Promise<Pick<Attention, "prs" | "mrs">> {
+  const { data, errors } = await requestsSection(exec, project.repos);
+  for (const e of errors) warn(`${project.name}: ${e.target}: ${e.message}`);
+  return { prs: data.filter((r) => r.kind === "pr").length, mrs: data.filter((r) => r.kind === "mr").length };
+}
+
+async function withAttention(exec: Exec, list: Entry[], projects: Project[], timeoutMs: number): Promise<Entry[]> {
+  const placed = await placedAgents(exec, projects, timeoutMs).catch((error: unknown) => {
+    warn(`agents: ${messageOf(error)}`);
+    return [];
+  });
+  const counts = tally(placed);
+  return Promise.all(
+    list.map(async (entry) => {
+      const found = entry.project === undefined ? { prs: 0, mrs: 0 } : await requests(exec, entry.project);
+      return { ...entry, attention: { agents: 0, waiting: 0, ...counts.get(entry.name), ...found } };
+    }),
+  );
+}
+
+export async function main(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: { rows: { type: "string" }, timeout: { type: "string" } },
+    allowPositionals: true,
+  });
+  const design = DESIGNS.find((d) => d === (values.rows ?? "summary"));
+  const timeoutMs = Number(values.timeout ?? 8000);
+  if (positionals[0] !== "list" || design === undefined || !Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    warn(USAGE);
+    return 2;
+  }
+  const records = await loadRecords(defaultRecordsFile(), defaultEnvironment());
+  for (const error of records.errors) warn(`warning: ${error}`);
+  const exec = createExec(timeoutMs);
+  const projects = await Promise.all(records.projects.map(async (p) => ({ ...p, repos: await resolveRepos(exec, p.repos) })));
+  let list = entries(projects, await live(exec));
+  if (design !== ("summary" satisfies Design)) list = await withAttention(exec, list, projects, timeoutMs);
+  process.stdout.write(`${JSON.stringify(rows(list, design))}\n`);
+  return 0;
+}
+
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));
