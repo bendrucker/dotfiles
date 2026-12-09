@@ -34,6 +34,24 @@ Run the script from the worktree root, outside the sandbox (agent-browser launch
 
 Get pictures only from `draw`. Running a prompting action through `rex do`, typing into the palette, or screenshotting a Rex window each puts a live prompt in front of the person, where a stray keystroke acts on their sessions.
 
+## Isolated Server
+
+To check what an action does without a picture, run it on a throwaway server that loads this worktree's config. It never reaches the person's server, sessions, or Rex app, and doesn't need `rex:try`:
+
+```bash
+.claude/skills/rex-preview/scripts/rex-preview server start
+```
+
+It prints `{"endpoint", "rex", "log"}`. Prefix every command with the printed `rex` value, which includes `--autostart=false` and `-S <endpoint>`. With those, a mistyped endpoint fails instead of reaching the real server:
+
+```bash
+rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock session new check -c "$PWD"
+rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock do projects_inspect key=value
+rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock capture -s check -b <block> --trim --unwrap
+```
+
+No app connects to it. An action that calls `rex.ui.pick` or `rex.ui.input` fails at once with `no answer: no_client`, so pass the arguments that skip its prompts. Run `rex-preview server stop` when done, which stops the server and removes `tmp/rex-isolated/`. Run both outside the sandbox.
+
 ## Inbox Message
 
 Load the `plannotator` skill before sending. Show each screen as a picture choice, with absolute paths, and say which pictures are drawings:
