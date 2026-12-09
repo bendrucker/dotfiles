@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Usage: plannotator-inbox [SESSION ANCHOR_BLOCK]
+# Usage: pane [SESSION ANCHOR_BLOCK]
 #
 # Shows the Plannotator Inbox in terminal-browser in this Rex pane. Given the
 # session and the block it split, it gives the Inbox the right 40%.

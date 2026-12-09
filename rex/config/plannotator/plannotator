@@ -1,0 +1,80 @@
+#!/usr/bin/env bun
+//
+// The Plannotator Inbox for Rex: its status as JSON, the address a client
+// opens, and the floating pane that shows it.
+//
+//   plannotator status [--session ID]
+//   plannotator url [--client ID] [--via forward|tailnet]
+//   plannotator toggle --session ID --pane SCRIPT
+//
+// status leaves the Inbox as it is. url starts it when it's stopped.
+// --client defaults to $REX_CLIENT.
+
+import { parseArgs } from "node:util";
+import { createExec, type Exec, output } from "#rex-project/exec";
+import { chooseUrl, isRemote, readStatus, runningStatus, Via } from "./inbox";
+import { Blocks, locate, plan, View } from "./toggle";
+
+const USAGE = [
+  "usage: plannotator status [--session ID]",
+  "       plannotator url [--client ID] [--via forward|tailnet]",
+  "       plannotator toggle --session ID --pane SCRIPT",
+].join("\n");
+
+const exec = createExec(5000);
+
+async function api(method: string, args: Record<string, unknown>): Promise<unknown> {
+  return JSON.parse(await output(exec, ["rex", "api", "call", method, JSON.stringify(args)]));
+}
+
+async function find(run: Exec, session: string) {
+  const [view, blocks] = await Promise.all([
+    output(run, ["rex", "api", "call", "session.view", JSON.stringify({ session_id: session })]),
+    output(run, ["rex", "api", "call", "session.list_blocks", JSON.stringify({ session_id: session })]),
+  ]);
+  const parsed = View.parse(JSON.parse(view));
+  return { view: parsed, pane: locate(parsed, Blocks.parse(JSON.parse(blocks))) };
+}
+
+async function status(session: string | undefined): Promise<void> {
+  const [inbox, found] = await Promise.all([readStatus(exec), session ? find(exec, session) : undefined]);
+  const data = { state: inbox.state, url: inbox.url, tailnet_url: inbox.tailnet_url, pane: found?.pane };
+  console.log(JSON.stringify(data, (_, value: unknown) => (value === null ? undefined : value)));
+}
+
+async function url(client: string | undefined, via: Via): Promise<void> {
+  const [inbox, remote] = await Promise.all([
+    runningStatus(exec),
+    client ? output(exec, ["rex", "client", "ls", "--json"]).then((out) => isRemote(JSON.parse(out), client)) : false,
+  ]);
+  console.log(chooseUrl(inbox, remote, via));
+}
+
+async function toggle(session: string, script: string): Promise<void> {
+  const { view, pane } = await find(exec, session);
+  for (const call of plan(view, pane, script)) await api(call.method, call.args);
+}
+
+async function main(): Promise<void> {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      session: { type: "string" },
+      client: { type: "string" },
+      via: { type: "string", default: "forward" },
+      pane: { type: "string" },
+    },
+  });
+  const [command] = positionals;
+  if (command === "status") return status(values.session);
+  if (command === "url") return url(values.client ?? process.env.REX_CLIENT, Via.parse(values.via));
+  if (command === "toggle" && values.session && values.pane) return toggle(values.session, values.pane);
+  throw new Error(USAGE);
+}
+
+try {
+  await main();
+} catch (error) {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
+}
