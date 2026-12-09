@@ -11,7 +11,7 @@ A Rex plugin is a folder of Rex config that gives people palette actions and giv
 - Raise a whole failure as a Lua error with stderr as its message, so `rex do` exits non-zero. Return a partial failure as one flat `errors` list of strings in the data. Time out each external call inside the CLI, below the `rex.exec` timeout.
 - Put logic in TypeScript with `#harness` tests beside it. Lua only wires actions to the CLI, and its only check is `rex do`.
 - For a quick load check, run the worktree's config: `rex do <abs worktree>/rex/config/init.lua --action <name> key=value`. It runs the action in the caller's process, not on the server, so a sandboxed run sees only what the sandbox sees, such as background Claude sessions alone. Run it unsandboxed when the data must be complete.
-- Check behaviour (a pane it opens, a prompt, a run on the server) on an isolated Rex server loaded with the worktree's config. With no app connected there, a prompt fails at once with `no answer: no_client`, which proves everything before it ran. A CLI the action runs reaches that server too, unless it passes its own `-S`.
+- Check behaviour (a pane it opens, a prompt, a run on the server) on an isolated Rex server loaded with the worktree's config. Start it outside the sandbox with `.claude/skills/rex-preview/scripts/rex-preview server start --worktree "$PWD"`, put the `rex` value it prints in front of every command, and run `server stop` when done. With no app connected there, a prompt fails at once with `no answer: no_client`, which proves everything before it ran. A CLI the action runs reaches that server too, unless it passes its own `-S`.
 - Never check against the live server, and never load a `rex:try` trial for a check.
 
 ## Rex Limits
