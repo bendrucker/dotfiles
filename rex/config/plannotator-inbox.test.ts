@@ -17,7 +17,7 @@ beforeEach(() => {
     "terminal-browser",
     `[ "$1" = open ] || { echo 2; exit 0; }
 printf '%s\\n' "$*" >> '${box.path("opens")}'
-printf '%s' "$TERMINAL_BROWSER_NO_AGENT_INDICATOR" > '${box.path("indicator")}'
+printf '%s %s' "$TERMINAL_BROWSER_NO_AGENT_INDICATOR" "$TERMINAL_BROWSER_NO_CHROME" > '${box.path("indicator")}'
 echo "terminal-browser: open failed" >&2
 exit "$(cat '${box.path("tb-exit")}' 2>/dev/null || echo 0)"`,
   );
@@ -42,9 +42,9 @@ describe("plannotator-inbox", () => {
     expect(opens()).toEqual([`open ${url}`]);
   });
 
-  test("opens the browser without its agent glow", () => {
+  test("opens the browser without its agent glow or toolbar", () => {
     expect(launch().status).toBe(0);
-    expect(box.read("indicator")).toBe("1");
+    expect(box.read("indicator")).toBe("1 1");
   });
 
   test("zooms out with the browser's key to two device pixels per CSS pixel, then signs off", () => {

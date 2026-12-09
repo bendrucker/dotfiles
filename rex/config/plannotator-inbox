@@ -3,32 +3,22 @@
 # Usage: plannotator-inbox [SESSION ANCHOR_BLOCK]
 #
 # Shows the Plannotator Inbox in terminal-browser in this Rex pane. Given the
-# session and the block it split, it also moves the border so the Inbox takes
-# the right 40%.
-#
-# terminal-browser scales pages from the terminal's cell size, which renders
-# the Inbox's text about twice its usual size. A helper beside it presses the
-# browser's zoom-out key until a CSS pixel is two device pixels, as on a Retina
-# display. A CSS zoom on the page would shrink the Inbox's 100dvh layout with
-# it and leave the bottom of the pane empty. The browser resets its zoom when
-# the pane is first drawn, so the helper reads the ratio again after each
-# press. A new tab stays 80x24 until an app draws it, so the script waits for
-# the drawn size first. The Inbox's port can change when it restarts, so the
-# URL is read at launch.
+# session and the block it split, it gives the Inbox the right 40%.
 
-# The pane closes when this script exits, so a failure waits for a key to keep
-# its error on screen.
+# The pane closes when this script exits, so a failure waits for a key.
 hold() {
   print -u2 "plannotator-inbox: exited $1. Press any key to close."
   read -sk1
   exit $1
 }
 
+# A new pane reports 80x24 until the app draws it.
 for _ in {1..30}; do [[ $(stty size) != "24 80" ]] && break; sleep 0.1; done
-# On a terminal, the Inbox prints its tailnet address and pairing QR code to
-# stderr, so that output shows only when the Inbox won't start.
+# On a terminal, the Inbox prints a pairing QR code to stderr.
 out=$(plannotator inbox --background 2>&1) || { code=$?; print -u2 -r -- "$out"; hold $code; }
 url=${${(f)out}[-1]}
+# A CSS zoom would shrink the Inbox's 100dvh layout, so this presses the
+# browser's zoom-out key until a CSS pixel is two device pixels.
 ratio() { terminal-browser action -- eval devicePixelRatio 2>/dev/null | tr -d '"'; }
 {
   for _ in {1..50}; do
@@ -44,8 +34,7 @@ ratio() { terminal-browser action -- eval devicePixelRatio 2>/dev/null | tr -d '
   # Without done, terminal-browser keeps its agent glow over the page.
   terminal-browser action done
 } &>/dev/null &!
-# The app evens out a new split shortly after it appears, whatever ratio it
-# was given, so the border moves after that, twice in case the app is slow.
+# The app evens out a new split after it appears, so the border moves after.
 if [[ -n $2 ]]; then
   {
     for delay in 0.3 1.2; do
@@ -55,5 +44,4 @@ if [[ -n $2 ]]; then
     done
   } &>/dev/null &!
 fi
-# The zoom helper is the only agent here, so its blue glow is noise.
-TERMINAL_BROWSER_NO_AGENT_INDICATOR=1 terminal-browser open "$url" || hold $?
+TERMINAL_BROWSER_NO_AGENT_INDICATOR=1 TERMINAL_BROWSER_NO_CHROME=1 terminal-browser open "$url" || hold $?
