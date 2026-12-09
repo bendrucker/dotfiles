@@ -1,0 +1,214 @@
+#!/usr/bin/env bun
+//
+// Rex projects as JSON: the `[[session]]` records in ~/.config/rex/sessions.toml,
+// joined to live Rex sessions, worktrees, open PRs and MRs, source items, and
+// Claude sessions. rex/README.md documents the file and the output.
+//
+//   rex-project list
+//   rex-project show <name> [--sections session,worktrees,requests,sources,agents]
+//   rex-project which [dir]
+//
+// Every command takes --file and --timeout <ms>, the limit on each external call.
+
+import { parseArgs } from "node:util";
+import { z } from "zod";
+import { type Exec, createExec, messageOf, withTimeout } from "#rex-project/exec";
+import {
+  defaultEnvironment,
+  defaultRecordsFile,
+  loadRecords,
+  ownerOf,
+  type Project,
+} from "#rex-project/records";
+import {
+  liveSessions,
+  locate,
+  requestsSection,
+  resolveRepos,
+  type Section,
+  sessionSection,
+  sessionTabs,
+  worktreesSection,
+} from "#rex-project/sections";
+import { sourcesSection } from "#rex-project/sources";
+import { type Agent, listAgents, listPanes, type Pane, showsAgent, statusOf } from "./rex-claude-attach";
+
+const USAGE = [
+  "usage: rex-project list [--file FILE] [--timeout MS]",
+  "       rex-project show <name> [--sections LIST] [--file FILE] [--timeout MS]",
+  "       rex-project which [dir] [--file FILE] [--timeout MS]",
+].join("\n");
+
+const SECTIONS = ["session", "worktrees", "requests", "sources", "agents"] as const;
+const SectionName = z.enum(SECTIONS);
+type SectionName = z.infer<typeof SectionName>;
+
+const DEFAULT_TIMEOUT_MS = 8000;
+
+interface Context {
+  exec: Exec;
+  timeoutMs: number;
+  projects: Project[];
+}
+
+function print(value: unknown): void {
+  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+async function list(ctx: Context, errors: string[]): Promise<number> {
+  let live: { id: string; label: string }[] = [];
+  try {
+    live = await liveSessions(ctx.exec);
+  } catch (error) {
+    errors.push(`rex: ${messageOf(error)}`);
+  }
+  const joined = await Promise.all(
+    ctx.projects.map(async (project) => {
+      const session = live.find((s) => s.label === project.name);
+      if (session === undefined) return { ...project, session: null };
+      const tabs = await sessionTabs(ctx.exec, session.id).catch((error: unknown) => {
+        errors.push(`rex: ${messageOf(error)}`);
+        return [];
+      });
+      return { ...project, session: { ...session, tabs } };
+    }),
+  );
+  print({ projects: joined, errors });
+  return 0;
+}
+
+export interface AgentEntry {
+  id: string;
+  name: string;
+  cwd: string;
+  kind: string;
+  group: string;
+  status: string;
+  pane: { session: string; block: string } | null;
+}
+
+async function belongs(ctx: Context, project: Project, agent: Agent, pane: Pane | undefined): Promise<boolean> {
+  if (pane?.label === project.name) return true;
+  return ownerOf(ctx.projects, await locate(ctx.exec, agent.cwd))?.project.name === project.name;
+}
+
+async function rexPanes(timeoutMs: number): Promise<Pane[]> {
+  if (Bun.which("rex") === null) throw new Error("rex is not installed");
+  return await withTimeout(listPanes(), timeoutMs, "rex panes");
+}
+
+async function agentsSection(ctx: Context, project: Project): Promise<Section<AgentEntry[]>> {
+  const errors: Section<AgentEntry[]>["errors"] = [];
+  if (Bun.which("claude") === null) return { data: [], errors: [{ target: "claude", message: "claude is not installed" }] };
+  const panes = await rexPanes(ctx.timeoutMs).catch((error: unknown) => {
+    errors.push({ target: "rex", message: messageOf(error) });
+    return [];
+  });
+  let agents: Agent[];
+  try {
+    agents = await withTimeout(listAgents(), ctx.timeoutMs, "claude agents");
+  } catch (error) {
+    return { data: [], errors: [...errors, { target: "claude", message: messageOf(error) }] };
+  }
+  const entries = await Promise.all(
+    agents.map(async (agent): Promise<AgentEntry[]> => {
+      const pane = panes.find((p) => showsAgent(p, agent));
+      if (!(await belongs(ctx, project, agent, pane))) return [];
+      const status = statusOf(agent);
+      return [
+        {
+          id: agent.id ?? agent.sessionId ?? agent.name ?? "",
+          name: agent.name ?? agent.id ?? agent.sessionId ?? "",
+          cwd: agent.cwd,
+          kind: agent.kind,
+          group: status.group,
+          status: status.text,
+          pane: pane === undefined ? null : { session: pane.session, block: pane.block },
+        },
+      ];
+    }),
+  );
+  return { data: entries.flat(), errors };
+}
+
+function fetchSection(ctx: Context, project: Project, name: SectionName): Promise<Section<unknown>> {
+  if (name === "session") return sessionSection(ctx.exec, project);
+  if (name === "worktrees") return worktreesSection(ctx.exec, project.repos);
+  if (name === "requests") return requestsSection(ctx.exec, project.repos);
+  if (name === "sources") return sourcesSection(ctx.exec, project.sources);
+  return agentsSection(ctx, project);
+}
+
+function parseSections(value: string | undefined): SectionName[] | string {
+  if (value === undefined) return [...SECTIONS];
+  const names = value.split(",").map((s) => s.trim()).filter(Boolean);
+  const bad = names.filter((n) => !SectionName.safeParse(n).success);
+  if (bad.length > 0) return `unknown section ${bad.join(", ")}; choose from ${SECTIONS.join(", ")}`;
+  return names.flatMap((n) => {
+    const parsed = SectionName.safeParse(n);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+async function show(ctx: Context, errors: string[], name: string | undefined, sections: SectionName[]): Promise<number> {
+  const project = ctx.projects.find((p) => p.name === name);
+  if (project === undefined) {
+    const named = errors.find((e) => e.startsWith(`session "${name}"`));
+    process.stderr.write(`${named ?? `no project named ${name}`}\n`);
+    return 1;
+  }
+  const fetched = await Promise.all(sections.map(async (s) => [s, await fetchSection(ctx, project, s)] as const));
+  print({ project, sections: Object.fromEntries(fetched), errors });
+  return 0;
+}
+
+async function which(ctx: Context, errors: string[], dir: string): Promise<number> {
+  const owner = ownerOf(ctx.projects, await locate(ctx.exec, dir));
+  print({ project: owner?.project ?? null, match: owner?.match ?? null, errors });
+  return owner === undefined ? 1 : 0;
+}
+
+export async function main(argv: string[]): Promise<number> {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      options: {
+        file: { type: "string" },
+        timeout: { type: "string" },
+        sections: { type: "string" },
+        help: { type: "boolean", short: "h" },
+      },
+      allowPositionals: true,
+    });
+  } catch (error) {
+    process.stderr.write(`${messageOf(error)}\n${USAGE}\n`);
+    return 2;
+  }
+  const { values, positionals } = parsed;
+  const [command, arg] = positionals;
+  const timeoutMs = values.timeout === undefined ? DEFAULT_TIMEOUT_MS : Number(values.timeout);
+  if (values.help || command === undefined || !Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    process.stderr.write(`${USAGE}\n`);
+    return values.help ? 0 : 2;
+  }
+  const sections = parseSections(values.sections);
+  if (typeof sections === "string") {
+    process.stderr.write(`${sections}\n`);
+    return 2;
+  }
+  const records = await loadRecords(values.file ?? defaultRecordsFile(), defaultEnvironment());
+  for (const error of records.errors) process.stderr.write(`warning: ${error}\n`);
+  const exec = createExec(timeoutMs);
+  const projects = await Promise.all(
+    records.projects.map(async (p) => ({ ...p, repos: await resolveRepos(exec, p.repos) })),
+  );
+  const ctx: Context = { exec, timeoutMs, projects };
+  if (command === "list") return list(ctx, [...records.errors]);
+  if (command === "show") return show(ctx, [...records.errors], arg, sections);
+  if (command === "which") return which(ctx, [...records.errors], arg ?? process.cwd());
+  process.stderr.write(`unknown command ${command}\n${USAGE}\n`);
+  return 2;
+}
+
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));

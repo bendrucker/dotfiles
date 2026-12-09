@@ -1,0 +1,121 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a record keeps the keys the dispatch reader uses and adds repos and sources 1`] = `
+{
+  "errors": [],
+  "projects": [
+    {
+      "description": "Machine setup",
+      "name": "Config",
+      "order": 2,
+      "path": "<box>/home/config",
+      "repos": [
+        {
+          "host": "github",
+          "path": "<box>/home/src/acme/api",
+          "ref": "acme/api",
+          "slug": "acme/api",
+        },
+        {
+          "host": "github",
+          "ref": "acme/web",
+          "slug": "acme/web",
+        },
+        {
+          "path": "<box>/home/src/acme/infra",
+          "ref": "~/src/acme/infra",
+        },
+        {
+          "host": "gitlab",
+          "ref": "group/sub/lint",
+          "slug": "group/sub/lint",
+        },
+      ],
+      "sources": [
+        {
+          "id": "platform-1a2b",
+          "provider": "linear",
+          "type": "project",
+          "workspace": "acme",
+        },
+        {
+          "id": "org:acme is:open label:bug",
+          "name": "Bugs",
+          "provider": "github",
+          "type": "search",
+        },
+      ],
+    },
+    {
+      "name": "Scratch",
+      "repos": [],
+      "sources": [],
+    },
+  ],
+}
+`;
+
+exports[`repoFromRef a slug with a checkout 1`] = `
+{
+  "host": "github",
+  "path": "<box>/home/src/acme/api",
+  "ref": "acme/api",
+  "slug": "acme/api",
+}
+`;
+
+exports[`repoFromRef a slug without one 1`] = `
+{
+  "host": "github",
+  "ref": "acme/web",
+  "slug": "acme/web",
+}
+`;
+
+exports[`repoFromRef a GitLab subgroup slug 1`] = `
+{
+  "host": "gitlab",
+  "ref": "group/sub/lint",
+  "slug": "group/sub/lint",
+}
+`;
+
+exports[`repoFromRef a gitlab.com-qualified slug 1`] = `
+{
+  "host": "gitlab",
+  "path": "<box>/home/src/group/api",
+  "ref": "gitlab.com/group/api",
+  "slug": "group/api",
+}
+`;
+
+exports[`repoFromRef a self-hosted GitLab slug 1`] = `
+{
+  "host": "gitlab",
+  "hostname": "git.acme.dev",
+  "ref": "git.acme.dev/group/api",
+  "slug": "group/api",
+}
+`;
+
+exports[`repoFromRef a github.com-qualified slug 1`] = `
+{
+  "host": "github",
+  "ref": "github.com/acme/web",
+  "slug": "acme/web",
+}
+`;
+
+exports[`repoFromRef a home-relative path 1`] = `
+{
+  "path": "<box>/home/elsewhere",
+  "ref": "~/elsewhere",
+}
+`;
+
+exports[`repoFromRef an absolute path 1`] = `
+{
+  "path": "/opt/repo",
+  "ref": "/opt/repo",
+}
+`;

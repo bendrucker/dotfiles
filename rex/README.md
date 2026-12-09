@@ -74,6 +74,86 @@ Picking a session focuses the pane already showing it. Otherwise a second picker
 - A floating pane opened right after a `rex.ui` prompt may not get focus ([Discord](https://discord.com/channels/1546797889009881158/1572841696285298688)).
 - The Mac app can ignore a new or changed Lua action after `rex config reload` until it is relaunched.
 
+## Projects
+
+A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. `rex-project` reads it and prints JSON for pickers and coordinators.
+
+### Records
+
+```toml
+[[session]]
+name = "Config"                          # the Rex session label
+path = "~/.dotfiles"                     # optional
+description = "Machine setup"            # optional
+order = 1                                # optional, the session's position in Rex
+repos = ["acme/api", "group/sub/lint", "~/src/acme/infra"]
+
+[[session.source]]
+provider = "linear"
+type = "project"
+id = "platform-1a2b"
+workspace = "acme"                       # optional, the linear CLI workspace
+name = "Platform"                        # optional label for the source's items
+```
+
+`name`, `path`, `description`, and `order` keep the meaning the dispatch plugin's reader gives them.
+
+`repos` lists where the project's work happens. An entry is an `owner/name` slug or a path starting with `~`, `.`, or `/`. A slug with more than two segments is a GitLab subgroup, and its checkout is `$PROJECTS/<slug>` when that exists. Prefix a slug with its host, as in `gitlab.com/group/api` or `git.example.com/group/api`, to name a two-segment GitLab project or a self-hosted one. Any host but `github.com` is GitLab. A path takes its slug and forge from its `origin` remote. A project can leave `repos` empty.
+
+`[[session.source]]` tables point at containers of candidate work. `provider` and `type` are separate fields, and `id` names the container:
+
+| `provider` | `type` | `id` | Items |
+| --- | --- | --- | --- |
+| `linear` | `project` | Project ID or slug | Open issues in the project |
+| `linear` | `issue` | Issue key, like `ENG-123` | The issue and its open sub-issues |
+| `linear` | `team` | Team key | The team's open issues |
+| `linear` | `view` | Custom view ID | The view's open issues |
+| `github` | `repo` | `owner/name` | Open issues and pull requests |
+| `github` | `search` | A search query, passed as written | Matching issues and pull requests |
+| `gitlab` | `project` | Project path | Open merge requests and issues |
+| `gitlab` | `group` | Group path | Open merge requests and issues |
+
+Each command skips an invalid record, names it on stderr and in the output's `errors`, and keeps the valid records.
+
+### Commands
+
+```sh
+rex-project list
+rex-project show <name> [--sections session,worktrees,requests,sources,agents]
+rex-project which [dir]
+```
+
+Every command takes `--file` to read another records file and `--timeout <ms>` to bound each external call, 8000 by default. A call past its timeout, or a missing `rex`, `gh`, `glab`, `linear`, `wt`, or `claude`, becomes an error for that section or target, and the command still exits 0.
+
+A `Project` in the output is the record with each repo resolved:
+
+```json
+{
+  "name": "Config",
+  "description": "Machine setup",
+  "path": "/Users/me/.dotfiles",
+  "order": 1,
+  "repos": [{ "ref": "acme/api", "slug": "acme/api", "host": "github", "path": "/Users/me/src/acme/api" }],
+  "sources": [{ "provider": "linear", "type": "project", "id": "platform-1a2b" }]
+}
+```
+
+`list` prints `{ "projects": [Project & { "session": LiveSession | null }], "errors": [string] }`. A `LiveSession` is `{ "id", "label", "tabs": [{ "id", "label" }] }`, the running Rex session whose label equals the project's name.
+
+`show` prints `{ "project": Project, "sections": { ... }, "errors": [string] }` with only the sections `--sections` asks for, fetched in parallel. Each section is `{ "data": ..., "errors": [{ "target", "message" }] }`:
+
+| Section | `data` |
+| --- | --- |
+| `session` | `LiveSession` or `null` |
+| `worktrees` | `[{ "repo", "branch", "path", "main" }]` from `wt list` |
+| `requests` | `[{ "repo", "kind": "pr" \| "mr", "number", "title", "url", "branch", "author", "draft" }]`, the repos' open PRs and MRs |
+| `sources` | `[{ "source", "kind": "issue" \| "pr" \| "mr", "id", "title", "url", "state", "assignee" }]` |
+| `agents` | `[{ "id", "name", "cwd", "kind", "group", "status", "pane": { "session", "block" } \| null }]` |
+
+A Claude session belongs to the project when a pane in the project's Rex session shows it, or when `which` would resolve its directory to the project.
+
+`which` prints `{ "project": Project | null, "match": "repo" | "path" | null, "errors": [string] }` and exits 1 when no project matches. It returns the first project with a repo holding the directory, matched by checkout path or by origin slug, which covers worktrees and other clones. Failing that, it returns the project with the deepest `path` containing the directory.
+
 ## Agent Resume
 
 After a server restart, Rex resumes each pane that was running Claude Code in the same conversation, through the [Program Resume Protocol](https://www.superlogical.com/rex/docs/features/session-restore). The `SessionStart` hook that `rex skill setup` installs reports each session, and Rex's built-in `claude` rule trusts the command. `rex config check` lists the rules in force.

@@ -135,12 +135,12 @@ export function homeSession(repo: string, panes: Pane[], fallback: string | unde
   return inside?.session ?? fallback;
 }
 
-async function listAgents(): Promise<Agent[]> {
+export async function listAgents(): Promise<Agent[]> {
   const out = await $`claude agents --json --all`.text();
   return z.array(Agent).parse(JSON.parse(out));
 }
 
-async function listPanes(): Promise<Pane[]> {
+export async function listPanes(): Promise<Pane[]> {
   const { sessions } = Sessions.parse(JSON.parse(await $`rex ls --json`.text()));
   const perSession = await Promise.all(sessions.map(({ session_id, label }) => sessionPanes(session_id, label)));
   return withArgs(perSession.flat());
