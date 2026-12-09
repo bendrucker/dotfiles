@@ -19,6 +19,38 @@ out=$(plannotator inbox --background 2>&1) || { code=$?; print -u2 -r -- "$out";
 url=${${(f)out}[-1]}
 # A CSS zoom would shrink the Inbox's 100dvh layout, so this presses the
 # browser's zoom-out key until a CSS pixel is two device pixels.
+pin='(() => {
+  if (!window.__offsite) {
+    window.__offsite = [];
+    const away = (href) => {
+      const url = new URL(href, location.href);
+      return url.origin !== location.origin && /^https?:$/.test(url.protocol) ? url.href : null;
+    };
+    addEventListener("click", (event) => {
+      const link = event.target.closest?.("a[href]");
+      const href = link && away(link.href);
+      if (!href) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.__offsite.push(href);
+    }, true);
+    const open = window.open;
+    window.open = (href, ...rest) => {
+      const target = href && away(String(href));
+      if (!target) return open.call(window, href, ...rest);
+      window.__offsite.push(target);
+      return null;
+    };
+  }
+  return window.__offsite.shift() ?? "";
+})()'
+# Opens a link on the device that owns this pane, which may be an iPad.
+open_link() {
+  local owner
+  owner=$(rex block inspect "$REX_BLOCK" --json | jq -r '.block.owner // empty')
+  [[ -n $owner ]] && rex -C "$owner" do client.url.open url="$1" && return
+  if (( $+commands[open] )); then open "$1"; else xdg-open "$1"; fi
+}
 ratio() { terminal-browser action -- eval devicePixelRatio 2>/dev/null | tr -d '"'; }
 {
   for _ in {1..50}; do
@@ -33,6 +65,14 @@ ratio() { terminal-browser action -- eval devicePixelRatio 2>/dev/null | tr -d '
   done
   # Without done, terminal-browser keeps its agent glow over the page.
   terminal-browser action done
+  # The pane has no back button, so links off the Inbox open in a browser
+  # instead. The page queues them, and this loop drains the queue until the
+  # script exits.
+  while kill -0 $$ 2>/dev/null; do
+    link=$(terminal-browser action -- eval "$pin" 2>/dev/null) && link=${${link#\"}%\"}
+    [[ $link == http* ]] && open_link "$link"
+    sleep 0.5
+  done
 } &>/dev/null &!
 # The app evens out a new split after it appears, so the border moves after.
 if [[ -n $2 ]]; then
