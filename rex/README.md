@@ -154,6 +154,12 @@ A Claude session belongs to the project when a pane in the project's Rex session
 
 `which` prints `{ "project": Project | null, "match": "repo" | "path" | null, "errors": [string] }` and exits 1 when no project matches. It returns the first project with a repo holding the directory, matched by checkout path or by origin slug, which covers worktrees and other clones. Failing that, it returns the project with the deepest `path` containing the directory.
 
+### Switch Project
+
+The **Switch Project** palette action, defined in `config/projects/init.lua`, lists every live Rex session and every declared project. Picking a live one goes to its session. Picking a declared project with no session creates one labeled with its name, with a first tab in its `path` or its first repo's checkout, then goes to it. The action switches the app that ran it and never reads the focused pane, which the iPad palette can report stale.
+
+`config/projects/projects list --rows <design>` prints the rows as JSON.
+
 ## Agent Resume
 
 After a server restart, Rex resumes each pane that was running Claude Code in the same conversation, through the [Program Resume Protocol](https://www.superlogical.com/rex/docs/features/session-restore). The `SessionStart` hook that `rex skill setup` installs reports each session, and Rex's built-in `claude` rule trusts the command. `rex config check` lists the rules in force.
