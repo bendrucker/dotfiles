@@ -42,6 +42,8 @@ fit='new Promise((loaded) => document.readyState === "complete" ? loaded() : add
     terminal-browser action -- eval "$fit" && break
     sleep 0.2
   done
+  # Without done, terminal-browser keeps its agent glow over the page.
+  terminal-browser action done
 } &>/dev/null &!
 # The app evens out a new split shortly after it appears, whatever ratio it
 # was given, so the border moves after that, twice in case the app is slow.
