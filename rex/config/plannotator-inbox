@@ -1,0 +1,57 @@
+#!/usr/bin/env zsh
+#
+# Usage: plannotator-inbox [SESSION ANCHOR_BLOCK]
+#
+# Shows the Plannotator Inbox in terminal-browser in this Rex pane. Given the
+# session and the block it split, it also moves the border so the Inbox takes
+# the right 40%.
+#
+# terminal-browser scales pages from the terminal's cell size, which renders
+# the Inbox's text about twice its usual size, and it resets its own zoom when
+# the pane is first drawn. A helper beside it sets a CSS zoom that makes a CSS
+# pixel two device pixels, as on a Retina display, and fits it again whenever
+# the pane's device size changes. A resize from the browser's own zoom keeps
+# the device size, so a manual zoom stays. A reload drops the CSS zoom. A new
+# tab stays 80x24 until an app draws it, so the script waits for the drawn
+# size first. The Inbox's port can change when it restarts, so the URL is read
+# at launch.
+
+# The pane closes when this script exits, so a failure waits for a key to keep
+# its error on screen.
+hold() {
+  print -u2 "plannotator-inbox: exited $1. Press any key to close."
+  read -sk1
+  exit $1
+}
+
+for _ in {1..30}; do [[ $(stty size) != "24 80" ]] && break; sleep 0.1; done
+url=$(plannotator inbox --background) || hold $?
+fit='new Promise((loaded) => document.readyState === "complete" ? loaded() : addEventListener("load", loaded)).then(() => {
+  let device = 0;
+  const fit = () => {
+    if (innerWidth * devicePixelRatio === device) return;
+    device = innerWidth * devicePixelRatio;
+    document.documentElement.style.zoom = String(2 / devicePixelRatio);
+  };
+  fit();
+  addEventListener("resize", fit);
+  return true;
+})'
+{
+  for _ in {1..50}; do
+    terminal-browser action -- eval "$fit" && break
+    sleep 0.2
+  done
+} &>/dev/null &!
+# The app evens out a new split shortly after it appears, whatever ratio it
+# was given, so the border moves after that, twice in case the app is slow.
+if [[ -n $2 ]]; then
+  {
+    for delay in 0.3 1.2; do
+      sleep $delay
+      rex do -e 'rex.session.resize_pane{ session_id = rex.args.session, direction = "horizontal", before_block_id = rex.args.anchor, after_block_id = rex.args.inbox, ratio = 0.6 }' \
+        session="$1" anchor="$2" inbox="$REX_BLOCK"
+    done
+  } &>/dev/null &!
+fi
+terminal-browser open "$url" || hold $?
