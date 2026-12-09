@@ -117,7 +117,7 @@ The plugin skips an invalid record, names it in the output's `errors`, and keeps
 
 ### Plugin
 
-`config/projects/` is a Rex plugin: `init.lua` defines its actions, and they call the `projects` CLI beside it. The server runs the CLI outside any agent sandbox, which agent counts need to include sessions in Rex tabs.
+`config/projects/` is a Rex plugin: `init.lua` defines its actions, and they call the `projects` CLI beside it. The server runs the CLI outside any agent sandbox, which agent counts need to include sessions in Rex tabs. `rex do <path to init.lua> --action ...` runs it in the caller's process instead, so run that check unsandboxed to see every agent.
 
 ```sh
 rex do projects
