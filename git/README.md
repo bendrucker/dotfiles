@@ -8,6 +8,12 @@ Commits are signed with an SSH key held in Secretive, so the private half never 
 
 `bin/git-ssh-sign` is `gpg.ssh.program`. It points `ssh-keygen` at Secretive's socket, because `ssh-keygen` signs through `$SSH_AUTH_SOCK` alone, and in a herdr pane that is herdr's agent, which doesn't hold Secretive's keys. Secretive refuses to sign while the Mac is locked, so the nightly sync commits with `--no-gpg-sign`.
 
+## Agent Commits
+
+Claude Code sessions commit as you, with a `+<tag>` committer address and their own key, so agent commits read apart from yours. Opt a machine in with `git config --file ~/.config/git/config.local dotfiles.agentTag studio`. In repos where a `config.local` `includeIf` sets a work `user.email`, the committer stays that address.
+
+`install-agent-signing` creates an ed25519 key with a random passphrase stored in the login keychain, which stays unlocked while the screen is locked. It registers the key with GitHub and gitlab.com, and writes `~/.config/git/config.agent`, which Claude Code includes through `GIT_CONFIG_*`. That file also rewrites SSH remotes on both forges to HTTPS. The `agent-signing` launchd job serves the key from its own ssh-agent, and the sandbox denies reads of the key file.
+
 ## Credentials
 
-SSH through Secretive is the transport for GitHub. When HTTPS needs credentials, `gh auth git-credential` supplies them for `github.com` and `gist.github.com`, and other hosts keep `osxkeychain`. The GitHub Transport section of the repo's `CLAUDE.md` covers why.
+SSH through Secretive is the transport for GitHub. When HTTPS needs credentials, `gh auth git-credential` supplies them for `github.com` and `gist.github.com`, `glab auth git-credential` for `gitlab.com`, and other hosts keep `osxkeychain`. The GitHub Transport section of the repo's `CLAUDE.md` covers why.

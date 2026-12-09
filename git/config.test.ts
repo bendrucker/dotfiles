@@ -18,6 +18,10 @@ beforeEach(() => {
   box.stub("git-credential-osxkeychain", `echo "osxkeychain $1" >> ${quote(log)}`);
   box.stub("git-credential-local", `echo "local $1" >> ${quote(log)}`);
   box.stub(
+    "glab",
+    `echo "glab $3" >> ${quote(log)}\n[ "$3" = get ] && printf 'username=oauth2\\npassword=token\\n'\nexit 0`,
+  );
+  box.stub(
     "gh",
     `echo "gh $3" >> ${quote(log)}\n[ "$3" = get ] && printf 'username=octocat\\npassword=token\\n'\nexit 0`,
   );
@@ -48,15 +52,21 @@ function calls(): string[] {
 
 // Regression: git calls every helper on approve, so a keychain helper left in
 // the list re-prompts even when gh answered the fill.
-describe("github credentials", () => {
+describe("forge credentials", () => {
   test.each(["github.com", "gist.github.com"])("go to gh alone for %s", (host) => {
     credential("fill", host);
     credential("approve", host);
     expect(calls()).toEqual(["gh get", "gh store"]);
   });
 
-  test("leave other hosts on the keychain and machine-local helpers", () => {
+  test("send gitlab.com to glab alone", () => {
+    credential("fill", "gitlab.com");
     credential("approve", "gitlab.com");
+    expect(calls()).toEqual(["glab get", "glab store"]);
+  });
+
+  test("leave other hosts on the keychain and machine-local helpers", () => {
+    credential("approve", "example.com");
     expect(calls()).toEqual(["osxkeychain store", "local store"]);
   });
 });

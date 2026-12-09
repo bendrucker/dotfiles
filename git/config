@@ -110,3 +110,8 @@
 [credential "https://gist.github.com"]
   helper =
   helper = !PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin" gh auth git-credential
+
+# gitlab.com credentials come from glab, for the same reason.
+[credential "https://gitlab.com"]
+  helper =
+  helper = !PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin" glab auth git-credential

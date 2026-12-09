@@ -39,10 +39,14 @@ describe("git", () => {
     expect(r.stdout.trim()).toBe("true");
   });
 
-  test.each(["https://github.com", "https://gist.github.com"])("hands %s credentials to gh", (url) => {
+  test.each<{ url: string; cli: string }>([
+    { url: "https://github.com", cli: "gh" },
+    { url: "https://gist.github.com", cli: "gh" },
+    { url: "https://gitlab.com", cli: "glab" },
+  ])("hands $url credentials to $cli", ({ url, cli }) => {
     const r = run(["git", "config", "--global", "--get-urlmatch", "credential.helper", url]);
     expect(r.status).toBe(0);
-    expect(r.stdout.trim()).toEndWith(" gh auth git-credential");
+    expect(r.stdout.trim()).toEndWith(` ${cli} auth git-credential`);
   });
 
   test("resolves the ignore file referenced by core.excludesfile", () => {
