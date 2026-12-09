@@ -112,7 +112,7 @@ export function renderTable(details: Details, width: number, home: string = home
     ...section("Requests", requestRows(details), width, 1),
     ...section("Worktrees", worktreeRows(details, home), width, many ? 2 : 1),
     ...section("Sources", sourceRows(details), width, 1),
-    ...section("Agents", agentRows(details), width, 0),
+    ...section("Other agents", agentRows(details), width, 0),
     ...errorLines(details),
   ];
   while (lines.at(-1) === "") lines.pop();

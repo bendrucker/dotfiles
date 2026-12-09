@@ -73,7 +73,7 @@ describe("renderTable", () => {
 
       Sources: none
 
-      Agents (2)
+      Other agents (2)
         retries   working      background
         review    needs input  Other
 
@@ -109,7 +109,7 @@ describe("renderTable", () => {
         Notes
         Review    review   idle
 
-      Agents (1)
+      Other agents (1)
         nightly   working  background
       "
     `);
