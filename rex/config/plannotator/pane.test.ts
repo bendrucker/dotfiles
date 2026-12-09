@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { repoRoot, run, sandbox, type Sandbox } from "#harness";
 
-const script = join(repoRoot, "rex", "config", "plannotator-inbox");
+const script = join(repoRoot, "rex", "config", "plannotator", "pane");
 const url = "http://localhost:4321/";
 
 let box: Sandbox;
@@ -27,7 +27,7 @@ const launch = (env: Record<string, string> = {}) =>
   run(["/bin/zsh", script], { path: [box.bin], env: { ZDOTDIR: box.mkdir("empty"), ...env } });
 const opens = () => box.read("opens").split("\n").filter(Boolean);
 
-describe("plannotator-inbox", () => {
+describe("pane", () => {
   // terminal-browser v0.19.0 removed --no-merge and exits 1 on an unknown
   // option, which closed the pane before anything drew.
   test("opens the Inbox URL with no other arguments", () => {

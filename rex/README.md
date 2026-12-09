@@ -68,7 +68,17 @@ Replies go through a Rex action, which finds the review's window from its state,
 
 Run **Open Browser** from the command palette to open [terminal-browser](https://terminal-browser.com) in a split to the right of the focused pane. When a browser is already open beside that pane, it opens a tab there instead. `terminal-browser:install` installs it and upgrades it on every install, which restarts any browser that is open.
 
-Run **Plannotator Inbox** to open the Plannotator Inbox in terminal-browser in a pane to the right of the focused pane, at 40% of its width, without moving focus. When a pane labeled Plannotator Inbox is already open in the session, the action focuses it instead. **Plannotator Inbox in New Tab** opens it in a new tab instead. The pane zooms the page out to a normal text size with terminal-browser's own zoom, because terminal-browser renders the Inbox's text about twice its usual size.
+## Plannotator Inbox
+
+`config/plannotator/` shows the Plannotator Inbox in Rex. The `pane` script runs it in terminal-browser, and the `plannotator` CLI beside it does the rest.
+
+Run **Plannotator Inbox** to open the Inbox in a pane to the right of the focused pane, at 40% of its width, without moving focus. When a pane labeled Plannotator Inbox is already open in the session, the action focuses it instead. **Plannotator Inbox in New Tab** opens it in a new tab instead. An agent opens one beside its own pane with `rex do plannotator_inbox block="$REX_BLOCK"`. The pane zooms the page out to a normal text size with terminal-browser's own zoom, because terminal-browser renders the Inbox's text about twice its usual size. Links off the Inbox open in a browser on the device of the pane's Rex owner.
+
+**Toggle Plannotator Inbox** shows the Inbox in a floating pane over the active tab, and hides it again on the next run. A hidden Inbox keeps running, minimized or detached. Showing it again skips the browser's startup. Run from another tab, it brings the Inbox there.
+
+**Open Plannotator Inbox** opens the Inbox with the link opener of the app that ran it, through `client.url.open`. Apps get the Inbox's localhost address. On the Mac that runs the server it opens in the default browser. An app on another device forwards the port to this Mac: the iPad shows it in Rex's in-app browser, and another Mac in its browser. **Open Plannotator Inbox over Tailnet** gives a remote app the Inbox's `tailnet_url` instead, which the iPad opens in Safari.
+
+`rex do plannotator` reports the Inbox's state, `url`, and `tailnet_url` as JSON. With `-s <session>`, it also reports the pane showing the Inbox.
 
 ## Background Agents
 
