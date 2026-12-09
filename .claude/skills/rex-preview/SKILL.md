@@ -32,7 +32,7 @@ Run the script from the worktree root, outside the sandbox (agent-browser launch
 
 `draw` runs the action headlessly against this worktree's config, records the prompt it asks, and renders it as `tmp/<scene>.drawing.png`, styled like the palette under a banner saying it is a drawing. It works without `rex:try` and never touches the screen. It prints `{"kind":"drawing","path":...}`. `record` prints the recorded prompt as JSON instead, to check what a scene shows.
 
-Use drawings by default. `capture` takes a real screenshot of a scratch Rex window, but it brings Rex to the front and types into the palette, which takes over the keyboard of whoever is at the Mac. Run it only when asked for a real capture. It refuses (exit 2, `{"kind":"none","reason":...}`) when the screen is locked, Screen Recording is missing, or the keyboard and mouse were used in the last two minutes, and it stops as soon as anyone types. It types the action's title into the palette. Run `mise run rex:try` first for an action only this worktree has.
+Get pictures only from `draw`. Running a prompting action through `rex do`, typing into the palette, or screenshotting a Rex window each puts a live prompt in front of the person, where a stray keystroke acts on their sessions.
 
 ## Inbox Message
 

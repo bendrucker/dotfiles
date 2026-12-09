@@ -1,4 +1,4 @@
-// Checks for JSON read from rex and osascript. The skill runs from a checkout
+// Checks for JSON read from rex. The skill runs from a checkout
 // with no node_modules, where zod can't be imported.
 
 export type Json = Record<string, unknown>;
@@ -23,16 +23,6 @@ export function string(value: unknown, what: string): string {
 
 export function optionalString(value: unknown, what: string): string | undefined {
   return value === undefined || value === null ? undefined : string(value, what);
-}
-
-export function number(value: unknown, what: string): number {
-  if (typeof value !== "number") throw new ShapeError(`${what} isn't a number`);
-  return value;
-}
-
-export function boolean(value: unknown, what: string): boolean {
-  if (typeof value !== "boolean") throw new ShapeError(`${what} isn't a boolean`);
-  return value;
 }
 
 export function array(value: unknown, what: string): unknown[] {
