@@ -1,25 +1,45 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { z } from "zod";
+import { array, boolean, number, record, string, type Json } from "./shapes.ts";
 import type { Prompt, Scene } from "./scene.ts";
 
-const Window = z.object({
-  owner: z.string(),
-  pid: z.number(),
-  id: z.number(),
-  name: z.string(),
-  bundle: z.string().nullable(),
-  bounds: z.object({ X: z.number(), Y: z.number(), Width: z.number(), Height: z.number() }),
-});
-export type Window = z.infer<typeof Window>;
+export interface Window {
+  owner: string;
+  pid: number;
+  id: number;
+  name: string;
+  bundle: string | null;
+  bounds: { X: number; Y: number; Width: number; Height: number };
+}
 
-const Screen = z.object({
-  locked: z.boolean(),
-  screen_recording: z.boolean().nullable(),
-  windows: z.array(Window),
-});
-export type Screen = z.infer<typeof Screen>;
+export interface Screen {
+  locked: boolean;
+  screen_recording: boolean | null;
+  windows: Window[];
+}
+
+function parseWindow(value: unknown, what: string): Window {
+  const w = record(value, what);
+  const b = record(w.bounds, `${what}.bounds`);
+  return {
+    owner: string(w.owner, `${what}.owner`),
+    pid: number(w.pid, `${what}.pid`),
+    id: number(w.id, `${what}.id`),
+    name: string(w.name, `${what}.name`),
+    bundle: w.bundle === null ? null : string(w.bundle, `${what}.bundle`),
+    bounds: { X: number(b.X, "X"), Y: number(b.Y, "Y"), Width: number(b.Width, "Width"), Height: number(b.Height, "Height") },
+  };
+}
+
+export function parseScreen(value: unknown): Screen {
+  const s = record(value, "screen");
+  return {
+    locked: boolean(s.locked, "screen.locked"),
+    screen_recording: s.screen_recording === null ? null : boolean(s.screen_recording, "screen.screen_recording"),
+    windows: array(s.windows, "screen.windows").map((w, i) => parseWindow(w, `windows[${i}]`)),
+  };
+}
 
 // Front-to-back normal windows, plus the two tells of a locked screen.
 const SCREEN_JXA = `
@@ -59,7 +79,7 @@ export const realHost: Host = {
 export async function screen(host: Host): Promise<Screen> {
   const out = await host.exec(["osascript", "-l", "JavaScript", "-e", SCREEN_JXA]);
   if (out.code !== 0) throw new Error(`window list failed: ${out.stderr.trim()}`);
-  return Screen.parse(JSON.parse(out.stdout));
+  return parseScreen(JSON.parse(out.stdout));
 }
 
 /** Seconds since the last keyboard or mouse input, from IOHIDSystem's HIDIdleTime in nanoseconds. */
@@ -113,8 +133,17 @@ async function waitFor<T>(host: Host, what: string, probe: () => Promise<T | und
   throw new Error(`timed out waiting for ${what}`);
 }
 
-const SessionCreated = z.object({ session_id: z.string() });
-const Actions = z.object({ actions: z.array(z.object({ name: z.string(), title: z.string().optional() })) });
+function sessionId(stdout: string): string {
+  return string(record(JSON.parse(stdout), "rex session new").session_id, "session_id");
+}
+
+function actions(stdout: string): { name: string; title?: string }[] {
+  return array(record(JSON.parse(stdout), "rex actions").actions, "actions").map((value, i) => {
+    const action: Json = record(value, `actions[${i}]`);
+    const title = action.title === undefined ? undefined : string(action.title, `actions[${i}].title`);
+    return { name: string(action.name, `actions[${i}].name`), title };
+  });
+}
 
 // Keys go to the frontmost app. Each keystroke checks for Rex first.
 const KEYSTROKE = [
@@ -157,7 +186,7 @@ async function press(host: Host, win: number, kind: "text" | "key", value: strin
 
 /** The palette title for an action, which only an action in the loaded config has. */
 export function actionTitle(stdout: string, action: string): string {
-  const found = Actions.parse(JSON.parse(stdout)).actions.find((a) => a.name === action);
+  const found = actions(stdout).find((a) => a.name === action);
   if (!found) throw new Error(`${action} isn't in the running config. Load the worktree with mise run rex:try first.`);
   return found.title ?? found.name;
 }
@@ -212,9 +241,7 @@ export async function capture(host: Host, options: CaptureOptions): Promise<void
   const cleanup: (() => Promise<unknown>)[] = [];
 
   try {
-    const created = SessionCreated.parse(
-      JSON.parse(await must(host, ["rex", "session", "new", label, "-c", scratch, "--json"])),
-    );
+    const created = { session_id: sessionId(await must(host, ["rex", "session", "new", label, "-c", scratch, "--json"])) };
     cleanup.unshift(() => host.exec(["rex", "session", "kill", created.session_id]));
 
     // Client actions go to the app's key window, which only a new window in

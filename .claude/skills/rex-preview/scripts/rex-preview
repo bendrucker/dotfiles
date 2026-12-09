@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { capture, realHost, UnavailableError } from "./capture.ts";
 import { draw } from "./drawing.ts";
-import { recordScene, Scene, shownPrompt } from "./scene.ts";
+import { parseScene, recordScene, shownPrompt } from "./scene.ts";
 
 const USAGE = `usage: rex-preview <draw|capture|record> <scene.json> [-o out.png] [--worktree dir] [--client label]
 
@@ -33,7 +33,7 @@ if (!command || !scenePath || !["capture", "draw", "record"].includes(command)) 
   process.exit(64);
 }
 
-const scene = Scene.parse(await Bun.file(scenePath).json());
+const scene = parseScene(await Bun.file(scenePath).json());
 const worktree = resolve(values.worktree ?? ".");
 const out = resolve(values.out ?? `${scenePath.replace(/\.json$/, "")}.png`);
 

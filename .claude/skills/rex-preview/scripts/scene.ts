@@ -1,37 +1,59 @@
 import { join, resolve } from "node:path";
-import { z } from "zod";
+import { array, isRecord, optionalString, record, ShapeError, string } from "./shapes.ts";
 
-export const Scene = z.object({
-  action: z.string(),
-  args: z.record(z.string(), z.unknown()).optional(),
-  answers: z.array(z.string()).optional(),
-  type: z.string().optional(),
-});
-export type Scene = z.infer<typeof Scene>;
+export interface Scene {
+  action: string;
+  args?: Record<string, unknown>;
+  answers?: string[];
+  type?: string;
+}
 
-const Item = z.union([
-  z.string().transform((id) => ({ id, title: id })),
-  z.object({
-    id: z.string(),
-    title: z.string().optional(),
-    subtitle: z.string().optional(),
-    icon: z.string().optional(),
-    detail: z.string().optional(),
-  }),
-]);
+export function parseScene(value: unknown): Scene {
+  const scene = record(value, "scene");
+  return {
+    action: string(scene.action, "scene.action"),
+    args: scene.args === undefined ? undefined : record(scene.args, "scene.args"),
+    answers: scene.answers === undefined ? undefined : array(scene.answers, "scene.answers").map((a, i) => string(a, `scene.answers[${i}]`)),
+    type: optionalString(scene.type, "scene.type"),
+  };
+}
 
-export const Prompt = z.object({
-  kind: z.enum(["pick", "input"]),
-  spec: z.object({
-    title: z.string(),
-    placeholder: z.string().optional(),
-    value: z.string().optional(),
-    items: z.array(Item).optional(),
-  }),
-});
-export type Prompt = z.infer<typeof Prompt>;
+export interface Item {
+  id: string;
+  title?: string;
+  subtitle?: string;
+  icon?: string;
+  detail?: string;
+}
 
-const Recorded = z.object({ prompts: z.array(Prompt).default([]) });
+export interface Prompt {
+  kind: "pick" | "input";
+  spec: { title: string; placeholder?: string; value?: string; items?: Item[] };
+}
+
+function parseItem(value: unknown, what: string): Item {
+  if (typeof value === "string") return { id: value, title: value };
+  const item = record(value, what);
+  const parsed: Item = { id: string(item.id, `${what}.id`) };
+  for (const key of ["title", "subtitle", "icon", "detail"] as const) {
+    const field = optionalString(item[key], `${what}.${key}`);
+    if (field !== undefined) parsed[key] = field;
+  }
+  return parsed;
+}
+
+export function parsePrompt(value: unknown, what = "prompt"): Prompt {
+  const prompt = record(value, what);
+  if (prompt.kind !== "pick" && prompt.kind !== "input") throw new ShapeError(`${what}.kind isn't pick or input`);
+  const spec = record(prompt.spec, `${what}.spec`);
+  const parsed: Prompt = { kind: prompt.kind, spec: { title: string(spec.title, `${what}.spec.title`) } };
+  const placeholder = optionalString(spec.placeholder, `${what}.spec.placeholder`);
+  const fieldValue = optionalString(spec.value, `${what}.spec.value`);
+  if (placeholder !== undefined) parsed.spec.placeholder = placeholder;
+  if (fieldValue !== undefined) parsed.spec.value = fieldValue;
+  if (spec.items !== undefined) parsed.spec.items = array(spec.items, `${what}.spec.items`).map((item, i) => parseItem(item, `${what}.spec.items[${i}]`));
+  return parsed;
+}
 
 export const SCENE_LUA = join(import.meta.dir, "scene.lua");
 
@@ -39,13 +61,11 @@ export function sceneEnv(scene: Scene, worktree: string): Record<string, string>
   return { REX_PREVIEW_SCENE: JSON.stringify({ ...scene, config: resolve(worktree, "rex/config/init.lua") }) };
 }
 
-// Lua serializes an empty prompts table as an object.
 export function parseRecorded(stdout: string): Prompt[] {
-  const value: unknown = JSON.parse(stdout);
-  const shaped = typeof value === "object" && value !== null && "prompts" in value && !Array.isArray(value.prompts)
-    ? { prompts: [] }
-    : value;
-  return Recorded.parse(shaped).prompts;
+  const recorded = record(JSON.parse(stdout), "recorded scene");
+  // Lua serializes an empty prompts table as an object.
+  if (recorded.prompts === undefined || isRecord(recorded.prompts)) return [];
+  return array(recorded.prompts, "prompts").map((p, i) => parsePrompt(p, `prompts[${i}]`));
 }
 
 export function shownPrompt(scene: Scene, prompts: Prompt[]): Prompt {
