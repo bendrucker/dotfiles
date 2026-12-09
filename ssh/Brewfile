@@ -2,3 +2,6 @@ brew 'mosh'
 brew 'trzsz-ssh'
 brew 'tsshd', ci: :extra
 cask 'secretive'
+
+tap 'automic-vault/isotopes', trusted: true
+cask 'automic-vault/isotopes/automic-vault'
