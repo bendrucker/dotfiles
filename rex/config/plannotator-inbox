@@ -3,48 +3,93 @@
 # Usage: plannotator-inbox [SESSION ANCHOR_BLOCK]
 #
 # Shows the Plannotator Inbox in terminal-browser in this Rex pane. Given the
-# session and the block it split, it also moves the border so the Inbox takes
-# the right 40%.
-#
-# terminal-browser scales pages from the terminal's cell size, which renders
-# the Inbox's text about twice its usual size, and it resets its own zoom when
-# the pane is first drawn. A helper beside it sets a CSS zoom that makes a CSS
-# pixel two device pixels, as on a Retina display, and fits it again whenever
-# the pane's device size changes. A resize from the browser's own zoom keeps
-# the device size, so a manual zoom stays. A reload drops the CSS zoom. A new
-# tab stays 80x24 until an app draws it, so the script waits for the drawn
-# size first. The Inbox's port can change when it restarts, so the URL is read
-# at launch.
+# session and the block it split, it gives the Inbox the right 40%.
 
-# The pane closes when this script exits, so a failure waits for a key to keep
-# its error on screen.
+# The pane closes when this script exits, so a failure waits for a key.
 hold() {
   print -u2 "plannotator-inbox: exited $1. Press any key to close."
   read -sk1
   exit $1
 }
 
+# A new pane reports 80x24 until the app draws it.
 for _ in {1..30}; do [[ $(stty size) != "24 80" ]] && break; sleep 0.1; done
-url=$(plannotator inbox --background) || hold $?
-fit='new Promise((loaded) => document.readyState === "complete" ? loaded() : addEventListener("load", loaded)).then(() => {
-  let device = 0;
-  const fit = () => {
-    if (innerWidth * devicePixelRatio === device) return;
-    device = innerWidth * devicePixelRatio;
-    document.documentElement.style.zoom = String(2 / devicePixelRatio);
-  };
-  fit();
-  addEventListener("resize", fit);
-  return true;
-})'
+# On a terminal, the Inbox prints a pairing QR code to stderr.
+out=$(plannotator inbox --background 2>&1) || { code=$?; print -u2 -r -- "$out"; hold $code; }
+url=${${(f)out}[-1]}
+# A CSS zoom would shrink the Inbox's 100dvh layout, so this presses the
+# browser's zoom-out key until a CSS pixel is two device pixels.
+pin='(() => {
+  if (!window.__offsite) {
+    window.__offsite = [];
+    const queue = (href) => {
+      window.__offsite.push(href);
+      window.__wake?.();
+    };
+    const away = (href) => {
+      const url = new URL(href, location.href);
+      return url.origin !== location.origin && /^https?:$/.test(url.protocol) ? url.href : null;
+    };
+    addEventListener("click", (event) => {
+      const link = event.target.closest?.("a[href]");
+      const href = link && away(link.href);
+      if (!href) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      queue(href);
+    }, true);
+    const open = window.open;
+    window.open = (href, ...rest) => {
+      const target = href && away(String(href));
+      if (!target) return open.call(window, href, ...rest);
+      queue(target);
+      return null;
+    };
+  }
+  if (window.__offsite.length) return window.__offsite.shift();
+  return new Promise((resolve) => {
+    const next = () => {
+      window.__wake = null;
+      clearTimeout(timer);
+      resolve(window.__offsite.shift() ?? "");
+    };
+    const timer = setTimeout(next, 25000);
+    window.__wake = next;
+  });
+})()'
+# Opens a link on the device that owns this pane, which may be an iPad.
+open_link() {
+  local owner
+  owner=$(rex block inspect "$REX_BLOCK" --json | jq -r '.block.owner // empty')
+  [[ -n $owner ]] && rex -C "$owner" do client.url.open url="$1" && return
+  if (( $+commands[open] )); then open "$1"; else xdg-open "$1"; fi
+}
+ratio() { terminal-browser action -- eval devicePixelRatio 2>/dev/null | tr -d '"'; }
 {
   for _ in {1..50}; do
-    terminal-browser action -- eval "$fit" && break
+    dpr=$(ratio) && [[ -n $dpr ]] && break
     sleep 0.2
   done
+  for _ in {1..12}; do
+    (( dpr > 2.05 )) || break
+    rex send-key -b "$REX_BLOCK" ctrl+- || break
+    sleep 0.3
+    dpr=$(ratio)
+  done
+  # Without done, terminal-browser keeps its agent glow over the page.
+  terminal-browser action done
+  # The pane has no back button, so links off the Inbox open in a browser
+  # instead. Each eval waits up to 25s for the page to queue a link.
+  while kill -0 $$ 2>/dev/null; do
+    if link=$(terminal-browser action -- eval "$pin" 2>/dev/null); then
+      link=${${link#\"}%\"}
+      [[ $link == http* ]] && open_link "$link"
+    else
+      sleep 2
+    fi
+  done
 } &>/dev/null &!
-# The app evens out a new split shortly after it appears, whatever ratio it
-# was given, so the border moves after that, twice in case the app is slow.
+# The app evens out a new split after it appears, so the border moves after.
 if [[ -n $2 ]]; then
   {
     for delay in 0.3 1.2; do
@@ -54,4 +99,4 @@ if [[ -n $2 ]]; then
     done
   } &>/dev/null &!
 fi
-terminal-browser open "$url" || hold $?
+TERMINAL_BROWSER_NO_AGENT_INDICATOR=1 TERMINAL_BROWSER_NO_CHROME=1 terminal-browser open "$url" || hold $?
