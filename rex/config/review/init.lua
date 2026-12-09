@@ -9,6 +9,7 @@ local TERMINAL = "com.superlogical.terminal"
 local DIR = debug.getinfo(1, "S").source:match("^@?(.*)/")
 local CLI = DIR .. "/review"
 local BLOCKS = os.getenv("HOME") .. "/.local/state/rex-review/blocks/"
+local cli = dofile(DIR .. "/../lib/cli.lua")
 
 -- The foreground program's cwd follows an agent into a worktree it switched
 -- to, which the shell's last reported directory doesn't.
@@ -23,36 +24,16 @@ local function pane_dir(block_id)
   return pwd and (pwd:match("^file://[^/]*(/.*)$") or pwd)
 end
 
--- The server's PATH lacks Homebrew and bun. zsh reads ~/.zshenv, which sets them.
-local function zsh(program, args)
-  local list = { "/bin/zsh", "-c", 'exec "$@"', "review", program }
-  for _, arg in ipairs(args) do
-    list[#list + 1] = arg
-  end
-  return list
-end
-
-local function argv(args)
-  return zsh(CLI, args)
-end
-
 local function trimmed(text)
   return (text:gsub("%s+$", ""))
 end
 
-local function run(ctx, list)
-  local r, err = rex.exec(list, { env = { REX_SESSION = ctx.session_id }, timeout = 25 })
-  if r == nil then
-    error(err, 0)
-  end
-  if not r.ok then
-    error(r.stderr ~= "" and r.stderr or (list[5] .. " exited " .. r.code), 0)
-  end
-  return trimmed(r.stdout)
+local function run(ctx, path, args)
+  return trimmed(cli.run(path, args, { env = { REX_SESSION = ctx.session_id }, timeout = 25 }))
 end
 
-local function cli(ctx, args)
-  return run(ctx, argv(args))
+local function review(ctx, args)
+  return run(ctx, CLI, args)
 end
 
 local function git(dir, ...)
@@ -74,14 +55,6 @@ local function branch_base(dir)
   return fork
 end
 
--- A prompt's answer, or nil when the person cancelled it.
-local function answered(value, why, detail)
-  if value == nil and why ~= "cancelled" then
-    error("no answer: " .. tostring(why) .. (detail and (" " .. detail) or ""), 0)
-  end
-  return value
-end
-
 local review_apps = {
   { id = "plannotator", title = "Plannotator", subtitle = "Review a diff in plannotator-tui", icon = "document" },
   { id = "hunk", title = "Hunk", subtitle = "Review a diff", icon = "code" },
@@ -99,11 +72,11 @@ local function ask_review(args, has_base)
     asked[key] = value
   end
   if asked.app == nil and asked.doc == nil then
-    asked.app = answered(rex.ui.pick{ title = "Reviewer", items = review_apps })
+    asked.app = cli.answered(rex.ui.pick{ title = "Reviewer", items = review_apps })
     if asked.app == nil then return nil end
   end
   if not has_base and asked.base == nil and asked.doc == nil then
-    local base = answered(rex.ui.input{
+    local base = cli.answered(rex.ui.input{
       title = "Base",
       placeholder = "A ref like main. Empty reviews uncommitted changes.",
       confirm = "Review",
@@ -114,7 +87,7 @@ local function ask_review(args, has_base)
   end
   -- Only Hunk has a live mode.
   if asked.mode == nil and asked.app == "hunk" then
-    asked.mode = answered(rex.ui.pick{ title = "Review mode", items = review_modes })
+    asked.mode = cli.answered(rex.ui.pick{ title = "Review mode", items = review_modes })
     if asked.mode == nil then return nil end
   end
   return asked
@@ -139,7 +112,7 @@ local function open(ctx, args, base)
       list[#list + 1] = "--" .. flag
       list[#list + 1] = value
     end
-    return cli(ctx, list)
+    return review(ctx, list)
   end
   if args.app ~= nil and args.app ~= "plannotator" then
     error("app is hunk or plannotator", 0)
@@ -154,7 +127,7 @@ local function open(ctx, args, base)
   for _, arg in ipairs({ "--block", block, "--session", ctx.session_id, "--placement", "split" }) do
     list[#list + 1] = arg
   end
-  run(ctx, zsh("plannotator-tui", list))
+  run(ctx, "plannotator-tui", list)
 end
 
 local function in_review(block_id)
@@ -209,8 +182,8 @@ rex.action{
   category = "Review",
   keywords = "hunk review submit comments agent",
   run = function(ctx)
-    local id = cli(ctx, { "send", ctx.block_id })
-    local waiter, err = rex.exec.start(argv({ "wait", id }), {
+    local id = review(ctx, { "send", ctx.block_id })
+    local waiter, err = rex.exec.start(cli.argv(CLI, { "wait", id }), {
       env = { REX_SESSION = ctx.session_id },
       detach = true,
       stdout = false,
@@ -229,7 +202,7 @@ rex.action{
   category = "Review",
   keywords = "hunk review approve lgtm agent",
   run = function(ctx)
-    cli(ctx, { "approve", ctx.block_id })
+    review(ctx, { "approve", ctx.block_id })
   end,
 }
 
@@ -240,7 +213,7 @@ rex.action{
   category = "Review",
   keywords = "hunk review dismiss close agent",
   run = function(ctx)
-    cli(ctx, { "dismiss", ctx.block_id })
+    review(ctx, { "dismiss", ctx.block_id })
   end,
 }
 
@@ -253,7 +226,7 @@ rex.action{
   category = "Review",
   args = { id = "string", text = "string" },
   run = function(ctx, args)
-    cli(ctx, { "reply", ctx.block_id, args.id, args.text })
+    review(ctx, { "reply", ctx.block_id, args.id, args.text })
   end,
 }
 
