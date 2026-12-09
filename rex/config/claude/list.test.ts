@@ -7,7 +7,7 @@ test("compact keeps each session's status and the pane showing it, dropping what
     makeAgent({ name: "asking", state: "blocked", status: "waiting", waitingFor: "permission prompt", pid: 9 }),
     makeAgent({ id: undefined, name: undefined, cwd: "/elsewhere", state: "done", status: "idle" }),
   ];
-  expect(compact(agents, [makePane({ pid: 9 })], "/home/u")).toMatchInlineSnapshot(`
+  expect(compact(agents, [makePane({ pid: 9, tab: "Fix Thing" })], "/home/u")).toMatchInlineSnapshot(`
     {
       "sessions": [
         {
@@ -19,6 +19,7 @@ test("compact keeps each session's status and the pane showing it, dropping what
           "name": "asking",
           "session": "Work",
           "status": "waiting",
+          "tab": "Fix Thing",
           "window": "window:a",
         },
         {

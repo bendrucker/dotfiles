@@ -22,6 +22,7 @@ const View = z.object({
   windows: z.array(
     z.object({
       window_id: z.string(),
+      label: z.string().optional(),
       layers: z.array(z.object({ blocks: z.array(z.object({ block_id: z.string() })) })),
     }),
   ),
@@ -35,6 +36,8 @@ export interface Pane {
   session: string;
   label: string;
   window: string;
+  // The label of the window, which the app shows as a tab.
+  tab?: string;
   block: string;
   pid?: number;
   cwd?: string;
@@ -81,12 +84,12 @@ export async function listPanes(): Promise<Pane[]> {
 
 async function sessionPanes(session: string, label: string): Promise<Pane[]> {
   const view = View.parse(JSON.parse(await $`rex api call -s ${session} session.view`.text()));
-  const blocks = view.windows.flatMap((w) => w.layers.flatMap((l) => l.blocks.map((b) => ({ window: w.window_id, block: b.block_id }))));
+  const blocks = view.windows.flatMap((w) => w.layers.flatMap((l) => l.blocks.map((b) => ({ window: w.window_id, tab: w.label, block: b.block_id }))));
   return Promise.all(
-    blocks.map(async ({ window, block }) => {
+    blocks.map(async ({ window, tab, block }) => {
       const call = await $`rex block call -s ${session} -b ${block} process`.nothrow().quiet();
       const fg = call.exitCode === 0 ? Process.parse(JSON.parse(call.stdout.toString())).foreground : undefined;
-      return { session, label, window, block, pid: fg?.pid, cwd: fg?.cwd };
+      return { session, label, window, tab, block, pid: fg?.pid, cwd: fg?.cwd };
     }),
   );
 }

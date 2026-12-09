@@ -114,7 +114,7 @@ describe("main", () => {
   }
 
   function view(blocks: string[]): object {
-    return { windows: [{ window_id: "window:w", layers: [{ blocks: blocks.map((block_id) => ({ block_id })) }] }] };
+    return { windows: [{ window_id: "window:w", label: "Fix Thing", layers: [{ blocks: blocks.map((block_id) => ({ block_id })) }] }] };
   }
 
   function attach(...args: string[]) {
@@ -250,7 +250,7 @@ describe("main", () => {
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       sessions: [
-        { id: "cf37276a", name: "fix-thing", status: "working", cwd: box.path("repo"), kind: "background", session: "Elsewhere", window: "window:w", block: "block:b" },
+        { id: "cf37276a", name: "fix-thing", status: "working", cwd: box.path("repo"), kind: "background", session: "Elsewhere", tab: "Fix Thing", window: "window:w", block: "block:b" },
       ],
     });
     expect(rexCalls()).toEqual([]);

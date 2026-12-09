@@ -11,8 +11,9 @@ export interface Entry {
   detail?: string;
   cwd: string;
   kind: string;
-  // The Rex pane showing the session, by session label, window, and block.
+  // The Rex pane showing the session, by session label, tab label, window, and block.
   session?: string;
+  tab?: string;
   window?: string;
   block?: string;
 }
@@ -28,6 +29,7 @@ function entry(agent: Agent, panes: Pane[], home: string): Entry {
   if (agent.name) found.name = agent.name;
   if (text !== group) found.detail = text;
   if (pane !== undefined) Object.assign(found, { session: pane.label, window: pane.window, block: pane.block });
+  if (pane?.tab) found.tab = pane.tab;
   return found;
 }
 
