@@ -7,14 +7,14 @@
 # the right 40%.
 #
 # terminal-browser scales pages from the terminal's cell size, which renders
-# the Inbox's text about twice its usual size, and it resets its own zoom when
-# the pane is first drawn. A helper beside it sets a CSS zoom that makes a CSS
-# pixel two device pixels, as on a Retina display, and fits it again whenever
-# the pane's device size changes. A resize from the browser's own zoom keeps
-# the device size, so a manual zoom stays. A reload drops the CSS zoom. A new
-# tab stays 80x24 until an app draws it, so the script waits for the drawn
-# size first. The Inbox's port can change when it restarts, so the URL is read
-# at launch.
+# the Inbox's text about twice its usual size. A helper beside it presses the
+# browser's zoom-out key until a CSS pixel is two device pixels, as on a Retina
+# display. A CSS zoom on the page would shrink the Inbox's 100dvh layout with
+# it and leave the bottom of the pane empty. The browser resets its zoom when
+# the pane is first drawn, so the helper reads the ratio again after each
+# press. A new tab stays 80x24 until an app draws it, so the script waits for
+# the drawn size first. The Inbox's port can change when it restarts, so the
+# URL is read at launch.
 
 # The pane closes when this script exits, so a failure waits for a key to keep
 # its error on screen.
@@ -26,21 +26,17 @@ hold() {
 
 for _ in {1..30}; do [[ $(stty size) != "24 80" ]] && break; sleep 0.1; done
 url=$(plannotator inbox --background) || hold $?
-fit='new Promise((loaded) => document.readyState === "complete" ? loaded() : addEventListener("load", loaded)).then(() => {
-  let device = 0;
-  const fit = () => {
-    if (innerWidth * devicePixelRatio === device) return;
-    device = innerWidth * devicePixelRatio;
-    document.documentElement.style.zoom = String(2 / devicePixelRatio);
-  };
-  fit();
-  addEventListener("resize", fit);
-  return true;
-})'
+ratio() { terminal-browser action -- eval devicePixelRatio 2>/dev/null | tr -d '"'; }
 {
   for _ in {1..50}; do
-    terminal-browser action -- eval "$fit" && break
+    dpr=$(ratio) && [[ -n $dpr ]] && break
     sleep 0.2
+  done
+  for _ in {1..12}; do
+    (( dpr > 2.05 )) || break
+    rex send-key -b "$REX_BLOCK" ctrl+- || break
+    sleep 0.3
+    dpr=$(ratio)
   done
   # Without done, terminal-browser keeps its agent glow over the page.
   terminal-browser action done

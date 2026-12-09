@@ -15,7 +15,7 @@ beforeEach(() => {
   // The script polls `terminal-browser action` in the background, so only `open` is recorded.
   box.stub(
     "terminal-browser",
-    `[ "$1" = open ] || exit 0
+    `[ "$1" = open ] || { echo 2; exit 0; }
 printf '%s\\n' "$*" >> '${box.path("opens")}'
 printf '%s' "$TERMINAL_BROWSER_NO_AGENT_INDICATOR" > '${box.path("indicator")}'
 echo "terminal-browser: open failed" >&2
@@ -23,7 +23,8 @@ exit "$(cat '${box.path("tb-exit")}' 2>/dev/null || echo 0)"`,
   );
 });
 
-const launch = () => run(["/bin/zsh", script], { path: [box.bin], env: { ZDOTDIR: box.mkdir("empty") } });
+const launch = (env: Record<string, string> = {}) =>
+  run(["/bin/zsh", script], { path: [box.bin], env: { ZDOTDIR: box.mkdir("empty"), ...env } });
 const opens = () => box.read("opens").split("\n").filter(Boolean);
 
 describe("plannotator-inbox", () => {
@@ -40,15 +41,22 @@ describe("plannotator-inbox", () => {
     expect(box.read("indicator")).toBe("1");
   });
 
-  test("signs off terminal-browser's agent session after zooming the page", () => {
-    // `open` waits for the background helper, which runs only while the script does.
+  test("zooms out with the browser's key to two device pixels per CSS pixel, then signs off", () => {
+    // Each key press lowers the ratio by 2 from 10. `open` waits for the
+    // background helper, which runs only while the script does.
+    box.stub("rex", `[ "$1" = send-key ] && printf '%s\\n' "$*" >> '${box.path("keys")}'`);
     box.stub(
       "terminal-browser",
-      `if [ "$1" = action ]; then printf '%s\\n' "$2\${3:+ $3}" >> '${box.path("actions")}'; exit 0; fi
-for _ in $(seq 20); do grep -qx done '${box.path("actions")}' 2>/dev/null && exit 0; sleep 0.1; done`,
+      `if [ "$1" = action ]; then
+  printf '%s\\n' "$2\${3:+ $3}" >> '${box.path("actions")}'
+  [ "$2" = done ] || echo $(( 10 - 2 * $(cat '${box.path("keys")}' 2>/dev/null | wc -l) ))
+  exit 0
+fi
+for _ in $(seq 30); do grep -qx done '${box.path("actions")}' 2>/dev/null && exit 0; sleep 0.1; done`,
     );
-    expect(launch().status).toBe(0);
-    expect(box.read("actions").split("\n").filter(Boolean)).toEqual(["-- eval", "done"]);
+    expect(launch({ REX_BLOCK: "block:inbox" }).status).toBe(0);
+    expect(box.read("keys").split("\n").filter(Boolean)).toEqual(Array.from({ length: 4 }, () => "send-key -b block:inbox ctrl+-"));
+    expect(box.read("actions").split("\n").filter(Boolean)).toEqual([...Array.from({ length: 5 }, () => "-- eval"), "done"]);
   });
 
   test.each<{ name: string; plannotator: string; tbExit: string; status: number; error: string; opened: number }>([
