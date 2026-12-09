@@ -139,111 +139,116 @@ local function in_review(block_id)
   return false
 end
 
-rex.action{
-  name = "review_changes",
-  title = "Review Changes",
-  description = "Review an agent pane's uncommitted changes in plannotator-tui, or Hunk with app=hunk, split to its right. doc=FILE reviews a document with an Approve gate.",
-  category = "Review",
-  keywords = "plannotator hunk diff code review agent claude uncommitted",
-  args = { block = "string?", base = "string?", mode = "string?", app = "string?", doc = "string?" },
-  run = function(ctx, args)
-    open(ctx, args)
-  end,
+-- Each scope's base, or false to use base=REF when given.
+local scopes = {
+  changes = false,
+  branch = branch_base,
+  commit = function() return "HEAD~1" end,
 }
 
-rex.action{
-  name = "review_branch",
-  title = "Review Branch",
-  description = "Review everything the agent pane's branch changed since it left the default branch, plus uncommitted changes.",
-  category = "Review",
-  keywords = "plannotator diff code review agent branch pull request pr",
-  args = { block = "string?", mode = "string?", app = "string?" },
-  run = function(ctx, args)
-    open(ctx, args, branch_base)
-  end,
+local function scope_review(ctx, args, scope)
+  local base = scopes[scope]
+  if base == nil then
+    error("scope is changes, branch, or commit", 0)
+  end
+  if base and args.base then
+    error("base applies only to scope=changes", 0)
+  end
+  open(ctx, args, base or nil)
+end
+
+-- Sends the review's new comments, and brings the review back when the
+-- agent's turn ends.
+local function send(ctx)
+  local id = review(ctx, { "send", ctx.block_id })
+  local waiter, err = rex.exec.start(cli.argv(CLI, { "wait", id }), {
+    env = { REX_SESSION = ctx.session_id },
+    detach = true,
+    stdout = false,
+    stderr = false,
+  })
+  if waiter == nil then
+    error(err, 0)
+  end
+end
+
+local outcomes = {
+  send = send,
+  approve = function(ctx) review(ctx, { "approve", ctx.block_id }) end,
+  dismiss = function(ctx) review(ctx, { "dismiss", ctx.block_id }) end,
 }
 
-rex.action{
-  name = "review_commit",
-  title = "Review Last Commit",
-  description = "Review the agent pane's last commit, plus uncommitted changes.",
-  category = "Review",
-  keywords = "plannotator diff code review agent commit head",
-  args = { block = "string?", mode = "string?", app = "string?" },
-  run = function(ctx, args)
-    open(ctx, args, function() return "HEAD~1" end)
-  end,
+local verbs = {
+  { id = "changes", title = "Review Changes", subtitle = "Uncommitted changes, or from a base you give", icon = "code" },
+  { id = "branch", title = "Review Branch", subtitle = "Everything since the branch left the default branch", icon = "code" },
+  { id = "commit", title = "Review Last Commit", subtitle = "The last commit, plus uncommitted changes", icon = "code" },
+  { id = "send", title = "Send", subtitle = "Send the review's new comments to the agent", icon = "person" },
+  { id = "approve", title = "Approve", subtitle = "Approve the changes and close the review", icon = "star" },
+  { id = "dismiss", title = "Dismiss", subtitle = "Close the review without feedback", icon = "clock" },
 }
 
+local function only_one(args, keys)
+  local given = {}
+  for _, key in ipairs(keys) do
+    if args[key] ~= nil then given[#given + 1] = key end
+  end
+  if #given > 1 then
+    error("pass one of " .. table.concat(keys, ", ") .. ", not " .. table.concat(given, " and "), 0)
+  end
+end
+
+-- Run by the agent for reply. The server runs the app's CLI outside the
+-- agent's sandbox, which can't reach the app's storage.
 rex.action{
-  name = "review_send",
-  title = "Review: Send",
-  description = "Send the review's new comments to the agent, and bring the review back when its turn ends.",
+  name = "review",
+  title = "Review",
+  description = "Review an agent pane's changes split to its right, in plannotator-tui or Hunk with app=hunk. scope=changes (the default, from base=REF when given), scope=branch, or scope=commit. doc=FILE reviews a document with an Approve gate. outcome=send, approve, or dismiss hands the open review back to the agent. reply=ID text=TEXT answers a Hunk comment from the agent's pane. From the palette, it asks which.",
   category = "Review",
-  keywords = "hunk review submit comments agent",
-  run = function(ctx)
-    local id = review(ctx, { "send", ctx.block_id })
-    local waiter, err = rex.exec.start(cli.argv(CLI, { "wait", id }), {
-      env = { REX_SESSION = ctx.session_id },
-      detach = true,
-      stdout = false,
-      stderr = false,
-    })
-    if waiter == nil then
-      error(err, 0)
+  keywords = "plannotator hunk diff code review agent claude uncommitted branch pull request pr commit head send submit comments approve lgtm dismiss close",
+  args = {
+    scope = "string?", outcome = "string?", reply = "string?", text = "string?",
+    block = "string?", base = "string?", mode = "string?", app = "string?", doc = "string?",
+  },
+  run = function(ctx, args)
+    args = args or {}
+    only_one(args, { "scope", "doc", "outcome", "reply" })
+    local verb = args.scope or args.outcome
+    if args.reply then
+      if args.text == nil then
+        error("reply needs text", 0)
+      end
+      review(ctx, { "reply", ctx.block_id, args.reply, args.text })
+      return
     end
-  end,
-}
-
-rex.action{
-  name = "review_approve",
-  title = "Review: Approve",
-  description = "Tell the agent the review approved its changes, and close the review.",
-  category = "Review",
-  keywords = "hunk review approve lgtm agent",
-  run = function(ctx)
-    review(ctx, { "approve", ctx.block_id })
-  end,
-}
-
-rex.action{
-  name = "review_dismiss",
-  title = "Review: Dismiss",
-  description = "Close the review without feedback. The agent treats it as a success.",
-  category = "Review",
-  keywords = "hunk review dismiss close agent",
-  run = function(ctx)
-    review(ctx, { "dismiss", ctx.block_id })
-  end,
-}
-
--- Run by the agent. The server runs the app's CLI outside the agent's
--- sandbox, which can't reach the app's storage.
-rex.action{
-  name = "review_reply",
-  title = "Review: Reply",
-  description = "Answer a Hunk review comment by its id, from the agent's pane.",
-  category = "Review",
-  args = { id = "string", text = "string" },
-  run = function(ctx, args)
-    review(ctx, { "reply", ctx.block_id, args.id, args.text })
+    if verb == nil and args.doc == nil and ctx.origin == "palette" then
+      verb = cli.answered(rex.ui.pick{ title = "Review", items = verbs })
+      if verb == nil then return end
+    end
+    if outcomes[verb] then
+      outcomes[verb](ctx)
+      return
+    end
+    if args.outcome then
+      error("outcome is send, approve, or dismiss", 0)
+    end
+    scope_review(ctx, args, verb or "changes")
   end,
 }
 
 -- Outside a review's two panes, the key goes to the program.
-local function bind(key, action)
+local function bind(key, outcome)
   rex.bind(key, function(ctx)
     if not in_review(ctx.block_id) then
       return false
     end
-    local _, err = rex.invoke(action)
+    local _, err = rex.invoke("review", { outcome = outcome })
     if err ~= nil then
-      rex.log("warn", action .. ": " .. tostring(err))
+      rex.log("warn", "review outcome=" .. outcome .. ": " .. tostring(err))
     end
     return true
   end)
 end
 
-bind("cmd+s", "review_send")
-bind("shift+cmd+a", "review_approve")
-bind("shift+cmd+x", "review_dismiss")
+bind("cmd+s", "send")
+bind("shift+cmd+a", "approve")
+bind("shift+cmd+x", "dismiss")

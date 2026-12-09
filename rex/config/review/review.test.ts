@@ -787,8 +787,8 @@ describe("rex/config/review edits and retractions", () => {
       Fix each one, then answer it with JSON on stdin:
 
       \`\`\`sh
-      rex do review_reply --args - <<'EOF'
-      {"id": "<id>", "text": "<reply>"}
+      rex do review --args - <<'EOF'
+      {"reply": "<id>", "text": "<reply>"}
       EOF
       \`\`\`
 
