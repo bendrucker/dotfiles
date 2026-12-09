@@ -34,6 +34,17 @@ describe("plannotator-inbox", () => {
     expect(opens()).toEqual([`open ${url}`]);
   });
 
+  test("signs off terminal-browser's agent session after zooming the page", () => {
+    // `open` waits for the background helper, which runs only while the script does.
+    box.stub(
+      "terminal-browser",
+      `if [ "$1" = action ]; then printf '%s\\n' "$2\${3:+ $3}" >> '${box.path("actions")}'; exit 0; fi
+for _ in $(seq 20); do grep -qx done '${box.path("actions")}' 2>/dev/null && exit 0; sleep 0.1; done`,
+    );
+    expect(launch().status).toBe(0);
+    expect(box.read("actions").split("\n").filter(Boolean)).toEqual(["-- eval", "done"]);
+  });
+
   test.each<{ name: string; plannotator: string; tbExit: string; status: number; error: string; opened: number }>([
     {
       name: "terminal-browser fails",
