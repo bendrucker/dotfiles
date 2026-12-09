@@ -44,7 +44,7 @@ end
 -- Goes through the client that ran the action, so it works from any app's
 -- palette without a focused block.
 rex.action{
-  name = "project_switch",
+  name = "projects_switch",
   title = "Switch Project",
   description = "Pick a project and go to its Rex session, starting one for a declared project with none running.",
   category = "Projects",
