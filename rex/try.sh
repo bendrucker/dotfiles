@@ -33,7 +33,7 @@ case "${1:-}" in
       echo "a trial of $(describe) is loaded. Run mise run rex:restore first." >&2
       exit 1
     fi
-    rex config check "$config"
+    REX_TRY_IGNORE=1 rex config check "$config"
     mkdir -p "${pointer%/*}"
     printf '%s\n' "$config" >"$pointer"
     ;;

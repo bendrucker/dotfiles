@@ -26,7 +26,8 @@ beforeEach(() => {
   home = box.mkdir("home");
   worktree = box.mkdir("worktree");
   box.write("worktree/rex/config/init.lua", "");
-  box.stub("rex", `echo "$*" >> ${quote(box.path("calls"))}`);
+  box.stub("rex", `echo "$*" >> ${quote(box.path("calls"))}
+if [ -n "\${REX_TRY_IGNORE:-}" ]; then echo "$*" >> ${quote(box.path("ignored"))}; fi`);
 });
 
 describe("try", () => {
@@ -70,6 +71,12 @@ describe("one trial at a time", () => {
     expect(result.stderr).toContain(`a trial of ${other} since `);
     expect(result.stderr).toContain("mise run rex:restore");
     expect(box.read("home/.local/state/rex-try/config")).toBe(`${other}/rex/config/init.lua\n`);
+  });
+
+  test("checks the named config, not the loaded trial", () => {
+    expect(tryConfig([worktree]).status).toBe(0);
+
+    expect(box.read("ignored")).toBe(`config check ${worktree}/rex/config/init.lua\n`);
   });
 
   test("reloads the same worktree again", () => {
