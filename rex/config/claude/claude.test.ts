@@ -2,50 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { run, sandbox, stubGum, type Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
-import {
-  type Agent,
-  candidates,
-  findAgent,
-  homeSession,
-  items,
-  type Pane,
-  showsAgent,
-  type Status,
-  statusOf,
-} from "./rex-claude-attach";
+import { makeAgent, makePane } from "#rex-claude/fixtures";
+import type { Pane } from "#rex-claude/sessions";
+import { candidates, findAgent, homeSession, items } from "./claude";
 
-const script = join(import.meta.dir, "rex-claude-attach");
-
-function makeAgent(overrides: Partial<Agent> = {}): Agent {
-  return {
-    id: "cf37276a",
-    sessionId: "cf37276a-0794-4a4e-b841-b970e2645a07",
-    name: "fix-thing",
-    cwd: "/home/u/src/repo",
-    kind: "background",
-    state: "working",
-    status: "busy",
-    ...overrides,
-  };
-}
-
-function makePane(overrides: Partial<Pane> = {}): Pane {
-  return { session: "session:a", label: "Work", window: "window:a", block: "block:a", ...overrides };
-}
-
-describe("showsAgent", () => {
-  test.each<{ name: string; pane: Partial<Pane>; agent: Partial<Agent>; shows: boolean }>([
-    { name: "interactive session by pid", pane: { pid: 42 }, agent: { kind: "interactive", pid: 42 }, shows: true },
-    { name: "another pid", pane: { pid: 43 }, agent: { kind: "interactive", pid: 42 }, shows: false },
-    { name: "attach by short id", pane: { args: "claude attach cf37276a" }, agent: {}, shows: true },
-    { name: "attach by full path and name", pane: { args: "/usr/local/bin/claude attach fix-thing" }, agent: {}, shows: true },
-    { name: "attach by session id prefix", pane: { args: "claude attach cf37" }, agent: {}, shows: true },
-    { name: "attach to another session", pane: { args: "claude attach 0000aaaa" }, agent: {}, shows: false },
-    { name: "a shell", pane: { pid: 7, args: "-zsh" }, agent: {}, shows: false },
-  ])("$name", ({ pane, agent, shows }) => {
-    expect(showsAgent(makePane(pane), makeAgent(agent))).toBe(shows);
-  });
-});
+const script = join(import.meta.dir, "claude");
 
 describe("findAgent", () => {
   const agents = [
@@ -76,24 +37,6 @@ test("candidates keep background sessions and shown interactive ones, waiting fi
     makeAgent({ name: "asking", state: "blocked", status: "waiting", waitingFor: "permission prompt" }),
   ];
   expect(candidates(agents, [makePane({ pid: 2 })]).map((a) => a.name)).toEqual(["asking", "busy", "shown", "done"]);
-});
-
-describe("statusOf", () => {
-  test.each<{ name: string; agent: Partial<Agent>; status: Status }>([
-    {
-      name: "a permission prompt",
-      agent: { state: "blocked", status: "waiting", waitingFor: "permission prompt" },
-      status: { group: "waiting", text: "needs input: permission prompt" },
-    },
-    { name: "blocked with no reason", agent: { state: "blocked", status: undefined }, status: { group: "waiting", text: "needs input" } },
-    { name: "a failed run", agent: { state: "failed", status: undefined }, status: { group: "failed", text: "failed" } },
-    { name: "a busy interactive session", agent: { state: undefined, status: "busy" }, status: { group: "working", text: "working" } },
-    { name: "a finished run", agent: { state: "done", status: "idle" }, status: { group: "done", text: "done" } },
-    { name: "a stopped run", agent: { state: "stopped", status: undefined }, status: { group: "done", text: "stopped" } },
-    { name: "an idle interactive session", agent: { state: undefined, status: "idle" }, status: { group: "idle", text: "idle" } },
-  ])("$name", ({ agent, status }) => {
-    expect(statusOf(makeAgent(agent))).toEqual(status);
-  });
 });
 
 test("items name each session by id, with its home-relative directory, status, and whether a pane shows it", () => {
@@ -141,7 +84,7 @@ describe("main", () => {
   let box: Sandbox;
 
   beforeEach(() => {
-    box = sandbox("rex-claude-attach");
+    box = sandbox("rex-claude");
     stubGum(box);
     box.write("agents.json", JSON.stringify([makeAgent({ cwd: box.path("repo") })]));
     box.write("ls.json", JSON.stringify({ sessions: [{ session_id: "session:dot", label: "Elsewhere" }] }));
@@ -160,7 +103,7 @@ describe("main", () => {
       [
         'case "$1 $2" in',
         `  "ls --json") cat '${box.path("ls.json")}' ;;`,
-        `  "api call") [ "$5" = session.new_layer ] && echo '{"layer_id":"layer:new","block_ids":["block:float"],"revision":1}' || cat '${box.path("view.json")}' ;;`,
+        `  "api call") [ "$4" = session:gone ] && { echo 'session not found' >&2; exit 4; }; [ "$5" = session.new_layer ] && echo '{"layer_id":"layer:new","block_ids":["block:float"],"revision":1}' || cat '${box.path("view.json")}' ;;`,
         `  "block call") cat '${box.path("process-")}'"$6".json ;;`,
         `  "window new") echo '{"window_id":"window:new"}' ;;`,
         `  "split -s") echo '{"block_ids":["block:split"]}' ;;`,
@@ -171,11 +114,11 @@ describe("main", () => {
   }
 
   function view(blocks: string[]): object {
-    return { windows: [{ window_id: "window:w", layers: [{ blocks: blocks.map((block_id) => ({ block_id })) }] }] };
+    return { windows: [{ window_id: "window:w", label: "Fix Thing", layers: [{ blocks: blocks.map((block_id) => ({ block_id })) }] }] };
   }
 
   function attach(...args: string[]) {
-    return run([script, ...args], { path: [box.bin], env: { ZDOTDIR: box.mkdir("empty"), REX_BLOCK: "block:here" } });
+    return run([script, "attach", ...args], { path: [box.bin], env: { ZDOTDIR: box.mkdir("empty"), REX_BLOCK: "block:here" } });
   }
 
   function rexCalls(): string[][] {
@@ -253,10 +196,14 @@ describe("main", () => {
     });
   });
 
-  test("--list prints the candidates as picker items", () => {
+  function cli(...args: string[]) {
+    return run([script, ...args], { path: [box.bin], env: { ZDOTDIR: box.mkdir("empty"), REX_BLOCK: "block:here" } });
+  }
+
+  test("items prints the candidates as picker items", () => {
     stubRex(view(["block:b"]), { "block:b": { foreground: { pid: 77 } } });
     box.stub("ps", "echo '   77 claude attach cf37276a'");
-    const result = attach("--list");
+    const result = cli("items");
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual([
       { id: "cf37276a", title: "fix-thing", subtitle: box.path("repo"), detail: "working", group: "working", shown: true },
@@ -294,6 +241,46 @@ describe("main", () => {
     box.stub("ps", "echo '   77 claude attach cf37276a'");
     expect(attach("fix-thing", "--no-focus").status).toBe(0);
     expect(rexCalls()).toEqual([["rex", "do", "client.tab.unread", "block_id=block:b", "unread=true"]]);
+  });
+
+  test("list prints the candidates as compact data", () => {
+    stubRex(view(["block:b"]), { "block:b": { foreground: { pid: 77 } } });
+    box.stub("ps", "echo '   77 claude attach cf37276a'");
+    const result = cli("list");
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      sessions: [
+        { id: "cf37276a", name: "fix-thing", status: "working", cwd: box.path("repo"), kind: "background", session: "Elsewhere", tab: "Fix Thing", window: "window:w", block: "block:b" },
+      ],
+    });
+    expect(rexCalls()).toEqual([]);
+  });
+
+  test("list reports a Rex session it can't read and lists the rest", () => {
+    stubRex(view(["block:b"]), { "block:b": { foreground: { pid: 77 } } });
+    box.write("ls.json", JSON.stringify({ sessions: [{ session_id: "session:dot", label: "Elsewhere" }, { session_id: "session:gone", label: "Gone" }] }));
+    box.stub("ps", "echo '   77 claude attach cf37276a'");
+    const result = cli("list");
+    expect(result.status).toBe(0);
+    const data = JSON.parse(result.stdout);
+    expect(data.sessions.map((s: { id: string }) => s.id)).toEqual(["cf37276a"]);
+    expect(data.errors).toEqual(["Rex session Gone: rex api call exited 4: session not found"]);
+  });
+
+  test.each<{ name: string; args: string[] }>([
+    { name: "no command", args: [] },
+    { name: "an unknown command", args: ["detach"] },
+    { name: "an unknown option", args: ["list", "--bogus"] },
+  ])("prints usage for $name", ({ args }) => {
+    const result = cli(...args);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("usage: claude attach");
+  });
+
+  test("--help prints usage and exits 0", () => {
+    const result = cli("--help");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("usage: claude attach");
   });
 
   test("fails on an unknown session", () => {
