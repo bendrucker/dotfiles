@@ -232,20 +232,22 @@ rex.action{
   description = "Open the Plannotator Inbox in a pane to the right of the focused pane, or go to the pane already showing it.",
   category = "Browser",
   keywords = "plannotator inbox messages questions agents browser pane split",
-  run = function(ctx)
+  args = { block = "string?" },
+  run = function(ctx, args)
     if focus_inbox(ctx.session_id) then
       return
     end
-    if ctx.block_id == nil then
+    local anchor = args.block or ctx.block_id
+    if anchor == nil then
       error("no focused pane to split", 0)
     end
     local _, err = rex.session.new_split{
       session_id = ctx.session_id,
-      anchor_id = ctx.block_id,
+      anchor_id = anchor,
       direction = "horizontal",
       side = "after",
       focus = false,
-      layout = inbox_layout({ ctx.session_id, ctx.block_id }),
+      layout = inbox_layout({ ctx.session_id, anchor }),
     }
     if err ~= nil then
       error(err, 0)
