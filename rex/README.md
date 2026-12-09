@@ -129,16 +129,16 @@ rex do projects_switch
 
 `projects` is read-only and returns compact JSON: empty and null fields are dropped, paths start with `~`, repos are slugs, and partial failures go into one flat `errors` list of `"section: target: message"` strings. Each external call times out after 8 seconds and becomes one of those errors. Lua re-encodes the value, so keys come back sorted.
 
-- With no key, it returns `{ "projects": [{ "name", "description", "path", "repos", "tabs" }] }`, `tabs` present only for a project with a live session.
+- With no key, it returns `{ "projects": [{ "name", "description", "path", "repos", "tabs": [label] }] }`, `tabs` listing a live session's tab labels in Rex's order.
 - `show=<name>` returns the project's fields plus each section asked for, fetched in parallel:
 
 | Section | Value |
 | --- | --- |
-| `session` | `{ "id", "tabs": [label] }` for the live Rex session labeled with the project's name |
+| `session` | `{ "id", "tabs": [{ "label", "agents": [{ "name", "status" }] }] }` for the live Rex session labeled with the project's name, tabs in Rex's order |
 | `worktrees` | `[{ "branch", "path", "main" }]` from `wt list` |
 | `requests` | `[{ "title", "url", "branch", "author", "draft" }]`, the repos' open PRs and MRs |
 | `sources` | `[{ "source", "kind", "id", "title", "url", "state", "assignee" }]` |
-| `agents` | `[{ "id", "name", "cwd", "status", "session" }]`, `session` naming the Rex session whose tab shows it |
+| `agents` | `[{ "id", "name", "cwd", "status", "session" }]`, the project's agents no tab of its own session shows, `session` naming another Rex session's tab or `background` |
 
 - `which=<dir>` returns `{ "dir", "match", "project" }`, where `match` is `repo`, `path`, or `none`. It picks the first project with a repo holding the directory, by checkout path or origin slug, which covers worktrees and other clones. Failing that, it picks the project with the deepest `path` containing the directory.
 

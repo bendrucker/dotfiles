@@ -19,7 +19,9 @@ exports[`index joins each project to its live Rex session and names the bad reco
         "Acme (github:search:org:acme is:open)",
         "gitlab:project:group/infra",
       ],
-      "tabs": 1,
+      "tabs": [
+        "Api Fix",
+      ],
     },
     {
       "name": "Other",
@@ -37,13 +39,6 @@ exports[`show returns every section 1`] = `
       "name": "in-repo",
       "session": "background",
       "status": "working",
-    },
-    {
-      "cwd": "/elsewhere",
-      "id": "bbbb2222",
-      "name": "in-pane",
-      "session": "Work",
-      "status": "idle",
     },
   ],
   "description": "Generic fixture",
@@ -74,7 +69,15 @@ exports[`show returns every section 1`] = `
   "session": {
     "id": "session:w",
     "tabs": [
-      "Api Fix",
+      {
+        "agents": [
+          {
+            "name": "in-pane",
+            "status": "idle",
+          },
+        ],
+        "label": "Api Fix",
+      },
     ],
   },
   "sources": [
@@ -167,6 +170,9 @@ exports[`table prints every section at the given width 1`] = `
 "Work · live, 1 tab · ~/notes · acme/api, group/infra
 Generic fixture
 
+Tabs (1)
+  Api Fix   in-pane  idle
+
 Requests (2)
   acme/api#7     Fix the thing  fix-thing  draft
   group/infra!4  Bump modules   bump
@@ -183,9 +189,8 @@ Sources (6)
   group/infra!4  Bump modules  opened
   group/infra#2  Rotate keys   opened       ops
 
-Agents (2)
+Agents (1)
   in-repo   working  background
-  in-pane   idle     Work
 
 Errors (1)
   session "Broken": order: Invalid input: expected int, received number

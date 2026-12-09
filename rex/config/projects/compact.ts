@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { sep } from "node:path";
 import type { Project, Repo, Source } from "#rex-project/records";
 import { type SectionError, sourceLabel } from "#rex-project/sections";
-import type { Details, Listed, Owner, Sections } from "./details";
+import type { AgentEntry, Details, Listed, Owner, Sections } from "./details";
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
 type Loose = Value | null | undefined | Loose[] | { [key: string]: Loose };
@@ -69,7 +69,7 @@ export function compactList(list: { projects: Listed[]; errors: string[] }, home
   return prune({
     projects: list.projects.map(({ project: p, session }) => ({
       ...project(p, home),
-      tabs: session?.tabs.length,
+      tabs: session?.tabs.map((t) => t.label ?? t.id),
     })),
     errors: list.errors,
   });
@@ -80,6 +80,30 @@ function agentPlace(pane: { session: string } | null, labels: Record<string, str
   return labels[pane.session] ?? pane.session;
 }
 
+export interface Tab {
+  id: string;
+  label: string;
+  agents: AgentEntry[];
+}
+
+/** The live session's tabs in Rex's order, each with the agents its panes show. */
+export function tabsOf(details: Details): Tab[] | undefined {
+  const live = details.sections.session?.data;
+  if (live == null) return undefined;
+  const agents = details.sections.agents?.data ?? [];
+  return live.tabs.map((t) => ({
+    id: t.id,
+    label: t.label ?? t.id,
+    agents: agents.filter((a) => a.pane?.session === live.id && a.pane.window === t.id),
+  }));
+}
+
+/** Agents no listed tab shows: background sessions, and tabs of other Rex sessions. */
+export function untabbed(details: Details): AgentEntry[] | undefined {
+  const shown = new Set((tabsOf(details) ?? []).flatMap((t) => t.agents));
+  return details.sections.agents?.data.filter((a) => !shown.has(a));
+}
+
 export function compactDetails(details: Details, home: string = homedir()): Value | undefined {
   const { sections } = details;
   const many = details.project.repos.length > 1;
@@ -87,7 +111,10 @@ export function compactDetails(details: Details, home: string = homedir()): Valu
     ...project(details.project, home),
     session: sections.session?.data == null
       ? undefined
-      : { id: sections.session.data.id, tabs: sections.session.data.tabs.map((t) => t.label ?? t.id) },
+      : {
+          id: sections.session.data.id,
+          tabs: tabsOf(details)?.map((t) => ({ label: t.label, agents: t.agents.map((a) => ({ name: a.name, status: a.status })) })),
+        },
     worktrees: sections.worktrees?.data.map((w) => ({
       repo: many ? repoLabel(details.project, w.repo) : undefined,
       branch: w.branch,
@@ -109,7 +136,7 @@ export function compactDetails(details: Details, home: string = homedir()): Valu
       state: i.state,
       assignee: i.assignee,
     })),
-    agents: sections.agents?.data.map((a) => ({
+    agents: untabbed(details)?.map((a) => ({
       name: a.name,
       id: a.id,
       status: a.status,

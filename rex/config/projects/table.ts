@@ -2,7 +2,7 @@
 // section, fitted to the pane's width.
 
 import { homedir } from "node:os";
-import { repoLabel, sectionErrors, tilde } from "./compact";
+import { repoLabel, sectionErrors, tabsOf, tilde, untabbed } from "./compact";
 import type { Details } from "./details";
 
 const GAP = "  ";
@@ -41,10 +41,10 @@ export function columns(rows: readonly string[][], width: number, flex: number):
   });
 }
 
-function section(title: string, rows: string[][] | undefined, width: number, flex: number): string[] {
+function section(title: string, rows: string[][] | undefined, width: number, flex: number, count = rows?.length): string[] {
   if (rows === undefined) return [];
   if (rows.length === 0) return [`${title}: none`, ""];
-  return [`${title} (${rows.length})`, ...columns(rows, width, flex), ""];
+  return [`${title} (${count})`, ...columns(rows, width, flex), ""];
 }
 
 function header(details: Details, home: string): string {
@@ -83,8 +83,14 @@ function sourceRows(details: Details): string[][] | undefined {
   return details.sections.sources?.data.map((i) => [i.id, i.title, i.state ?? "", i.assignee ?? ""]);
 }
 
+function tabRows(details: Details): string[][] | undefined {
+  return tabsOf(details)?.flatMap((t) =>
+    t.agents.length === 0 ? [[t.label]] : t.agents.map((a, i) => [i === 0 ? t.label : "", a.name, a.status]),
+  );
+}
+
 function agentRows(details: Details): string[][] | undefined {
-  return details.sections.agents?.data.map((a) => [
+  return untabbed(details)?.map((a) => [
     a.name,
     a.status,
     a.pane === null ? "background" : (details.sessionLabels[a.pane.session] ?? a.pane.session),
@@ -102,6 +108,7 @@ export function renderTable(details: Details, width: number, home: string = home
     truncate(header(details, home), width),
     ...(details.project.description === undefined ? [] : [truncate(details.project.description, width)]),
     "",
+    ...section("Tabs", tabRows(details), width, 0, tabsOf(details)?.length),
     ...section("Requests", requestRows(details), width, 1),
     ...section("Worktrees", worktreeRows(details, home), width, many ? 2 : 1),
     ...section("Sources", sourceRows(details), width, 1),

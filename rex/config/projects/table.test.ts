@@ -54,11 +54,11 @@ describe("renderTable", () => {
         worktrees: { data: [makeWorktree(), makeWorktree({ branch: null, path: "/tmp/x", main: false })], errors: [] },
         sources: { data: [], errors: [{ target: "linear:team:PAY", message: "linear is not installed" }] },
         agents: {
-          data: [makeAgent(), makeAgent({ name: "review", status: "needs input", pane: { session: "session:p", block: "block:1" } })],
+          data: [makeAgent(), makeAgent({ name: "review", status: "needs input", pane: { session: "session:q", window: "window:9", block: "block:1" } })],
           errors: [],
         },
       },
-      sessionLabels: { "session:p": "Platform" },
+      sessionLabels: { "session:q": "Other" },
     });
     expect(renderTable(details, 48, HOME)).toMatchInlineSnapshot(`
       "Platform · not running · ~/work · acme/api
@@ -75,10 +75,42 @@ describe("renderTable", () => {
 
       Agents (2)
         retries   working      background
-        review    needs input  Platform
+        review    needs input  Other
 
       Errors (1)
         sources: linear:team:PAY: linear is not installed
+      "
+    `);
+  });
+
+  test("a live session lists each tab with its agents, and Agents keeps the rest", () => {
+    const pane = (window: string) => ({ session: "session:p", window, block: `block:${window}` });
+    const details = makeDetails({
+      sections: {
+        session: { data: { id: "session:p", label: "Platform", tabs: [{ id: "w1", label: "Api" }, { id: "w2", label: "Notes" }, { id: "w3", label: "Review" }] }, errors: [] },
+        agents: {
+          data: [
+            makeAgent({ name: "retries", pane: pane("w1") }),
+            makeAgent({ id: "a2", name: "lint", status: "needs input", pane: pane("w1") }),
+            makeAgent({ id: "a3", name: "review", status: "idle", pane: pane("w3") }),
+            makeAgent({ id: "a4", name: "nightly" }),
+          ],
+          errors: [],
+        },
+      },
+      sessionLabels: { "session:p": "Platform" },
+    });
+    expect(renderTable(details, 60, HOME)).toMatchInlineSnapshot(`
+      "Platform · live, 3 tabs · acme/api
+
+      Tabs (3)
+        Api       retries  working
+                  lint     needs input
+        Notes
+        Review    review   idle
+
+      Agents (1)
+        nightly   working  background
       "
     `);
   });

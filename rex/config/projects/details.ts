@@ -81,7 +81,7 @@ export interface AgentEntry {
   kind: string;
   group: string;
   status: string;
-  pane: { session: string; block: string } | null;
+  pane: { session: string; window: string; block: string } | null;
 }
 
 async function belongs(ctx: Context, project: Project, agent: Agent, pane: Pane | undefined): Promise<boolean> {
@@ -103,7 +103,7 @@ function agentEntry(agent: Agent, pane: Pane | undefined): AgentEntry {
     kind: agent.kind,
     group: status.group,
     status: status.text,
-    pane: pane === undefined ? null : { session: pane.session, block: pane.block },
+    pane: pane === undefined ? null : { session: pane.session, window: pane.window, block: pane.block },
   };
 }
 
