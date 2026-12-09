@@ -389,7 +389,7 @@ jobs:
     name: bootstrap (macos)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.bootstrap != 'false' }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       # A PR takes only the upgrade pass here. Main pushes and the nightly
@@ -485,7 +485,7 @@ jobs:
     name: skill tests (macos)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.skill-tests != 'false' }}
-    runs-on: macos-15
+    runs-on: macos-26
     env: *skill-tests-env
     steps: *skill-tests-steps
   lint:
