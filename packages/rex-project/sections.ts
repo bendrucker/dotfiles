@@ -1,4 +1,4 @@
-// The sections `rex-project show` can return, each fetched on its own so a
+// The sections `rex do projects show=` can return, each fetched on its own so a
 // failure in one is reported beside the others' data.
 
 import { dirname } from "node:path";

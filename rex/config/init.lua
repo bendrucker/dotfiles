@@ -245,3 +245,4 @@ rex.action{
 }
 
 dofile(config_dir .. "/review/init.lua")
+dofile(config_dir .. "/projects/init.lua")
