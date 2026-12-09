@@ -11,7 +11,7 @@ beforeEach(() => {
   box = sandbox("plannotator-inbox");
   box.stub("stty", "echo 40 120");
   box.stub("rex", "");
-  box.stub("plannotator", `echo ${url}`);
+  box.stub("plannotator", `echo "Over your tailnet: https://mac.example.ts.net/" >&2; echo ${url}`);
   // The script polls `terminal-browser action` in the background, so only `open` is recorded.
   box.stub(
     "terminal-browser",
@@ -33,6 +33,12 @@ describe("plannotator-inbox", () => {
   test("opens the Inbox URL with no other arguments", () => {
     const result = launch();
     expect(result.status).toBe(0);
+    expect(opens()).toEqual([`open ${url}`]);
+  });
+
+  test("keeps the Inbox's startup output off the pane when it starts", () => {
+    const result = launch();
+    expect(result.stderr).not.toContain("Over your tailnet");
     expect(opens()).toEqual([`open ${url}`]);
   });
 

@@ -25,7 +25,10 @@ hold() {
 }
 
 for _ in {1..30}; do [[ $(stty size) != "24 80" ]] && break; sleep 0.1; done
-url=$(plannotator inbox --background) || hold $?
+# On a terminal, the Inbox prints its tailnet address and pairing QR code to
+# stderr, so that output shows only when the Inbox won't start.
+out=$(plannotator inbox --background 2>&1) || { code=$?; print -u2 -r -- "$out"; hold $code; }
+url=${${(f)out}[-1]}
 ratio() { terminal-browser action -- eval devicePixelRatio 2>/dev/null | tr -d '"'; }
 {
   for _ in {1..50}; do
