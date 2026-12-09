@@ -8,8 +8,12 @@ local DIR = debug.getinfo(1, "S").source:match("^@?(.*)/")
 local CLI = DIR .. "/projects"
 
 -- The server's PATH lacks Homebrew and bun. zsh reads ~/.zshenv, which sets them.
-local function list(design)
+local function list(design, entries)
   local argv = { "/bin/zsh", "-c", 'exec "$@"', "projects", CLI, "list", "--rows", design }
+  if entries then
+    argv[#argv + 1] = "--entries"
+    argv[#argv + 1] = entries
+  end
   local r, err = rex.exec(argv, { timeout = 20 })
   if r == nil then
     error(err, 0)
@@ -45,9 +49,11 @@ rex.action{
   description = "Pick a project and go to its Rex session, starting one for a declared project with none running.",
   category = "Projects",
   keywords = "project session switch go open start sessions.toml",
-  args = { rows = "string?" },
+  -- rows picks a row design, and entries names a JSON file of rows to preview.
+  args = { rows = "string?", entries = "string?" },
   run = function(ctx, args)
-    local rows = list((args and args.rows) or "summary")
+    args = args or {}
+    local rows = list(args.rows or "summary", args.entries)
     local by_id, items = {}, {}
     for _, row in ipairs(rows) do
       by_id[row.id] = row
