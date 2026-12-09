@@ -6,26 +6,15 @@
 
 local DIR = debug.getinfo(1, "S").source:match("^@?(.*)/")
 local CLI = DIR .. "/projects"
+local cli = dofile(DIR .. "/../lib/cli.lua")
 
--- The server's PATH lacks Homebrew and bun. zsh reads ~/.zshenv, which sets them.
 local function list(design, entries)
-  local argv = { "/bin/zsh", "-c", 'exec "$@"', "projects", CLI, "list", "--rows", design }
+  local args = { "list", "--rows", design }
   if entries then
-    argv[#argv + 1] = "--entries"
-    argv[#argv + 1] = entries
+    args[#args + 1] = "--entries"
+    args[#args + 1] = entries
   end
-  local r, err = rex.exec(argv, { timeout = 20 })
-  if r == nil then
-    error(err, 0)
-  end
-  if not r.ok then
-    error(r.stderr ~= "" and r.stderr or ("projects exited " .. r.code), 0)
-  end
-  local rows, bad = rex.json.decode(r.stdout)
-  if rows == nil then
-    error("projects list: " .. bad, 0)
-  end
-  return rows
+  return cli.json(CLI, args, { timeout = 20 })
 end
 
 local function create(row)
@@ -59,36 +48,15 @@ rex.action{
       by_id[row.id] = row
       items[#items + 1] = { id = row.id, title = row.title, subtitle = row.subtitle, detail = row.detail, icon = row.icon }
     end
-    local id, why, detail = rex.ui.pick{ title = "Switch Project", placeholder = "Filter projects", items = items }
-    if id == nil then
-      if why ~= "cancelled" then
-        error("no answer: " .. tostring(why) .. (detail and (" " .. detail) or ""), 0)
-      end
-      return
-    end
+    local id = cli.answered(rex.ui.pick{ title = "Switch Project", placeholder = "Filter projects", items = items })
+    if id == nil then return end
     local row = by_id[id]
     rex.client.queue("session.select", { session_id = row.session or create(row) })
   end,
 }
 
--- Runs the CLI and decodes the JSON it prints.
 local function query(args)
-  local argv = { "/bin/zsh", "-c", 'exec "$@"', "projects", CLI }
-  for _, arg in ipairs(args) do
-    argv[#argv + 1] = arg
-  end
-  local r, err = rex.exec(argv, { timeout = 30 })
-  if r == nil then
-    error(err, 0)
-  end
-  if not r.ok then
-    error(r.stderr ~= "" and r.stderr or ("projects " .. args[1] .. " exited " .. r.code), 0)
-  end
-  local value, bad = rex.json.decode(r.stdout)
-  if value == nil then
-    error("projects " .. args[1] .. ": " .. bad, 0)
-  end
-  return value
+  return cli.json(CLI, args, { timeout = 30 })
 end
 
 rex.action{
@@ -140,14 +108,8 @@ rex.action{
       for _, row in ipairs(list("summary")) do
         items[#items + 1] = { id = row.label, title = row.title, subtitle = row.subtitle, detail = row.detail, icon = row.icon }
       end
-      local id, why, detail = rex.ui.pick{ title = "Inspect Project", placeholder = "Filter projects", items = items }
-      if id == nil then
-        if why ~= "cancelled" then
-          error("no answer: " .. tostring(why) .. (detail and (" " .. detail) or ""), 0)
-        end
-        return
-      end
-      name = id
+      name = cli.answered(rex.ui.pick{ title = "Inspect Project", placeholder = "Filter projects", items = items })
+      if name == nil then return end
     end
     local _, err = rex.session.new_layer{
       bounds = { 0.1, 0.08, 0.8, 0.84 },
