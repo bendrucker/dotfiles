@@ -50,6 +50,8 @@ rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock do projects_inspect
 rex --autostart=false -S unix:///…/tmp/rex-isolated/s.sock capture -s check -b <block> --trim --unwrap
 ```
 
+The server loads the worktree's config through a wrapper that hides the `rex:try` pointer, so a branch whose `init.lua` predates `REX_TRY_IGNORE` still loads its own config. `server start` refuses a config with errors. The server sets `REX_SERVER` to its own socket, so a `rex` command an action spawns (`rex split`, `terminal-browser open`) acts on the isolated server. A script that passes its own `-S` escapes that.
+
 No app connects to it. An action that calls `rex.ui.pick` or `rex.ui.input` fails at once with `no answer: no_client`, so pass the arguments that skip its prompts. Run `rex-preview server stop` when done, which stops the server and removes `tmp/rex-isolated/`. Run both outside the sandbox.
 
 ## Inbox Message

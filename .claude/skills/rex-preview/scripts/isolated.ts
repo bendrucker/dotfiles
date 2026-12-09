@@ -1,4 +1,4 @@
-import { mkdirSync, openSync, rmSync } from "node:fs";
+import { mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 // macOS rejects a Unix socket path longer than 104 bytes.
@@ -9,6 +9,7 @@ export interface Isolated {
   socket: string;
   endpoint: string;
   config: string;
+  wrapper: string;
 }
 
 /** Where an isolated server for this worktree keeps its socket, state, and log. */
@@ -18,7 +19,30 @@ export function isolatedFor(worktree: string): Isolated {
   if (Buffer.byteLength(socket) > MAX_SOCKET_PATH) {
     throw new Error(`socket path ${socket} is longer than macOS allows; use a worktree with a shorter path`);
   }
-  return { dir, socket, endpoint: `unix://${socket}`, config: resolve(worktree, "rex/config/init.lua") };
+  return {
+    dir,
+    socket,
+    endpoint: `unix://${socket}`,
+    config: resolve(worktree, "rex/config/init.lua"),
+    wrapper: join(dir, "init.lua"),
+  };
+}
+
+/** A config that hides the rex:try pointer, so a worktree whose init.lua follows it still loads its own config. */
+export function wrapperLua(config: string): string {
+  return `local hidden = os.getenv("HOME") .. "/.local/state/rex-try/"
+local open = io.open
+io.open = function(path, ...)
+  if type(path) == "string" and path:sub(1, #hidden) == hidden then return nil, "hidden by rex-preview" end
+  return open(path, ...)
+end
+dofile(${JSON.stringify(config)})
+`;
+}
+
+/** REX_SERVER points every rex CLI the server's actions spawn at the isolated socket. */
+export function serverEnv(iso: Isolated, env: Record<string, string | undefined>): Record<string, string | undefined> {
+  return { ...env, REX_TRY_IGNORE: "1", REX_SERVER: iso.endpoint };
 }
 
 /** The command that runs the server, never touching saved sessions or the rex:try pointer. */
@@ -27,7 +51,7 @@ export function serverArgs(iso: Isolated): string[] {
     "rex", "--autostart=false", "server", "run",
     "--listen", iso.endpoint,
     "--state-dir", join(iso.dir, "state"),
-    "--config", iso.config,
+    "--config", iso.wrapper,
     "--restore=false",
   ];
 }
@@ -47,9 +71,12 @@ export async function startIsolated(worktree: string): Promise<Isolated> {
   if (await reachable(iso)) throw new Error(`an isolated server is already running at ${iso.endpoint}; stop it first`);
   rmSync(iso.dir, { recursive: true, force: true });
   mkdirSync(join(iso.dir, "state"), { recursive: true });
+  writeFileSync(iso.wrapper, wrapperLua(iso.config));
+  const check = Bun.spawn(["rex", "--autostart=false", "config", "check", iso.wrapper], { stdout: "ignore", stderr: "inherit" });
+  if ((await check.exited) !== 0) throw new Error(`${iso.config} has errors; the server would start with no actions`);
   const log = openSync(join(iso.dir, "server.log"), "w");
   const proc = Bun.spawn(serverArgs(iso), {
-    env: { ...process.env, REX_TRY_IGNORE: "1" },
+    env: serverEnv(iso, process.env),
     stdin: "ignore",
     stdout: log,
     stderr: log,
