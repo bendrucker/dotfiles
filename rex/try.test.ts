@@ -58,6 +58,52 @@ describe("try", () => {
   });
 });
 
+describe("one trial at a time", () => {
+  test("refuses while another worktree is loaded", () => {
+    const other = box.mkdir("other");
+    box.write("other/rex/config/init.lua", "");
+    expect(tryConfig([other]).status).toBe(0);
+
+    const result = tryConfig([worktree]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`a trial of ${other} since `);
+    expect(result.stderr).toContain("mise run rex:restore");
+    expect(box.read("home/.local/state/rex-try/config")).toBe(`${other}/rex/config/init.lua\n`);
+  });
+
+  test("reloads the same worktree again", () => {
+    expect(tryConfig([worktree]).status).toBe(0);
+
+    expect(tryConfig([worktree]).status).toBe(0);
+  });
+
+  test("replaces a pointer to a removed worktree", () => {
+    box.write("home/.local/state/rex-try/config", "/gone/rex/config/init.lua\n");
+
+    expect(tryConfig([worktree]).status).toBe(0);
+    expect(box.read("home/.local/state/rex-try/config")).toBe(`${worktree}/rex/config/init.lua\n`);
+  });
+});
+
+describe("status", () => {
+  test("names the loaded worktree and when it was loaded", () => {
+    expect(tryConfig([worktree]).status).toBe(0);
+
+    const result = tryConfig(["--status"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(new RegExp(`^${worktree} since \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\n$`));
+  });
+
+  test("says deployed with no trial loaded", () => {
+    const result = tryConfig(["--status"]);
+
+    expect(result.stdout).toBe("deployed\n");
+    expect(existsSync(box.path("calls"))).toBe(false);
+  });
+});
+
 test("restore removes the pointer and reloads", () => {
   expect(tryConfig([worktree]).status).toBe(0);
 

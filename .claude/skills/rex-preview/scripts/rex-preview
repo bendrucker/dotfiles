@@ -1,0 +1,75 @@
+#!/usr/bin/env bun
+import { parseArgs } from "node:util";
+import { resolve } from "node:path";
+import { capture, realHost, UnavailableError } from "./capture.ts";
+import { draw } from "./drawing.ts";
+import { recordScene, Scene, shownPrompt } from "./scene.ts";
+
+const USAGE = `usage: rex-preview <draw|capture|record> <scene.json> [-o out.png] [--worktree dir] [--client label]
+
+  capture  a real capture of a scratch Rex window, or exit 2 when it can't be taken
+  draw     a drawing of the prompt, marked as one
+  record   print the prompt the scene shows, as JSON
+
+capture brings Rex to the front and types into its palette, so it refuses
+unless the keyboard and mouse have been idle for two minutes. The scene's
+action must be in the running config: run mise run rex:try first for an
+action only the worktree has.
+`;
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    out: { type: "string", short: "o" },
+    worktree: { type: "string" },
+    client: { type: "string", short: "C" },
+    settle: { type: "string" },
+  },
+});
+
+const [command, scenePath] = positionals;
+if (!command || !scenePath || !["capture", "draw", "record"].includes(command)) {
+  process.stderr.write(USAGE);
+  process.exit(64);
+}
+
+const scene = Scene.parse(await Bun.file(scenePath).json());
+const worktree = resolve(values.worktree ?? ".");
+const out = resolve(values.out ?? `${scenePath.replace(/\.json$/, "")}.png`);
+
+function report(kind: "capture" | "drawing", path: string): void {
+  process.stdout.write(`${JSON.stringify({ kind, path })}\n`);
+}
+
+const prompts = await recordScene(scene, worktree);
+const shown = shownPrompt(scene, prompts);
+
+async function drawing(): Promise<void> {
+  const path = out.replace(/(\.drawing)?\.png$/, ".drawing.png");
+  await draw(shown, path);
+  report("drawing", path);
+}
+
+if (command === "record") {
+  process.stdout.write(`${JSON.stringify(shown, null, 2)}\n`);
+} else if (command === "draw") {
+  await drawing();
+} else {
+  try {
+    await capture(realHost, {
+      scene,
+      prompts,
+      out,
+      client: values.client,
+      settleMs: values.settle ? Number(values.settle) : undefined,
+    });
+    report("capture", out);
+  } catch (error) {
+    if (error instanceof UnavailableError) {
+      process.stdout.write(`${JSON.stringify({ kind: "none", reason: error.message })}\n`);
+      process.exit(2);
+    } else {
+      throw error;
+    }
+  }
+}

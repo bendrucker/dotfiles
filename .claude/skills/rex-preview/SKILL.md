@@ -1,0 +1,71 @@
+---
+name: rex-preview
+description: Produce pictures of a Rex mod's palette prompts (rex.ui.pick and rex.ui.input) and the Plannotator Inbox message that offers them for review, plus a live trial of the worktree's config. Use when a change to rex/config adds or changes a picker, a prompt, or an action someone should see before it merges.
+---
+
+# Rex Preview
+
+Each UI change to `rex/config` ends with an Inbox message that shows every proposed screen as a picture choice and offers a live trial. This skill makes the pictures and the message.
+
+## Scenes
+
+A scene is a JSON file under `tmp/` naming the action and the prompt to show:
+
+```json
+{ "action": "claude_attach", "answers": ["filter:waiting"], "type": "ah" }
+```
+
+- `action`: the action's name in the worktree's `rex/config/init.lua`.
+- `answers`: the item `id` (or input text) to give each prompt before the one shown. Leave it out to show the first prompt.
+- `type`: text typed into the shown prompt's field. The drawing filters items on it.
+- `args`: arguments passed to the action.
+
+Write one scene per screen you want reviewed.
+
+## Pictures
+
+Run the script from the worktree root, outside the sandbox (agent-browser launches Chrome and `rex do` needs the server socket):
+
+```bash
+.claude/skills/rex-preview/scripts/rex-preview draw tmp/<scene>.json
+```
+
+`draw` runs the action headlessly against this worktree's config, records the prompt it asks, and renders it as `tmp/<scene>.drawing.png`, styled like the palette under a banner saying it is a drawing. It works without `rex:try` and never touches the screen. It prints `{"kind":"drawing","path":...}`. `record` prints the recorded prompt as JSON instead, to check what a scene shows.
+
+Use drawings by default. `capture` takes a real screenshot of a scratch Rex window, but it brings Rex to the front and types into the palette, which takes over the keyboard of whoever is at the Mac. Run it only when asked for a real capture. It refuses (exit 2, `{"kind":"none","reason":...}`) when the screen is locked, Screen Recording is missing, or the keyboard and mouse were used in the last two minutes, and it stops as soon as anyone types. It types the action's title into the palette. Run `mise run rex:try` first for an action only this worktree has.
+
+## Inbox Message
+
+Load the `plannotator` skill before sending. Show each screen as a picture choice, with absolute paths, and say which pictures are drawings:
+
+```markdown
+:::question
+Which session picker should Attach Claude Session open with? (Pictures are drawings of the palette, not screenshots.)
+- [ ] A · Grouped by state — ![Picker grouped by state](/abs/tmp/attach-grouped.drawing.png) waiting sessions first, finished ones hidden
+- [ ] B · Flat list — ![Flat picker](/abs/tmp/attach-flat.drawing.png) every session, newest first
+:::
+```
+
+For a change to an existing screen, use the Before/After form (`plannotator inbox --help before-after`):
+
+```markdown
+Where: Command palette → Attach Claude Session
+Before: ![Current picker](/abs/tmp/attach-before.drawing.png)
+After: ![Proposed picker](/abs/tmp/attach-after.drawing.png)
+```
+
+Draw the Before scene from main's config by passing `--worktree` a checkout of main.
+
+End with the trial offer: "Reply *try it* to load this worktree's config into Rex. Reply *restore* to go back."
+
+## Live Trial
+
+- `mise run rex:try-status` prints `deployed` or the loaded worktree and since when.
+- `mise run rex:try` loads this worktree's config. It checks the config first and refuses while another worktree's trial is loaded.
+- `mise run rex:restore` goes back to the deployed config.
+
+Load a trial only when the person asks for one, and only with your own worktree. Restore it when they say they're done or when the branch merges.
+
+## Sub-Agents
+
+A sub-agent doesn't send to the Inbox. It returns the absolute picture paths and the finished message text to its parent agent, which forwards the message unchanged.
