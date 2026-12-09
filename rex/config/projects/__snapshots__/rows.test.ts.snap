@@ -1,0 +1,123 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`rows summary 1`] = `
+[
+  {
+    "cwd": "/home/u/.dotfiles",
+    "detail": "1 tab",
+    "icon": "terminal",
+    "id": "session:c",
+    "label": "Config",
+    "session": "session:c",
+    "subtitle": "Machine setup",
+    "title": "Config",
+  },
+  {
+    "cwd": "/home/u/src/api",
+    "detail": "5 tabs",
+    "icon": "terminal",
+    "id": "session:a",
+    "label": "Platform",
+    "session": "session:a",
+    "subtitle": "~/src/api",
+    "title": "Platform",
+  },
+  {
+    "detail": "3 tabs",
+    "icon": "terminal",
+    "id": "session:s",
+    "label": "scratch",
+    "session": "session:s",
+    "subtitle": "No project record",
+    "title": "scratch",
+  },
+  {
+    "detail": "Not running",
+    "icon": "folder",
+    "id": "project:Billing",
+    "label": "Billing",
+    "subtitle": "Invoices",
+    "title": "Billing",
+  },
+]
+`;
+
+exports[`rows attention 1`] = `
+[
+  {
+    "cwd": "/home/u/src/api",
+    "detail": "2 waiting · 2 MRs",
+    "icon": "person",
+    "id": "session:a",
+    "label": "Platform",
+    "session": "session:a",
+    "subtitle": "~/src/api",
+    "title": "Platform",
+  },
+  {
+    "cwd": "/home/u/.dotfiles",
+    "detail": "1 PR",
+    "icon": "terminal",
+    "id": "session:c",
+    "label": "Config",
+    "session": "session:c",
+    "subtitle": "Machine setup",
+    "title": "Config",
+  },
+  {
+    "detail": "3 tabs",
+    "icon": "terminal",
+    "id": "session:s",
+    "label": "scratch",
+    "session": "session:s",
+    "subtitle": "No project record",
+    "title": "scratch",
+  },
+  {
+    "detail": "Not running",
+    "icon": "folder",
+    "id": "project:Billing",
+    "label": "Billing",
+    "subtitle": "Invoices",
+    "title": "Billing",
+  },
+]
+`;
+
+exports[`rows status 1`] = `
+[
+  {
+    "cwd": "/home/u/src/api",
+    "icon": "person",
+    "id": "session:a",
+    "label": "Platform",
+    "session": "session:a",
+    "subtitle": "5 tabs · 3 agents · 2 waiting · 2 MRs",
+    "title": "Platform",
+  },
+  {
+    "cwd": "/home/u/.dotfiles",
+    "icon": "terminal",
+    "id": "session:c",
+    "label": "Config",
+    "session": "session:c",
+    "subtitle": "1 tab · 1 agent · 1 PR",
+    "title": "Config",
+  },
+  {
+    "icon": "terminal",
+    "id": "session:s",
+    "label": "scratch",
+    "session": "session:s",
+    "subtitle": "3 tabs",
+    "title": "scratch",
+  },
+  {
+    "icon": "folder",
+    "id": "project:Billing",
+    "label": "Billing",
+    "subtitle": "Not running",
+    "title": "Billing",
+  },
+]
+`;

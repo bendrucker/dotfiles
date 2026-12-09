@@ -4,6 +4,8 @@ local config_dir = debug.getinfo(1, "S").source:match("^@?(.*)/")
 -- The server's config path is fixed at startup, so `mise run rex:try` swaps
 -- configs by naming another init.lua here.
 local function tried_config()
+  -- rex:try checks a worktree's config while another trial may be loaded.
+  if os.getenv("REX_TRY_IGNORE") then return nil end
   local pointer = io.open(os.getenv("HOME") .. "/.local/state/rex-try/config")
   if not pointer then return nil end
   local path = pointer:read("*l")
@@ -18,6 +20,8 @@ end
 local tried = tried_config()
 if tried then return dofile(tried) end
 
+local cli = dofile(config_dir .. "/lib/cli.lua")
+
 -- The foreground program's cwd follows an agent into a worktree it switched
 -- to, which the shell's last reported directory doesn't.
 local function block_dir(block_id)
@@ -29,15 +33,6 @@ local function block_dir(block_id)
   local reported = rex.block.call(terminal, "pwd", { block_id = block_id })
   local pwd = reported and reported.pwd
   return pwd and (pwd:match("^file://[^/]*(/.*)$") or pwd)
-end
-
--- The server's PATH lacks Homebrew and bun. zsh reads ~/.zshenv, which sets them.
-local function zsh_argv(script, name, args)
-  local argv = { "/bin/zsh", "-c", script, name }
-  for _, arg in ipairs(args) do
-    argv[#argv + 1] = arg
-  end
-  return argv
 end
 
 rex.action{
@@ -68,14 +63,6 @@ rex.action{
   end,
 }
 
--- A prompt's answer, or nil when the person cancelled it.
-local function answered(value, why, detail)
-  if value == nil and why ~= "cancelled" then
-    error("no answer: " .. tostring(why) .. (detail and (" " .. detail) or ""), 0)
-  end
-  return value
-end
-
 local attach_filters = {
   { id = "filter:waiting", title = "Only sessions needing input", icon = "person", keep = function(item) return item.group == "waiting" end },
   { id = "filter:active", title = "Hide finished sessions", icon = "clock", keep = function(item) return item.group ~= "done" end },
@@ -89,16 +76,8 @@ local attach_placements = {
 }
 
 -- REX_CLIENT routes the script's focus and select calls to the app that ran the action.
-local function claude_attach(ctx, args)
-  local argv = zsh_argv('exec rex-claude-attach "$@"', "rex-claude-attach", args)
-  local r, err = rex.exec(argv, { env = { REX_CLIENT = ctx.client_id }, timeout = 30 })
-  if r == nil then
-    error(err, 0)
-  end
-  if not r.ok then
-    error(r.stderr ~= "" and r.stderr or ("rex-claude-attach exited " .. r.code), 0)
-  end
-  return r.stdout
+local function attach_opts(ctx)
+  return { env = { REX_CLIENT = ctx.client_id }, timeout = 30 }
 end
 
 -- The picked session, or nil when the person cancelled. Picking a filter shows the list again through it.
@@ -123,7 +102,7 @@ local function pick_session(sessions)
         items[#items + 1] = { id = other.id, title = other.title, icon = other.icon }
       end
     end
-    local id = answered(rex.ui.pick{ title = "Attach Claude Session", placeholder = "Filter sessions", items = items })
+    local id = cli.answered(rex.ui.pick{ title = "Attach Claude Session", placeholder = "Filter sessions", items = items })
     if id == nil then return nil end
     if by_id[id] then return by_id[id] end
     for _, other in ipairs(attach_filters) do
@@ -139,10 +118,7 @@ rex.action{
   category = "Claude",
   keywords = "claude agents background bg attach session pick",
   run = function(ctx)
-    local sessions, bad = rex.json.decode(claude_attach(ctx, { "--list" }))
-    if sessions == nil then
-      error("rex-claude-attach --list: " .. bad, 0)
-    end
+    local sessions = cli.json("rex-claude-attach", { "--list" }, attach_opts(ctx))
     if #sessions == 0 then
       error("no Claude sessions to attach", 0)
     end
@@ -151,10 +127,10 @@ rex.action{
     -- A session a pane already shows gets that pane's focus, wherever it is.
     local placement = "tab"
     if not session.shown then
-      placement = answered(rex.ui.pick{ title = "Open " .. session.title .. " in", items = attach_placements })
+      placement = cli.answered(rex.ui.pick{ title = "Open " .. session.title .. " in", items = attach_placements })
       if placement == nil then return end
     end
-    claude_attach(ctx, { session.id, "--as", placement, "--beside", ctx.block_id or "" })
+    cli.run("rex-claude-attach", { session.id, "--as", placement, "--beside", ctx.block_id or "" }, attach_opts(ctx))
   end,
 }
 
@@ -175,16 +151,10 @@ rex.action{
     if ctx.block_id == nil then
       error("no focused pane to split", 0)
     end
-    local r, err = rex.exec(zsh_argv('exec terminal-browser open --split right', "terminal-browser", {}), {
+    cli.run("terminal-browser", { "open", "--split", "right" }, {
       env = { REX_BLOCK = ctx.block_id, REX_SESSION = ctx.session_id, REX_BIN_DIR = rex_bin_dir },
       timeout = 25,
     })
-    if r == nil then
-      error(err, 0)
-    end
-    if not r.ok then
-      error(r.stderr ~= "" and r.stderr or ("terminal-browser exited " .. r.code), 0)
-    end
   end,
 }
 
@@ -232,22 +202,20 @@ rex.action{
   description = "Open the Plannotator Inbox in a pane to the right of the focused pane, or go to the pane already showing it.",
   category = "Browser",
   keywords = "plannotator inbox messages questions agents browser pane split",
-  args = { block = "string?" },
-  run = function(ctx, args)
+  run = function(ctx)
     if focus_inbox(ctx.session_id) then
       return
     end
-    local anchor = args.block or ctx.block_id
-    if anchor == nil then
+    if ctx.block_id == nil then
       error("no focused pane to split", 0)
     end
     local _, err = rex.session.new_split{
       session_id = ctx.session_id,
-      anchor_id = anchor,
+      anchor_id = ctx.block_id,
       direction = "horizontal",
       side = "after",
       focus = false,
-      layout = inbox_layout({ ctx.session_id, anchor }),
+      layout = inbox_layout({ ctx.session_id, ctx.block_id }),
     }
     if err ~= nil then
       error(err, 0)
@@ -277,4 +245,4 @@ rex.action{
 }
 
 dofile(config_dir .. "/review/init.lua")
-dofile(config_dir .. "/inbox/init.lua")
+dofile(config_dir .. "/projects/init.lua")

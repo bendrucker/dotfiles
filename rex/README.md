@@ -12,13 +12,31 @@ Window geometry, the sidebar's state, and server settings stay in `defaults` on 
 
 ## Trying a Worktree's Config
 
-Run `mise run rex:try` from a worktree to load its `rex/config` into the running server, and `mise run rex:restore` to go back to the deployed config. Pass a worktree path to `rex:try` to load one other than the current one.
+Run `mise run rex:try` from a worktree to load its `rex/config` into the running server, and `mise run rex:restore` to go back to the deployed config. Pass a worktree path to `rex:try` to load one other than the current one. `mise run rex:try-status` prints the loaded worktree and since when, and `rex:try` refuses while another worktree's trial is loaded.
 
 The server fixes its config path when it starts, so `rex:try` leaves `~/.config/rex` alone. It writes the worktree's `init.lua` path to `~/.local/state/rex-try/config`, and the deployed `init.lua` loads that file instead of itself. Every reload, including the nightly one, keeps loading the worktree until `rex:restore` removes the pointer. A pointer to a removed worktree falls back to the deployed config.
 
+## Writing a Plugin
+
+A plugin is a folder under `config/` that `init.lua` loads with `dofile`. Rex doesn't have a plugin manager. The plugin's `init.lua` declares its actions, and a TypeScript CLI beside it builds and renders the data, with tests beside that. Actions run the CLI through `config/lib/cli.lua`.
+
+```text
+config/
+├── init.lua            # the trial pointer, then one dofile per plugin
+├── lib/cli.lua         # runs a CLI from Lua
+└── widgets/
+    ├── init.lua        # actions: widgets, widgets_open
+    ├── widgets         # the CLI
+    ├── compact.ts      # JSON for agents
+    ├── table.ts        # text for people
+    └── table.test.ts
+```
+
+Each plugin has one read-only action that returns data for agents, and a separate action for each thing it opens or changes. [`CLAUDE.md`](CLAUDE.md) holds the rules, and `config/projects/` is the reference plugin.
+
 ## Review Changes
 
-`config/review/` is a self-contained Rex plugin, which `init.lua` loads with `dofile(config_dir .. "/review/init.lua")`.
+`config/review/` is a Rex plugin, which `init.lua` loads with `dofile(config_dir .. "/review/init.lua")`. Both run CLIs through `config/lib/cli.lua`.
 
 Run **Review Changes** from the command palette with an agent's pane focused. It runs `plannotator-tui rex review`, which opens a split beside the agent's pane on the agent's repository. An agent can open one itself with `rex do review_changes block="$REX_BLOCK" base=<ref>`, where every argument is optional. From the palette, it asks for the app, a base, and for Hunk a mode. `rex do` never prompts. With `base`, the diff runs from that ref to the working tree. `doc=<file>` runs `plannotator-tui rex open <file> --gate` instead, which adds Approve. plannotator-tui sends feedback to the agent itself, with `E` to send and `S` to send and close.
 
@@ -50,9 +68,7 @@ Replies go through a Rex action, which finds the review's window from its state,
 
 Run **Open Browser** from the command palette to open [terminal-browser](https://terminal-browser.com) in a split to the right of the focused pane. When a browser is already open beside that pane, it opens a tab there instead. `terminal-browser:install` installs it and upgrades it on every install, which restarts any browser that is open.
 
-Run **Plannotator Inbox** to open the Plannotator Inbox in terminal-browser in a pane to the right of the focused pane, at 40% of its width, without moving focus. An agent opens one beside its own pane with `rex do plannotator_inbox block="$REX_BLOCK"`. When a pane labeled Plannotator Inbox is already open in the session, the action focuses it instead. **Plannotator Inbox in New Tab** opens it in a new tab instead. The pane zooms the page out to a normal text size with terminal-browser's own zoom, because terminal-browser renders the Inbox's text about twice its usual size.
-
-**Open Plannotator Inbox** opens the Inbox with the link opener of the app that ran it, through `client.url.open`. `config/inbox/init.lua` defines it, and `bin/rex-inbox-url` picks the address. By default the action opens the Inbox's localhost address. On the Mac that runs the server it opens in the default browser. An app on another device forwards the port to this Mac: the iPad shows it in Rex's in-app browser, and another Mac in its browser. **Open Plannotator Inbox over Tailnet**, or `rex do plannotator_inbox_open via=tailnet`, gives a remote app the address `plannotator inbox status` reports as `tailnet_url` instead, which the iPad opens in Safari. The Inbox's port can change when it restarts, so the address is read on each run.
+Run **Plannotator Inbox** to open the Plannotator Inbox in terminal-browser in a pane to the right of the focused pane, at 40% of its width, without moving focus. When a pane labeled Plannotator Inbox is already open in the session, the action focuses it instead. **Plannotator Inbox in New Tab** opens it in a new tab instead. The pane zooms the page out to a normal text size with terminal-browser's own zoom, because terminal-browser renders the Inbox's text about twice its usual size.
 
 ## Background Agents
 
@@ -78,7 +94,7 @@ Picking a session focuses the pane already showing it. Otherwise a second picker
 
 ## Projects
 
-A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. `rex-project` reads it and prints JSON for pickers and coordinators.
+A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. The projects plugin reads it.
 
 ### Records
 
@@ -115,46 +131,44 @@ name = "Platform"                        # optional label for the source's items
 | `gitlab` | `project` | Project path | Open merge requests and issues |
 | `gitlab` | `group` | Group path | Open merge requests and issues |
 
-Each command skips an invalid record, names it on stderr and in the output's `errors`, and keeps the valid records.
+The plugin skips an invalid record, names it in the output's `errors`, and keeps the valid records.
 
-### Commands
+### Plugin
+
+`config/projects/` is a Rex plugin: `init.lua` defines its actions, and they call the `projects` CLI beside it. The server runs the CLI outside any agent sandbox, which agent counts need to include sessions in Rex tabs. `rex do <path to init.lua> --action ...` runs it in the caller's process instead, so run that check unsandboxed to see every agent.
 
 ```sh
-rex-project list
-rex-project show <name> [--sections session,worktrees,requests,sources,agents]
-rex-project which [dir]
+rex do projects
+rex do projects show=<name> [sections=session,worktrees,requests,sources,agents]
+rex do projects which=<dir>
+rex do projects_inspect [name=<name>]
+rex do projects_switch
 ```
 
-Every command takes `--file` to read another records file and `--timeout <ms>` to bound each external call, 8000 by default. A call past its timeout, or a missing `rex`, `gh`, `glab`, `linear`, `wt`, or `claude`, becomes an error for that section or target, and the command still exits 0.
+`projects` is read-only and returns compact JSON: empty and null fields are dropped, paths start with `~`, repos are slugs, and partial failures go into one flat `errors` list of `"section: target: message"` strings. Each external call times out after 8 seconds and becomes one of those errors. Lua re-encodes the value, so keys come back sorted.
 
-A `Project` in the output is the record with each repo resolved:
+- With no key, it returns `{ "projects": [{ "name", "description", "path", "repos", "tabs": [label] }] }`, `tabs` listing a live session's tab labels in Rex's order.
+- `show=<name>` returns the project's fields plus each section asked for, fetched in parallel:
 
-```json
-{
-  "name": "Config",
-  "description": "Machine setup",
-  "path": "/Users/me/.dotfiles",
-  "order": 1,
-  "repos": [{ "ref": "acme/api", "slug": "acme/api", "host": "github", "path": "/Users/me/src/acme/api" }],
-  "sources": [{ "provider": "linear", "type": "project", "id": "platform-1a2b" }]
-}
-```
-
-`list` prints `{ "projects": [Project & { "session": LiveSession | null }], "errors": [string] }`. A `LiveSession` is `{ "id", "label", "tabs": [{ "id", "label" }] }`, the running Rex session whose label equals the project's name.
-
-`show` prints `{ "project": Project, "sections": { ... }, "errors": [string] }` with only the sections `--sections` asks for, fetched in parallel. Each section is `{ "data": ..., "errors": [{ "target", "message" }] }`:
-
-| Section | `data` |
+| Section | Value |
 | --- | --- |
-| `session` | `LiveSession` or `null` |
-| `worktrees` | `[{ "repo", "branch", "path", "main" }]` from `wt list` |
-| `requests` | `[{ "repo", "kind": "pr" \| "mr", "number", "title", "url", "branch", "author", "draft" }]`, the repos' open PRs and MRs |
-| `sources` | `[{ "source", "kind": "issue" \| "pr" \| "mr", "id", "title", "url", "state", "assignee" }]` |
-| `agents` | `[{ "id", "name", "cwd", "kind", "group", "status", "pane": { "session", "block" } \| null }]` |
+| `session` | `{ "id", "tabs": [{ "label", "agents": [{ "name", "status" }] }] }` for the live Rex session labeled with the project's name, tabs in Rex's order |
+| `worktrees` | `[{ "branch", "path", "main" }]` from `wt list` |
+| `requests` | `[{ "title", "url", "branch", "author", "draft" }]`, the repos' open PRs and MRs |
+| `sources` | `[{ "source", "kind", "id", "title", "url", "state", "assignee" }]` |
+| `agents` | `[{ "id", "name", "cwd", "status", "session" }]`, the project's agents no tab of its own session shows, `session` naming another Rex session's tab or `background` |
 
-A Claude session belongs to the project when a pane in the project's Rex session shows it, or when `which` would resolve its directory to the project.
+- `which=<dir>` returns `{ "dir", "match", "project" }`, where `match` is `repo`, `path`, or `none`. It picks the first project with a repo holding the directory, by checkout path or origin slug, which covers worktrees and other clones. Failing that, it picks the project with the deepest `path` containing the directory.
 
-`which` prints `{ "project": Project | null, "match": "repo" | "path" | null, "errors": [string] }` and exits 1 when no project matches. It returns the first project with a repo holding the directory, matched by checkout path or by origin slug, which covers worktrees and other clones. Failing that, it returns the project with the deepest `path` containing the directory.
+A Claude session belongs to the project when a pane in the project's Rex session shows it, or when `which` resolves its directory to the project.
+
+### Switch Project
+
+The **Switch Project** palette action (`projects_switch`) lists every live Rex session and every declared project. Picking a live one goes to its session. Picking a declared project with no session creates one labeled with its name, with a first tab in its `path` or its first repo's checkout, then goes to it. The action switches the app that ran it and never reads the focused pane, which the iPad palette can report stale.
+
+### Inspect Project
+
+The **Inspect Project** palette action (`projects_inspect`) picks a project from the same list and opens its sections as aligned tables in a floating pane over the active window of the action's session. The pane pages through `less` and closes when you quit it.
 
 ## Agent Resume
 

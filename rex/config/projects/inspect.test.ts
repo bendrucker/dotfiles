@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { must, run, sandbox, type Sandbox } from "#harness";
 
-const script = join(import.meta.dir, "rex-project");
+const script = join(import.meta.dir, "projects");
 
 let box: Sandbox;
 let root: string;
@@ -115,7 +115,7 @@ function stubAll(except: string[] = []): void {
 }
 
 beforeEach(() => {
-  box = sandbox("rex-project");
+  box = sandbox("projects-inspect");
   root = realpathSync(box.dir);
   box.mkdir("home", "notes");
   const api = gitRepo("home/src/acme/api", "git@github.com:acme/api.git");
@@ -134,7 +134,9 @@ beforeEach(() => {
 
 afterEach(() => box.remove());
 
-function rexProject(args: string[]) {
+const BROKEN = 'session "Broken": order: Invalid input: expected int, received number';
+
+function projects(args: string[]) {
   const started = Date.now();
   const result = run([process.execPath, script, ...args], {
     onlyPath: [box.bin, "/usr/bin", "/bin"],
@@ -143,10 +145,10 @@ function rexProject(args: string[]) {
   return { ...result, ms: Date.now() - started, json: () => JSON.parse(result.stdout.replaceAll(root, "<box>")) };
 }
 
-describe("list", () => {
+describe("index", () => {
   test("joins each project to its live Rex session and names the bad record", () => {
     stubAll();
-    const result = rexProject(["list"]);
+    const result = projects(["index"]);
     expect(result.status).toBe(0);
     expect(result.stderr).toContain('warning: session "Broken": order:');
     expect(result.json()).toMatchSnapshot();
@@ -154,10 +156,10 @@ describe("list", () => {
 
   test("reports a missing rex and still lists projects", () => {
     stubAll(["rex"]);
-    const result = rexProject(["list"]);
+    const result = projects(["index"]);
     expect(result.status).toBe(0);
     const out = result.json();
-    expect(out.projects.map((p: { session: unknown }) => p.session)).toEqual([null, null]);
+    expect(out.projects.map((p: { name: string; tabs?: number }) => [p.name, p.tabs])).toEqual([["Work", undefined], ["Other", undefined]]);
     expect(out.errors).toContain("rex: rex is not installed");
   });
 });
@@ -165,58 +167,56 @@ describe("list", () => {
 describe("show", () => {
   test("returns every section", () => {
     stubAll();
-    const result = rexProject(["show", "Work"]);
+    const result = projects(["show", "Work"]);
     expect(result.status).toBe(0);
     expect(result.json()).toMatchSnapshot();
   });
 
   test("passes each source's container to its CLI", () => {
     stubAll();
-    rexProject(["show", "Work", "--sections", "sources,requests"]);
+    projects(["show", "Work", "--sections", "sources,requests"]);
     const calls = recorded(box).toSorted();
     expect(calls.map((call) => call.replaceAll(/query\(.*\} \}/g, "<graphql>"))).toMatchSnapshot();
   });
 
   test("fetches only the sections asked for", () => {
     stubAll();
-    const result = rexProject(["show", "Work", "--sections", "worktrees"]);
-    expect(Object.keys(result.json().sections)).toEqual(["worktrees"]);
+    const result = projects(["show", "Work", "--sections", "worktrees"]);
+    expect(Object.keys(result.json()).filter((k) => ["session", "worktrees", "requests", "sources", "agents"].includes(k))).toEqual(["worktrees"]);
     expect(new Set(recorded(box).map((call) => call.split(" ")[0]))).toEqual(new Set(["wt"]));
   });
 
   test("a slow call becomes that section's error and the rest still answer", () => {
     stubAll(["gh"]);
     recordingStub(box, "gh", "exec sleep 10");
-    const result = rexProject(["show", "Work", "--sections", "requests,sources,worktrees", "--timeout", "1500"]);
+    const result = projects(["show", "Work", "--sections", "requests,sources,worktrees", "--timeout", "1500"]);
     expect(result.status).toBe(0);
     expect(result.ms).toBeLessThan(6000);
-    const { sections } = result.json();
-    expect(sections.requests.errors).toEqual([{ target: "acme/api", message: "gh pr list timed out after 1500ms" }]);
-    expect(sections.requests.data.map((r: { number: number }) => r.number)).toEqual([4]);
-    expect(sections.sources.errors).toEqual([{ target: "Acme", message: "gh api -X timed out after 1500ms" }]);
-    expect(sections.sources.data.map((i: { id: string }) => i.id)).toEqual(["ENG-1", "ENG-2", "group/infra!4", "group/infra#2"]);
-    expect(sections.worktrees.errors).toEqual([]);
+    const out = result.json();
+    expect(out.errors).toEqual([
+      BROKEN,
+      "requests: acme/api: gh pr list timed out after 1500ms",
+      "sources: Acme: gh api -X timed out after 1500ms",
+    ]);
+    expect(out.requests.map((r: { url: string }) => r.url)).toEqual(["https://gitlab.com/group/infra/-/merge_requests/4"]);
+    expect(out.sources.map((i: { id: string }) => i.id)).toEqual(["ENG-1", "ENG-2", "group/infra!4", "group/infra#2"]);
+    expect(out.worktrees).toHaveLength(2);
   });
 
   test("missing rex, glab, and linear become section errors", () => {
     stubAll(["rex", "glab", "linear"]);
-    const result = rexProject(["show", "Work"]);
+    const result = projects(["show", "Work"]);
     expect(result.status).toBe(0);
-    const { sections } = result.json();
-    expect({
-      session: sections.session.errors,
-      requests: sections.requests.errors,
-      sources: sections.sources.errors,
-      agents: sections.agents.errors,
-    }).toMatchSnapshot();
-    expect(sections.agents.data.map((a: { name: string }) => a.name)).toEqual(["in-repo"]);
+    const out = result.json();
+    expect(out.errors).toMatchSnapshot();
+    expect(out.agents.map((a: { name: string }) => a.name)).toEqual(["in-repo"]);
   });
 
   test("a Linear error is reported with its message", () => {
     stubAll(["linear"]);
     recordingStub(box, "linear", String.raw`printf '{"errors":[{"message":"Entity not found: Issue"}],"data":null}'; exit 3`);
-    const { sections } = rexProject(["show", "Work", "--sections", "sources"]).json();
-    expect(sections.sources.errors).toEqual([{ target: "linear:issue:ENG-1", message: "Entity not found: Issue" }]);
+    const out = projects(["show", "Work", "--sections", "sources"]).json();
+    expect(out.errors).toEqual([BROKEN, "sources: linear:issue:ENG-1: Entity not found: Issue"]);
   });
 
   test.each<{ name: string; project: string; stderr: string }>([
@@ -224,31 +224,52 @@ describe("show", () => {
     { name: "an invalid record", project: "Broken", stderr: 'session "Broken": order:' },
   ])("$name exits 1", ({ project, stderr }) => {
     stubAll();
-    const result = rexProject(["show", project]);
+    const result = projects(["show", project]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(stderr);
   });
 
   test("rejects an unknown section", () => {
-    const result = rexProject(["show", "Work", "--sections", "repos"]);
+    const result = projects(["show", "Work", "--sections", "repos"]);
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("unknown section repos");
   });
 });
 
+describe("table", () => {
+  test("prints every section at the given width", () => {
+    stubAll();
+    const result = projects(["table", "Work", "--width", "72"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout.replaceAll(root, "<box>")).toMatchSnapshot();
+    expect(Math.max(...result.stdout.split("\n").map((line) => Bun.stringWidth(line)))).toBeLessThanOrEqual(72);
+  });
+
+  test("an unknown project prints why on stdout, for the pane", () => {
+    stubAll();
+    const result = projects(["table", "Nope", "--width", "72"]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("Nope has no project record: no project named Nope\n");
+  });
+
+  test("rejects a width that isn't a positive integer", () => {
+    expect(projects(["table", "Work", "--width", "wide"]).status).toBe(2);
+  });
+});
+
 describe("which", () => {
-  test.each<{ name: string; dir: () => string; project: string | null; match: string | null }>([
+  test.each<{ name: string; dir: () => string; project: string | undefined; match: string }>([
     { name: "a directory in a repo checkout", dir: () => box.mkdir("home", "src", "acme", "api", "lib"), project: "Work", match: "repo" },
     { name: "a repo named by path", dir: () => box.path("home", "src", "group", "infra"), project: "Work", match: "repo" },
     { name: "another clone with the same origin", dir: () => gitRepo("clones/api", "https://github.com/acme/api.git"), project: "Work", match: "repo" },
     { name: "a directory under the project path", dir: () => box.mkdir("home", "notes", "today"), project: "Work", match: "path" },
-    { name: "an unowned directory", dir: () => box.mkdir("loose"), project: null, match: null },
+    { name: "an unowned directory", dir: () => box.mkdir("loose"), project: undefined, match: "none" },
   ])("$name", ({ dir, project, match }) => {
     stubAll();
-    const result = rexProject(["which", dir()]);
-    expect(result.status).toBe(project === null ? 1 : 0);
+    const result = projects(["which", dir()]);
+    expect(result.status).toBe(0);
     const out = result.json();
-    expect(out.project?.name ?? null).toBe(project);
+    expect(out.project).toBe(project);
     expect(out.match).toBe(match);
   });
 });
