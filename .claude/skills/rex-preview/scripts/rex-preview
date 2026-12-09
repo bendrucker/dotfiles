@@ -35,6 +35,7 @@ if (command === "server" && scenePath === "start") {
 }
 if (command === "server" && scenePath === "stop") {
   await stopIsolated(worktree);
+  process.stdout.write(`stopped the isolated server and removed ${worktree}/tmp/rex-isolated\n`);
   process.exit(0);
 }
 if (!command || !scenePath || !["draw", "record"].includes(command)) {
