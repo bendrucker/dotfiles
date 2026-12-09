@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Project } from "#rex-project/records";
 import { DESIGNS, type Entry, entries, type Live, type PlacedAgent, rows, startDir, tally } from "./rows";
 
@@ -76,5 +78,19 @@ describe("rows", () => {
 
   test.each(DESIGNS.map((design) => ({ design })))("$design", ({ design }) => {
     expect(rows(list, design, "/home/u")).toMatchSnapshot();
+  });
+});
+
+describe("projects list --entries", () => {
+  test("prints the rows of an entries file", async () => {
+    const fixture = join(tmpdir(), `projects-entries-${process.pid}.json`);
+    await Bun.write(fixture, JSON.stringify([{ name: "Billing", project: { name: "Billing", description: "Invoices" } }]));
+    const proc = Bun.spawn([join(import.meta.dir, "projects"), "list", "--rows", "status", "--entries", fixture], { stdout: "pipe" });
+    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    await Bun.file(fixture).delete();
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toEqual([
+      { id: "project:Billing", title: "Billing", subtitle: "Not running", icon: "folder", label: "Billing" },
+    ]);
   });
 });

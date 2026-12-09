@@ -2,18 +2,39 @@
 //
 // Rows for the Switch Project palette action, as JSON.
 //
-//   projects list [--rows summary|attention|status] [--timeout MS]
+//   projects list [--rows summary|attention|status] [--timeout MS] [--entries FILE]
 //
 // Every design but summary also counts agents and open PRs and MRs.
+// --entries reads the projects, sessions, and counts from a JSON file instead,
+// so a preview can show representative rows.
 
 import { parseArgs } from "node:util";
+import { z } from "zod";
 import { createExec, type Exec, messageOf, withTimeout } from "#rex-project/exec";
 import { defaultEnvironment, defaultRecordsFile, loadRecords, ownerOf, type Project } from "#rex-project/records";
 import { liveSessions, locate, requestsSection, resolveRepos, sessionTabs } from "#rex-project/sections";
 import { listAgents, listPanes, showsAgent, statusOf } from "../../../bin/rex-claude-attach";
 import { type Attention, DESIGNS, type Design, entries, type Entry, type Live, type PlacedAgent, rows, tally } from "./rows";
 
-const USAGE = "usage: projects list [--rows summary|attention|status] [--timeout MS]";
+const USAGE = "usage: projects list [--rows summary|attention|status] [--timeout MS] [--entries FILE]";
+
+const Entries = z.array(
+  z.object({
+    name: z.string(),
+    project: z
+      .object({
+        name: z.string(),
+        description: z.string().optional(),
+        path: z.string().optional(),
+        order: z.number().optional(),
+        repos: z.array(z.object({ ref: z.string(), path: z.string().optional() })).default([]),
+        sources: z.array(z.never()).default([]),
+      })
+      .optional(),
+    live: z.object({ id: z.string(), label: z.string(), tabs: z.number() }).optional(),
+    attention: z.object({ agents: z.number(), waiting: z.number(), prs: z.number(), mrs: z.number() }).optional(),
+  }),
+);
 
 function warn(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -67,7 +88,7 @@ async function withAttention(exec: Exec, list: Entry[], projects: Project[], tim
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
-    options: { rows: { type: "string" }, timeout: { type: "string" } },
+    options: { rows: { type: "string" }, timeout: { type: "string" }, entries: { type: "string" } },
     allowPositionals: true,
   });
   const design = DESIGNS.find((d) => d === (values.rows ?? "summary"));
@@ -75,6 +96,11 @@ export async function main(argv: string[]): Promise<number> {
   if (positionals[0] !== "list" || design === undefined || !Number.isInteger(timeoutMs) || timeoutMs <= 0) {
     warn(USAGE);
     return 2;
+  }
+  if (values.entries !== undefined) {
+    const list: Entry[] = Entries.parse(await Bun.file(values.entries).json());
+    process.stdout.write(`${JSON.stringify(rows(list, design))}\n`);
+    return 0;
   }
   const records = await loadRecords(defaultRecordsFile(), defaultEnvironment());
   for (const error of records.errors) warn(`warning: ${error}`);
