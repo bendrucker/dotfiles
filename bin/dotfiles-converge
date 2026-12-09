@@ -6,8 +6,9 @@
 // (macos/mise.dotfiles-standalone.toml).
 //
 // Each tick reads the branch head from the remote over HTTPS and exits when the
-// checkout already matches it. Otherwise it syncs and runs scripts/install with
-// Homebrew upgrades off. Packages and tools install at the versions the tree
+// checkout matches it and was installed at that commit. Otherwise it syncs and
+// runs scripts/install with Homebrew upgrades off, so a checkout fast-forwarded
+// by hand still installs. Packages and tools install at the versions the tree
 // declares, and the 3am job still moves them forward.
 //
 // Each tick's outcome is written to $XDG_STATE_HOME/dotfiles/dotfiles-converge.json,
@@ -32,16 +33,19 @@ const LOG_TAIL_LINES = 100;
 const SPIN = join(dirname(realpathSync(import.meta.path)), "spin");
 
 const Outcome = z.enum(["current", "converged", "failed", "held", "dirty", "locked", "offline"]);
-const State = z.object({ outcome: Outcome, local: z.string(), remote: z.string(), at: z.string() });
+// converged is the last commit scripts/install finished at, carried across ticks.
+const State = z.object({ outcome: Outcome, local: z.string(), remote: z.string(), converged: z.string().optional(), at: z.string() });
 export type State = z.infer<typeof State>;
 type Outcome = z.infer<typeof Outcome>;
 
-// What a tick does, from the two heads and the last tick's record. A merge that
+// What a tick does, from the two heads and the last tick's record. A checkout at
+// the remote head is current only once it has converged there. A merge that
 // failed to converge is held until the branch moves again: retrying it every 5
 // minutes would rerun the same failing install, and the 3am job retries it with
 // its own report.
 export function plan(local: string, remote: string, last: State | null): "skip" | "hold" | "converge" {
-  if (remote === "" || remote === local) return "skip";
+  if (remote === "") return "skip";
+  if (remote === local && last?.converged === local) return "skip";
   if (last?.outcome === "failed" && last.remote === remote) return "hold";
   return "converge";
 }
@@ -109,9 +113,10 @@ export async function run(): Promise<number> {
   const branch = await defaultBranch(home);
   const local = (await gitQuiet(["rev-parse", "HEAD"], home)).stdout.trim();
   const remote = await remoteHead(home, branch);
-  const record = (outcome: Outcome) => writeState({ outcome, local, remote, at: new Date().toISOString() });
-
   const last = readState();
+  const record = (outcome: Outcome, converged = last?.converged) =>
+    writeState({ outcome, local, remote, converged, at: new Date().toISOString() });
+
   const action = plan(local, remote, last);
   if (action === "skip") {
     record(remote === "" ? "offline" : "current");
@@ -137,7 +142,8 @@ export async function run(): Promise<number> {
   }
 
   const status = await converge(home, remote);
-  record(status === 0 ? "converged" : "failed");
+  if (status === 0) record("converged", (await gitQuiet(["rev-parse", "HEAD"], home)).stdout.trim());
+  else record("failed");
   return status;
 }
 
