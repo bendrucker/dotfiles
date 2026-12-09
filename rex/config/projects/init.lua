@@ -8,8 +8,8 @@ local DIR = debug.getinfo(1, "S").source:match("^@?(.*)/")
 local CLI = DIR .. "/projects"
 local cli = dofile(DIR .. "/../lib/cli.lua")
 
-local function list(design, entries)
-  local args = { "list", "--rows", design }
+local function list(entries)
+  local args = { "list" }
   if entries then
     args[#args + 1] = "--entries"
     args[#args + 1] = entries
@@ -38,11 +38,11 @@ rex.action{
   description = "Pick a project and go to its Rex session, starting one for a declared project with none running.",
   category = "Projects",
   keywords = "project session switch go open start sessions.toml",
-  -- rows picks a row design, and entries names a JSON file of rows to preview.
-  args = { rows = "string?", entries = "string?" },
+  -- entries names a JSON file of rows to preview.
+  args = { entries = "string?" },
   run = function(ctx, args)
     args = args or {}
-    local rows = list(args.rows or "summary", args.entries)
+    local rows = list(args.entries)
     local by_id, items = {}, {}
     for _, row in ipairs(rows) do
       by_id[row.id] = row
@@ -105,7 +105,7 @@ rex.action{
     local name = args.name
     if name == nil then
       local items = {}
-      for _, row in ipairs(list("summary")) do
+      for _, row in ipairs(list()) do
         items[#items + 1] = { id = row.label, title = row.title, subtitle = row.subtitle, detail = row.detail, icon = row.icon }
       end
       name = cli.answered(rex.ui.pick{ title = "Inspect Project", placeholder = "Filter projects", items = items })

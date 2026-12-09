@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Project } from "#rex-project/records";
-import { DESIGNS, type Entry, entries, type Live, type PlacedAgent, rows, startDir, tally } from "./rows";
+import { type Entry, entries, type Live, rows, startDir } from "./rows";
 
 function makeProject(overrides: Partial<Project> = {}): Project {
   return { name: "Platform", repos: [], sources: [], ...overrides };
@@ -42,42 +42,24 @@ describe("startDir", () => {
   });
 });
 
-describe("tally", () => {
-  test("counts unfinished agents and waiting ones per home, skipping homeless agents", () => {
-    const agents: PlacedAgent[] = [
-      { group: "waiting", home: "Platform" },
-      { group: "working", home: "Platform" },
-      { group: "done", home: "Platform" },
-      { group: "waiting" },
-      { group: "idle", home: "Config" },
-    ];
-    expect(Object.fromEntries(tally(agents))).toEqual({
-      Platform: { agents: 2, waiting: 1 },
-      Config: { agents: 1, waiting: 0 },
-    });
-  });
-});
-
 describe("rows", () => {
   const list: Entry[] = [
     {
       name: "Config",
       project: makeProject({ name: "Config", description: "Machine setup", path: "/home/u/.dotfiles" }),
       live: makeLive({ id: "session:c", label: "Config", tabs: 1 }),
-      attention: { agents: 1, waiting: 0, prs: 1, mrs: 0 },
     },
     {
       name: "Platform",
       project: makeProject({ path: "/home/u/src/api" }),
       live: makeLive({ tabs: 5 }),
-      attention: { agents: 3, waiting: 2, prs: 0, mrs: 2 },
     },
     { name: "scratch", live: makeLive({ id: "session:s", label: "scratch", tabs: 3 }) },
-    { name: "Billing", project: makeProject({ name: "Billing", description: "Invoices" }), attention: { agents: 0, waiting: 0, prs: 0, mrs: 0 } },
+    { name: "Billing", project: makeProject({ name: "Billing", description: "Invoices" }) },
   ];
 
-  test.each(DESIGNS.map((design) => ({ design })))("$design", ({ design }) => {
-    expect(rows(list, design, "/home/u")).toMatchSnapshot();
+  test("summary", () => {
+    expect(rows(list, "/home/u")).toMatchSnapshot();
   });
 });
 
@@ -85,12 +67,12 @@ describe("projects list --entries", () => {
   test("prints the rows of an entries file", async () => {
     const fixture = join(tmpdir(), `projects-entries-${process.pid}.json`);
     await Bun.write(fixture, JSON.stringify([{ name: "Billing", project: { name: "Billing", description: "Invoices" } }]));
-    const proc = Bun.spawn([join(import.meta.dir, "projects"), "list", "--rows", "status", "--entries", fixture], { stdout: "pipe" });
+    const proc = Bun.spawn([join(import.meta.dir, "projects"), "list", "--entries", fixture], { stdout: "pipe" });
     const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
     await Bun.file(fixture).delete();
     expect(code).toBe(0);
     expect(JSON.parse(out)).toEqual([
-      { id: "project:Billing", title: "Billing", subtitle: "Not running", icon: "folder", label: "Billing" },
+      { id: "project:Billing", title: "Billing", subtitle: "Invoices", detail: "Not running", icon: "folder", label: "Billing" },
     ]);
   });
 });

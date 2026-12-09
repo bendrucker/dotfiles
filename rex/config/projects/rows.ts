@@ -8,22 +8,11 @@ export interface Live {
   tabs: number;
 }
 
-export interface Attention {
-  agents: number;
-  waiting: number;
-  prs: number;
-  mrs: number;
-}
-
 export interface Entry {
   name: string;
   project?: Project;
   live?: Live;
-  attention?: Attention;
 }
-
-export const DESIGNS = ["summary", "attention", "status"] as const;
-export type Design = (typeof DESIGNS)[number];
 
 /** A rex.ui.pick item, plus what the action needs to open the project. */
 export interface Row {
@@ -31,7 +20,7 @@ export interface Row {
   title: string;
   subtitle?: string;
   detail?: string;
-  icon: "terminal" | "folder" | "person";
+  icon: "terminal" | "folder";
   label: string;
   session?: string;
   cwd?: string;
@@ -73,63 +62,19 @@ function tabs(entry: Entry): string {
   return entry.live === undefined ? "Not running" : plural(entry.live.tabs, "tab");
 }
 
-function signals(attention: Attention | undefined): string[] {
-  if (attention === undefined) return [];
-  return [
-    ...(attention.waiting > 0 ? [`${attention.waiting} waiting`] : []),
-    ...(attention.prs > 0 ? [plural(attention.prs, "PR")] : []),
-    ...(attention.mrs > 0 ? [plural(attention.mrs, "MR")] : []),
-  ];
-}
-
-function icon(entry: Entry, design: Design): Row["icon"] {
-  if (design !== "summary" && (entry.attention?.waiting ?? 0) > 0) return "person";
-  return entry.live === undefined ? "folder" : "terminal";
-}
-
-function texts(entry: Entry, design: Design, home: string): Pick<Row, "subtitle" | "detail"> {
-  if (design === "summary") return { subtitle: about(entry, home), detail: tabs(entry) };
-  const found = signals(entry.attention);
-  if (design === "attention") return { subtitle: about(entry, home), detail: found.length > 0 ? found.join(" · ") : tabs(entry) };
-  const agents = entry.attention?.agents ?? 0;
-  const facts = [tabs(entry), ...(agents > 0 ? [plural(agents, "agent")] : []), ...found];
-  return { subtitle: facts.join(" · ") };
-}
-
-export function rows(list: readonly Entry[], design: Design, home: string = homedir()): Row[] {
-  const ordered = design === "summary"
-    ? list
-    : list.toSorted((a, b) => Number((b.attention?.waiting ?? 0) > 0) - Number((a.attention?.waiting ?? 0) > 0));
-  return ordered.map((entry) => {
+export function rows(list: readonly Entry[], home: string = homedir()): Row[] {
+  return list.map((entry) => {
     const cwd = startDir(entry.project);
-    const { subtitle, detail } = texts(entry, design, home);
+    const subtitle = about(entry, home);
     return {
       id: entry.live?.id ?? `project:${entry.name}`,
       title: entry.name,
       ...(subtitle ? { subtitle } : {}),
-      ...(detail ? { detail } : {}),
-      icon: icon(entry, design),
+      detail: tabs(entry),
+      icon: entry.live === undefined ? "folder" : "terminal",
       label: entry.name,
       ...(entry.live === undefined ? {} : { session: entry.live.id }),
       ...(cwd === undefined ? {} : { cwd }),
     };
   });
-}
-
-/** An agent placed by the Rex session showing it, else by the project its directory belongs to. */
-export interface PlacedAgent {
-  group: string;
-  home?: string;
-}
-
-export function tally(agents: readonly PlacedAgent[]): Map<string, Pick<Attention, "agents" | "waiting">> {
-  const counts = new Map<string, Pick<Attention, "agents" | "waiting">>();
-  for (const agent of agents) {
-    if (agent.home === undefined || agent.group === "done") continue;
-    const count = counts.get(agent.home) ?? { agents: 0, waiting: 0 };
-    count.agents += 1;
-    if (agent.group === "waiting") count.waiting += 1;
-    counts.set(agent.home, count);
-  }
-  return counts;
 }
