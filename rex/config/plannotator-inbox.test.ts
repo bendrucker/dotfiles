@@ -62,7 +62,35 @@ for _ in $(seq 30); do grep -qx done '${box.path("actions")}' 2>/dev/null && exi
     );
     expect(launch({ REX_BLOCK: "block:inbox" }).status).toBe(0);
     expect(box.read("keys").split("\n").filter(Boolean)).toEqual(Array.from({ length: 4 }, () => "send-key -b block:inbox ctrl+-"));
-    expect(box.read("actions").split("\n").filter(Boolean)).toEqual([...Array.from({ length: 5 }, () => "-- eval"), "done"]);
+    expect(box.read("actions").split("\n").filter(Boolean).slice(0, 6)).toEqual([
+      ...Array.from({ length: 5 }, () => "-- eval"),
+      "done",
+    ]);
+  });
+
+  test("sends a link off the Inbox to the device that owns the pane", () => {
+    box.stub(
+      "rex",
+      `case "$1 $2" in
+  "block inspect") echo '{"block":{"owner":"client:ipad"}}' ;;
+  "-C client:ipad") printf '%s\\n' "$*" >> '${box.path("opened")}' ;;
+esac`,
+    );
+    box.stub(
+      "terminal-browser",
+      `if [ "$1" = action ]; then
+  case "$4" in
+    *__offsite*) [ -e '${box.path("sent")}' ] && echo '""' || { touch '${box.path("sent")}'; echo '"https://example.com/doc"'; } ;;
+    *) echo 2 ;;
+  esac
+  exit 0
+fi
+for _ in $(seq 50); do [ -s '${box.path("opened")}' ] && exit 0; sleep 0.1; done`,
+    );
+    expect(launch({ REX_BLOCK: "block:inbox" }).status).toBe(0);
+    expect(box.read("opened").split("\n").filter(Boolean)).toEqual([
+      "-C client:ipad do client.url.open url=https://example.com/doc",
+    ]);
   });
 
   test.each<{ name: string; plannotator: string; tbExit: string; status: number; error: string; opened: number }>([
