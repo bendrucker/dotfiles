@@ -33,6 +33,13 @@ function entry(agent: Agent, panes: Pane[], home: string): Entry {
   return found;
 }
 
-export function compact(agents: Agent[], panes: Pane[], home: string): { sessions: Entry[] } {
-  return { sessions: agents.map((agent) => entry(agent, panes, home)) };
+export interface Listing {
+  sessions: Entry[];
+  errors?: string[];
+}
+
+export function compact(agents: Agent[], panes: Pane[], home: string, errors: string[] = []): Listing {
+  const listing: Listing = { sessions: agents.map((agent) => entry(agent, panes, home)) };
+  if (errors.length > 0) listing.errors = errors;
+  return listing;
 }

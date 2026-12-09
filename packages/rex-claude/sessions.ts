@@ -1,7 +1,7 @@
 // The Claude sessions `claude agents` reports and the Rex panes that show them.
 
-import { $ } from "bun";
 import { z } from "zod";
+import { createExec, type Exec, messageOf, output } from "#rex-project/exec";
 
 const Agent = z.object({
   id: z.string().optional(),
@@ -71,35 +71,49 @@ export function statusOf(agent: Agent): Status {
   return { group: "idle", text: "idle" };
 }
 
-export async function listAgents(): Promise<Agent[]> {
-  const out = await $`claude agents --json --all`.text();
+// Each external call gets this long. A whole listing has to finish inside the 30s Rex gives the CLI.
+const TIMEOUT_MS = 5000;
+
+const defaultExec = createExec(TIMEOUT_MS);
+
+export async function listAgents(exec: Exec = defaultExec): Promise<Agent[]> {
+  const out = await output(exec, ["claude", "agents", "--json", "--all"]);
   return z.array(Agent).parse(JSON.parse(out));
 }
 
-export async function listPanes(): Promise<Pane[]> {
-  const { sessions } = Sessions.parse(JSON.parse(await $`rex ls --json`.text()));
-  const perSession = await Promise.all(sessions.map(({ session_id, label }) => sessionPanes(session_id, label)));
-  return withArgs(perSession.flat());
+// With errors given, a Rex session whose panes can't be read is reported there and skipped.
+export async function listPanes(exec: Exec = defaultExec, errors?: string[]): Promise<Pane[]> {
+  const { sessions } = Sessions.parse(JSON.parse(await output(exec, ["rex", "ls", "--json"])));
+  const perSession = await Promise.all(
+    sessions.map(({ session_id, label }) =>
+      sessionPanes(exec, session_id, label).catch((error: unknown) => {
+        if (errors === undefined) throw error;
+        errors.push(`Rex session ${label}: ${messageOf(error)}`);
+        return [];
+      }),
+    ),
+  );
+  return withArgs(exec, perSession.flat());
 }
 
-async function sessionPanes(session: string, label: string): Promise<Pane[]> {
-  const view = View.parse(JSON.parse(await $`rex api call -s ${session} session.view`.text()));
+async function sessionPanes(exec: Exec, session: string, label: string): Promise<Pane[]> {
+  const view = View.parse(JSON.parse(await output(exec, ["rex", "api", "call", "-s", session, "session.view"])));
   const blocks = view.windows.flatMap((w) => w.layers.flatMap((l) => l.blocks.map((b) => ({ window: w.window_id, tab: w.label, block: b.block_id }))));
   return Promise.all(
     blocks.map(async ({ window, tab, block }) => {
-      const call = await $`rex block call -s ${session} -b ${block} process`.nothrow().quiet();
-      const fg = call.exitCode === 0 ? Process.parse(JSON.parse(call.stdout.toString())).foreground : undefined;
+      const call = await exec(["rex", "block", "call", "-s", session, "-b", block, "process"]).catch(() => undefined);
+      const fg = call?.code === 0 ? Process.parse(JSON.parse(call.stdout)).foreground : undefined;
       return { session, label, window, tab, block, pid: fg?.pid, cwd: fg?.cwd };
     }),
   );
 }
 
-async function withArgs(panes: Pane[]): Promise<Pane[]> {
+async function withArgs(exec: Exec, panes: Pane[]): Promise<Pane[]> {
   const pids = panes.flatMap((p) => (p.pid === undefined ? [] : [p.pid]));
   if (pids.length === 0) return panes;
-  const out = await $`ps -o pid=,args= -p ${pids.join(",")}`.nothrow().text();
+  const result = await exec(["ps", "-o", "pid=,args=", "-p", pids.join(",")]).catch(() => undefined);
   const args = new Map<number, string>();
-  for (const line of out.split("\n")) {
+  for (const line of (result?.stdout ?? "").split("\n")) {
     const match = line.match(/^\s*(\d+)\s+(.*)$/);
     if (match) args.set(Number(match[1]), match[2]);
   }

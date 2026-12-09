@@ -103,7 +103,7 @@ describe("main", () => {
       [
         'case "$1 $2" in',
         `  "ls --json") cat '${box.path("ls.json")}' ;;`,
-        `  "api call") [ "$5" = session.new_layer ] && echo '{"layer_id":"layer:new","block_ids":["block:float"],"revision":1}' || cat '${box.path("view.json")}' ;;`,
+        `  "api call") [ "$4" = session:gone ] && { echo 'session not found' >&2; exit 4; }; [ "$5" = session.new_layer ] && echo '{"layer_id":"layer:new","block_ids":["block:float"],"revision":1}' || cat '${box.path("view.json")}' ;;`,
         `  "block call") cat '${box.path("process-")}'"$6".json ;;`,
         `  "window new") echo '{"window_id":"window:new"}' ;;`,
         `  "split -s") echo '{"block_ids":["block:split"]}' ;;`,
@@ -254,6 +254,17 @@ describe("main", () => {
       ],
     });
     expect(rexCalls()).toEqual([]);
+  });
+
+  test("list reports a Rex session it can't read and lists the rest", () => {
+    stubRex(view(["block:b"]), { "block:b": { foreground: { pid: 77 } } });
+    box.write("ls.json", JSON.stringify({ sessions: [{ session_id: "session:dot", label: "Elsewhere" }, { session_id: "session:gone", label: "Gone" }] }));
+    box.stub("ps", "echo '   77 claude attach cf37276a'");
+    const result = cli("list");
+    expect(result.status).toBe(0);
+    const data = JSON.parse(result.stdout);
+    expect(data.sessions.map((s: { id: string }) => s.id)).toEqual(["cf37276a"]);
+    expect(data.errors).toEqual(["Rex session Gone: rex api call exited 4: session not found"]);
   });
 
   test.each<{ name: string; args: string[] }>([

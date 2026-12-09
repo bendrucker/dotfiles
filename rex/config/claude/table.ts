@@ -33,12 +33,13 @@ function where(entry: Entry): string {
   return entry.tab === undefined ? entry.session : `${entry.session} › ${entry.tab}`;
 }
 
-export function table(sessions: Entry[], width: number): string {
-  if (sessions.length === 0) return "No Claude sessions\n";
+export function table(sessions: Entry[], width: number, errors: string[] = []): string {
+  const failed = errors.length === 0 ? "" : `Errors (${errors.length})\n${errors.map((e) => INDENT + e).join("\n")}\n`;
+  if (sessions.length === 0) return `No Claude sessions\n${failed}`;
   const lines = GROUPS.flatMap((group) => {
     const rows = sessions.filter((s) => s.status === group).map((s) => [s.name ?? s.id, s.detail ?? s.status, where(s), s.cwd]);
     if (rows.length === 0) return [];
     return [`${group[0]?.toUpperCase()}${group.slice(1)} (${rows.length})`, ...columns(rows, width), ""];
   });
-  return lines.join("\n");
+  return lines.join("\n") + failed;
 }

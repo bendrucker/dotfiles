@@ -207,11 +207,11 @@ function parse(argv: string[]) {
   });
 }
 
-function render(command: "items" | "list" | "table", agents: Agent[], panes: Pane[]): string {
+function render(command: "items" | "list" | "table", agents: Agent[], panes: Pane[], errors: string[]): string {
   const offered = candidates(agents, panes);
   if (command === "items") return JSON.stringify(items(offered, panes, homedir()));
-  const data = compact(offered, panes, homedir());
-  return command === "list" ? JSON.stringify(data) : table(data.sessions, process.stdout.columns ?? 120).trimEnd();
+  const data = compact(offered, panes, homedir(), errors);
+  return command === "list" ? JSON.stringify(data) : table(data.sessions, process.stdout.columns ?? 120, errors).trimEnd();
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -238,9 +238,10 @@ export async function main(argv: string[]): Promise<number> {
     return 2;
   }
   try {
-    const [agents, panes] = await Promise.all([listAgents(), listPanes()]);
+    const errors: string[] = [];
+    const [agents, panes] = await Promise.all([listAgents(), listPanes(undefined, errors)]);
     if (command.data !== "attach") {
-      console.log(render(command.data, agents, panes));
+      console.log(render(command.data, agents, panes, errors));
       return 0;
     }
     const agent = await findQueried(agents, positionals[1]);

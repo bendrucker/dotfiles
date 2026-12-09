@@ -23,6 +23,7 @@ test("table groups sessions by status, waiting first, and names where each runs"
   `);
 });
 
-test("table says so when there are no sessions", () => {
+test("table says so when there are no sessions, and lists errors last", () => {
   expect(table([], 80)).toBe("No Claude sessions\n");
+  expect(table([], 80, ["Rex session Gone: timed out"])).toBe("No Claude sessions\nErrors (1)\n  Rex session Gone: timed out\n");
 });
