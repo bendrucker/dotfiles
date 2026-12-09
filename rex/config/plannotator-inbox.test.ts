@@ -17,6 +17,7 @@ beforeEach(() => {
     "terminal-browser",
     `[ "$1" = open ] || exit 0
 printf '%s\\n' "$*" >> '${box.path("opens")}'
+printf '%s' "$TERMINAL_BROWSER_NO_AGENT_INDICATOR" > '${box.path("indicator")}'
 echo "terminal-browser: open failed" >&2
 exit "$(cat '${box.path("tb-exit")}' 2>/dev/null || echo 0)"`,
   );
@@ -32,6 +33,11 @@ describe("plannotator-inbox", () => {
     const result = launch();
     expect(result.status).toBe(0);
     expect(opens()).toEqual([`open ${url}`]);
+  });
+
+  test("opens the browser without its agent glow", () => {
+    expect(launch().status).toBe(0);
+    expect(box.read("indicator")).toBe("1");
   });
 
   test("signs off terminal-browser's agent session after zooming the page", () => {
