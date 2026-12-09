@@ -17,7 +17,7 @@ import {
   worktreesSection,
 } from "#rex-project/sections";
 import { type Item, sourcesSection } from "#rex-project/sources";
-import { type Agent, listAgents, listPanes, type Pane, showsAgent, statusOf } from "../../../bin/rex-claude-attach";
+import { type Agent, listAgents, listPanes, type Pane, showsAgent, statusOf } from "#rex-claude/sessions";
 
 export const SECTIONS = ["session", "worktrees", "requests", "sources", "agents"] as const;
 const SectionName = z.enum(SECTIONS);

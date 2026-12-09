@@ -4,8 +4,11 @@
 // Otherwise it's attached where --as says, with tabs going to the Rex session
 // for its repo and panes or floats beside --beside (default $REX_BLOCK).
 //
-//   rex-claude-attach <id|name> [--as tab|pane|float] [--beside BLOCK] [--no-focus]
-//   rex-claude-attach --list
+//   claude attach <id|name> [--as tab|pane|float] [--beside BLOCK] [--no-focus]
+//   claude items
+//   claude list
+//
+// items prints the attach picker's rows, and list the same sessions as compact data.
 
 import { homedir } from "node:os";
 import { basename, dirname, sep } from "node:path";
@@ -13,56 +16,12 @@ import { parseArgs } from "node:util";
 import { $ } from "bun";
 import { z } from "zod";
 import { log } from "#gum";
-
-const Agent = z.object({
-  id: z.string().optional(),
-  sessionId: z.string().optional(),
-  name: z.string().optional(),
-  pid: z.number().optional(),
-  cwd: z.string(),
-  kind: z.string(),
-  state: z.string().optional(),
-  status: z.string().optional(),
-  waitingFor: z.string().optional(),
-});
-export type Agent = z.infer<typeof Agent>;
-
-const Sessions = z.object({ sessions: z.array(z.object({ session_id: z.string(), label: z.string() })) });
-
-const View = z.object({
-  windows: z.array(
-    z.object({
-      window_id: z.string(),
-      layers: z.array(z.object({ blocks: z.array(z.object({ block_id: z.string() })) })),
-    }),
-  ),
-});
-
-const Process = z.object({
-  foreground: z.object({ pid: z.number(), cwd: z.string().optional() }).nullish(),
-});
+import { type Agent, GROUPS, type Group, listAgents, listPanes, type Pane, showsAgent, statusOf } from "#rex-claude/sessions";
+import { compact } from "./list";
 
 const NewWindow = z.object({ window_id: z.string() });
 
 const NewBlocks = z.object({ block_ids: z.array(z.string().nullable()).nullable() });
-
-export interface Pane {
-  session: string;
-  label: string;
-  window: string;
-  block: string;
-  pid?: number;
-  cwd?: string;
-  args?: string;
-}
-
-// The session this pane shows, either as its own process or through `claude attach`.
-export function showsAgent(pane: Pane, agent: Agent): boolean {
-  if (agent.pid !== undefined && pane.pid === agent.pid) return true;
-  const target = pane.args?.match(/^\S*claude attach (\S+)/)?.[1];
-  if (target === undefined) return false;
-  return target === agent.id || target === agent.name || (agent.sessionId?.startsWith(target) ?? false);
-}
 
 export function findAgent(agents: Agent[], query: string): Agent | undefined {
   return (
@@ -71,28 +30,12 @@ export function findAgent(agents: Agent[], query: string): Agent | undefined {
   );
 }
 
-// In the order the picker lists them.
-const GROUPS = ["waiting", "working", "failed", "idle", "done"] as const;
-export type Group = (typeof GROUPS)[number];
-
-export interface Status {
-  group: Group;
-  text: string;
-}
-
-export function statusOf(agent: Agent): Status {
-  if (agent.status === "waiting" || agent.state === "blocked") {
-    return { group: "waiting", text: agent.waitingFor === undefined ? "needs input" : `needs input: ${agent.waitingFor}` };
-  }
-  if (agent.state === "failed") return { group: "failed", text: "failed" };
-  if (agent.state === "working" || agent.status === "busy") return { group: "working", text: "working" };
-  if (agent.state === "done" || agent.state === "stopped") return { group: "done", text: agent.state };
-  return { group: "idle", text: "idle" };
+function rank(agent: Agent): number {
+  return GROUPS.indexOf(statusOf(agent).group);
 }
 
 // Background sessions, and interactive ones a Rex pane shows, with the ones waiting on you first.
 export function candidates(agents: Agent[], panes: Pane[]): Agent[] {
-  const rank = (a: Agent) => GROUPS.indexOf(statusOf(a).group);
   return agents
     .filter((a) => a.kind === "background" || panes.some((p) => showsAgent(p, a)))
     .toSorted((a, b) => rank(a) - rank(b) || (a.name ?? "").localeCompare(b.name ?? ""));
@@ -133,41 +76,6 @@ export function homeSession(repo: string, panes: Pane[], fallback: string | unde
   if (labeled !== undefined) return labeled.session;
   const inside = panes.find((p) => p.cwd === repo || p.cwd?.startsWith(repo + sep));
   return inside?.session ?? fallback;
-}
-
-export async function listAgents(): Promise<Agent[]> {
-  const out = await $`claude agents --json --all`.text();
-  return z.array(Agent).parse(JSON.parse(out));
-}
-
-export async function listPanes(): Promise<Pane[]> {
-  const { sessions } = Sessions.parse(JSON.parse(await $`rex ls --json`.text()));
-  const perSession = await Promise.all(sessions.map(({ session_id, label }) => sessionPanes(session_id, label)));
-  return withArgs(perSession.flat());
-}
-
-async function sessionPanes(session: string, label: string): Promise<Pane[]> {
-  const view = View.parse(JSON.parse(await $`rex api call -s ${session} session.view`.text()));
-  const blocks = view.windows.flatMap((w) => w.layers.flatMap((l) => l.blocks.map((b) => ({ window: w.window_id, block: b.block_id }))));
-  return Promise.all(
-    blocks.map(async ({ window, block }) => {
-      const call = await $`rex block call -s ${session} -b ${block} process`.nothrow().quiet();
-      const fg = call.exitCode === 0 ? Process.parse(JSON.parse(call.stdout.toString())).foreground : undefined;
-      return { session, label, window, block, pid: fg?.pid, cwd: fg?.cwd };
-    }),
-  );
-}
-
-async function withArgs(panes: Pane[]): Promise<Pane[]> {
-  const pids = panes.flatMap((p) => (p.pid === undefined ? [] : [p.pid]));
-  if (pids.length === 0) return panes;
-  const out = await $`ps -o pid=,args= -p ${pids.join(",")}`.nothrow().text();
-  const args = new Map<number, string>();
-  for (const line of out.split("\n")) {
-    const match = line.match(/^\s*(\d+)\s+(.*)$/);
-    if (match) args.set(Number(match[1]), match[2]);
-  }
-  return panes.map((p) => ({ ...p, args: p.pid === undefined ? undefined : args.get(p.pid) }));
 }
 
 async function repoRoot(cwd: string): Promise<string> {
@@ -254,7 +162,7 @@ async function attach(placement: Placement, request: Attach): Promise<Unread | u
 
 async function findQueried(agents: Agent[], query: string | undefined): Promise<Agent | undefined> {
   if (query === undefined) {
-    await log("error", "usage: rex-claude-attach <id|name> [--as tab|pane|float] [--beside BLOCK] [--no-focus] | --list");
+    await log("error", USAGE);
     return undefined;
   }
   const agent = findAgent(agents, query);
@@ -277,17 +185,25 @@ async function bringUp(agent: Agent, panes: Pane[], placement: Placement, focus:
   if (!focus && created !== undefined) await markUnread(created);
 }
 
+const USAGE = "usage: claude attach <id|name> [--as tab|pane|float] [--beside BLOCK] [--no-focus] | items | list";
+
+const Command = z.enum(["attach", "items", "list"]);
+
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     options: {
-      list: { type: "boolean" },
       "no-focus": { type: "boolean" },
       as: { type: "string" },
       beside: { type: "string" },
     },
     allowPositionals: true,
   });
+  const command = Command.safeParse(positionals[0]);
+  if (!command.success) {
+    await log("error", USAGE);
+    return 2;
+  }
   const chosen = values.as === undefined ? undefined : Placement.safeParse(values.as);
   if (chosen?.success === false) {
     await log("error", `--as takes tab, pane, or float, not ${values.as}`);
@@ -295,11 +211,13 @@ export async function main(argv: string[]): Promise<number> {
   }
   try {
     const [agents, panes] = await Promise.all([listAgents(), listPanes()]);
-    if (values.list) {
-      console.log(JSON.stringify(items(candidates(agents, panes), panes, homedir())));
+    if (command.data !== "attach") {
+      const offered = candidates(agents, panes);
+      const out = command.data === "items" ? items(offered, panes, homedir()) : compact(offered, panes, homedir());
+      console.log(JSON.stringify(out));
       return 0;
     }
-    const agent = await findQueried(agents, positionals[0]);
+    const agent = await findQueried(agents, positionals[1]);
     if (agent === undefined) return 1;
     const beside = panes.find((p) => p.block === (values.beside ?? process.env.REX_BLOCK));
     await bringUp(agent, panes, chosen?.data ?? "tab", !values["no-focus"], beside);
