@@ -4,6 +4,8 @@ local config_dir = debug.getinfo(1, "S").source:match("^@?(.*)/")
 -- The server's config path is fixed at startup, so `mise run rex:try` swaps
 -- configs by naming another init.lua here.
 local function tried_config()
+  -- rex:try checks a worktree's config while another trial may be loaded.
+  if os.getenv("REX_TRY_IGNORE") then return nil end
   local pointer = io.open(os.getenv("HOME") .. "/.local/state/rex-try/config")
   if not pointer then return nil end
   local path = pointer:read("*l")

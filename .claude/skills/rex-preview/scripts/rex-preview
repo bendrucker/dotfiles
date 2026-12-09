@@ -1,0 +1,55 @@
+#!/usr/bin/env bun
+import { parseArgs } from "node:util";
+import { resolve } from "node:path";
+import { draw } from "./drawing.ts";
+import { clientArgs, startIsolated, stopIsolated } from "./isolated.ts";
+import { parseScene, recordScene, shownPrompt } from "./scene.ts";
+
+const USAGE = `usage: rex-preview <draw|record> <scene.json> [-o out.png] [--worktree dir]
+       rex-preview server <start|stop> [--worktree dir]
+
+  draw          a drawing of the prompt, marked as one
+  record        print the prompt the scene shows, as JSON
+  server start  run a Rex server with the worktree's config on a socket under tmp/
+  server stop   stop it and remove its state
+`;
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    out: { type: "string", short: "o" },
+    worktree: { type: "string" },
+  },
+});
+
+const [command, scenePath] = positionals;
+const worktree = resolve(values.worktree ?? ".");
+
+if (command === "server" && scenePath === "start") {
+  const iso = await startIsolated(worktree).catch((error: unknown) => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(1);
+  });
+  process.stdout.write(`${JSON.stringify({ endpoint: iso.endpoint, rex: clientArgs(iso).join(" "), log: `${iso.dir}/server.log` })}\n`);
+  process.exit(0);
+}
+if (command === "server" && scenePath === "stop") {
+  await stopIsolated(worktree);
+  process.stdout.write(`stopped the isolated server and removed ${worktree}/tmp/rex-isolated\n`);
+  process.exit(0);
+}
+if (!command || !scenePath || !["draw", "record"].includes(command)) {
+  process.stderr.write(USAGE);
+  process.exit(64);
+}
+
+const scene = parseScene(await Bun.file(scenePath).json());
+const shown = shownPrompt(scene, await recordScene(scene, worktree));
+
+if (command === "record") {
+  process.stdout.write(`${JSON.stringify(shown, null, 2)}\n`);
+} else {
+  const out = resolve(values.out ?? `${scenePath.replace(/\.json$/, "")}.png`).replace(/(\.drawing)?\.png$/, ".drawing.png");
+  await draw(shown, out);
+  process.stdout.write(`${JSON.stringify({ kind: "drawing", path: out })}\n`);
+}
