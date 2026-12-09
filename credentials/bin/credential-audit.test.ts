@@ -178,6 +178,18 @@ describe("reporting", () => {
     expect(verdicts(runAudit().stdout)["~/.ssh/id_unreadable"]).toBe("unreadable");
   });
 
+  test.each<{ name: string; body: string; expected: Record<string, string> }>([
+    { name: "passes it when passphrased", body: "b3BlbnNzaC1r", expected: {} },
+    {
+      name: "names it when unencrypted",
+      body: UNENCRYPTED_MARKER,
+      expected: { "~/.ssh/agent_signing_ed25519": "unencrypted" },
+    },
+  ])("agent signing key: $name", ({ body, expected }) => {
+    credential("home/.ssh/agent_signing_ed25519", pem("OPENSSH", body));
+    expect(verdicts(runAudit().stdout)).toEqual(expected);
+  });
+
   test("leaves the public half of a key alone", () => {
     credential("home/.ssh/id_ed25519.pub", "ssh-ed25519 AAAAC3Nza someone\n");
     expect(runAudit().stdout).toBe("");
