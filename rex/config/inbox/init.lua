@@ -16,14 +16,29 @@ local function inbox_url(ctx, via)
   return (r.stdout:gsub("%s+$", ""))
 end
 
+local function open(ctx, via)
+  rex.client.queue("client.url.open", { url = inbox_url(ctx, via) })
+end
+
 rex.action{
   name = "plannotator_inbox_open",
   title = "Open Plannotator Inbox",
-  description = "Open the Plannotator Inbox in this device's browser.",
+  description = "Open the Plannotator Inbox in this device's browser. Another device opens the Mac's port through Rex.",
   category = "Browser",
-  keywords = "plannotator inbox messages questions agents browser link safari url open",
+  keywords = "plannotator inbox messages questions agents browser link url open",
   args = { via = "string?" },
   run = function(ctx, args)
-    rex.client.queue("client.url.open", { url = inbox_url(ctx, args.via or "forward") })
+    open(ctx, args.via or "forward")
+  end,
+}
+
+rex.action{
+  name = "plannotator_inbox_open_tailnet",
+  title = "Open Plannotator Inbox over Tailnet",
+  description = "Open the Plannotator Inbox at its tailnet address, which an iPad opens in Safari. This Mac still opens localhost.",
+  category = "Browser",
+  keywords = "plannotator inbox messages questions agents browser link safari tailscale tailnet url open",
+  run = function(ctx)
+    open(ctx, "tailnet")
   end,
 }
