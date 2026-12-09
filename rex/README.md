@@ -66,7 +66,7 @@ Replies go through a Rex action, which finds the review's window from its state,
 
 ## Browser
 
-Run **Open Browser** from the command palette to open [terminal-browser](https://terminal-browser.com) in a split to the right of the focused pane. When a browser is already open beside that pane, it opens a tab there instead. `terminal-browser:install` installs it and upgrades it on every install, which restarts any browser that is open.
+Run **Open Browser** from the command palette to open [terminal-browser](https://terminal-browser.com) in a split to the right of the focused pane. When a browser is already open beside that pane, it opens a tab there instead. `terminal-browser:install` installs it and upgrades it on every install, which restarts any browser that is open. The action lives in the `config/browser/` plugin.
 
 ## Plannotator Inbox
 
