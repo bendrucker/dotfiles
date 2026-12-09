@@ -167,7 +167,8 @@ async function githubPrs(exec: Exec, repo: Repo, slug: string): Promise<Request[
 }
 
 async function gitlabMrs(exec: Exec, repo: Repo, slug: string): Promise<Request[]> {
-  const out = await output(exec, ["glab", "mr", "list", "-R", slug, "-F", "json", "-P", "50"]);
+  const project = repo.hostname === undefined ? slug : `${repo.hostname}/${slug}`;
+  const out = await output(exec, ["glab", "mr", "list", "-R", project, "-F", "json", "-P", "50"]);
   return z.array(GlabMr).parse(json(out)).map((mr) => ({
     repo: repo.ref,
     kind: "mr",

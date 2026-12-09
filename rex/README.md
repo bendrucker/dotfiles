@@ -98,7 +98,7 @@ name = "Platform"                        # optional label for the source's items
 
 `name`, `path`, `description`, and `order` keep the meaning the dispatch plugin's reader gives them.
 
-`repos` lists where the project's work happens. An entry is an `owner/name` slug or a path starting with `~`, `.`, or `/`. A slug with more than two segments is a GitLab subgroup, and its checkout is `$PROJECTS/<slug>` when that exists. A path takes its slug and forge from its `origin` remote. A project can leave `repos` empty.
+`repos` lists where the project's work happens. An entry is an `owner/name` slug or a path starting with `~`, `.`, or `/`. A slug with more than two segments is a GitLab subgroup, and its checkout is `$PROJECTS/<slug>` when that exists. Prefix a slug with its host, as in `gitlab.com/group/api` or `git.example.com/group/api`, to name a two-segment GitLab project or a self-hosted one. Any host but `github.com` is GitLab. A path takes its slug and forge from its `origin` remote. A project can leave `repos` empty.
 
 `[[session.source]]` tables point at containers of candidate work. `provider` and `type` are separate fields, and `id` names the container:
 

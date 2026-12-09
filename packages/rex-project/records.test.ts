@@ -85,6 +85,9 @@ describe("repoFromRef", () => {
     { name: "a slug with a checkout", ref: "acme/api", checkout: ["home", "src", "acme", "api"] },
     { name: "a slug without one", ref: "acme/web" },
     { name: "a GitLab subgroup slug", ref: "group/sub/lint" },
+    { name: "a gitlab.com-qualified slug", ref: "gitlab.com/group/api", checkout: ["home", "src", "group", "api"] },
+    { name: "a self-hosted GitLab slug", ref: "git.acme.dev/group/api" },
+    { name: "a github.com-qualified slug", ref: "github.com/acme/web" },
     { name: "a home-relative path", ref: "~/elsewhere" },
     { name: "an absolute path", ref: "/opt/repo" },
   ])("$name", ({ ref, checkout }) => {

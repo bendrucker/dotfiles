@@ -46,6 +46,8 @@ export interface Repo {
   /** The forge project path, when the entry is a slug or its checkout has a GitHub or GitLab origin. */
   slug?: string;
   host?: Host;
+  /** The forge's hostname, when the entry gives one other than github.com or gitlab.com. */
+  hostname?: string;
   /** The local checkout, when one exists. */
   path?: string;
 }
@@ -99,8 +101,19 @@ function isPathRef(ref: string): boolean {
 /** A `repos` entry with what can be known without running anything: a slug's host and its checkout under $PROJECTS. */
 export function repoFromRef(ref: string, env: Environment): Repo {
   if (isPathRef(ref)) return { ref, path: canonical(expandHome(ref, env.home)) };
-  const checkout = join(env.projects, ref);
-  return { ref, slug: ref, host: slugHost(ref), ...(existsSync(checkout) ? { path: canonical(checkout) } : {}) };
+  const forge = qualifiedForge(ref);
+  const checkout = join(env.projects, forge.slug);
+  return { ref, ...forge, ...(existsSync(checkout) ? { path: canonical(checkout) } : {}) };
+}
+
+// A first segment with a dot is a hostname: github.com is GitHub and any other
+// host is GitLab, which names a two-segment GitLab project or a self-hosted one.
+function qualifiedForge(ref: string): { slug: string; host: Host; hostname?: string } {
+  const [first, ...rest] = ref.split("/");
+  if (!first.includes(".") || rest.length < 2) return { slug: ref, host: slugHost(ref) };
+  const slug = rest.join("/");
+  if (first === "github.com") return { slug, host: "github" };
+  return { slug, host: "gitlab", ...(first === "gitlab.com" ? {} : { hostname: first }) };
 }
 
 function describeIssues(error: z.ZodError): string {
