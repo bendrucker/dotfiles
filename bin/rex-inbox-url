@@ -1,0 +1,60 @@
+#!/usr/bin/env bun
+//
+// Print the Plannotator Inbox address for a Rex client, starting the Inbox in
+// the background when it isn't running. Every client gets the localhost
+// address, which an app on another device forwards to this machine. With
+// --via tailnet, a client on another device gets the Inbox's tailnet address.
+//
+//   rex-inbox-url [--client ID] [--via forward|tailnet]
+//
+// --client defaults to $REX_CLIENT.
+
+import { parseArgs } from "node:util";
+import { $ } from "bun";
+import { z } from "zod";
+
+const Via = z.enum(["forward", "tailnet"]);
+export type Via = z.infer<typeof Via>;
+
+const Status = z.object({ url: z.string(), tailnet_url: z.string().nullish() });
+export type Status = z.infer<typeof Status>;
+
+const Clients = z.object({
+  clients: z.array(z.object({ client_id: z.string(), principal: z.object({ transport: z.string() }).optional() })),
+});
+
+export function chooseUrl(status: Status, remote: boolean, via: Via): string {
+  if (remote && via === "tailnet" && status.tailnet_url) return status.tailnet_url;
+  return status.url;
+}
+
+// A client on this machine connects over the server's Unix socket.
+export function isRemote(clients: unknown, id: string): boolean {
+  const client = Clients.parse(clients).clients.find((c) => c.client_id === id);
+  if (!client) throw new Error(`no Rex client ${id}`);
+  return client.principal?.transport !== "unix";
+}
+
+async function inboxStatus(): Promise<Status> {
+  let status = await $`plannotator inbox status --json`.nothrow().quiet();
+  if (status.exitCode !== 0) {
+    await $`plannotator inbox --background`.quiet();
+    status = await $`plannotator inbox status --json`.quiet();
+  }
+  return Status.parse(JSON.parse(status.stdout.toString()));
+}
+
+async function main(): Promise<void> {
+  const { values } = parseArgs({
+    options: { client: { type: "string" }, via: { type: "string", default: "forward" } },
+  });
+  const via = Via.parse(values.via);
+  const client = values.client ?? process.env.REX_CLIENT;
+  const [status, remote] = await Promise.all([
+    inboxStatus(),
+    client ? $`rex client ls --json`.json().then((clients: unknown) => isRemote(clients, client)) : false,
+  ]);
+  console.log(chooseUrl(status, remote, via));
+}
+
+if (import.meta.main) await main();
