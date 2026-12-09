@@ -7,8 +7,10 @@
 //   claude attach <id|name> [--as tab|pane|float] [--beside BLOCK] [--no-focus]
 //   claude items
 //   claude list
+//   claude table
 //
-// items prints the attach picker's rows, and list the same sessions as compact data.
+// items prints the attach picker's rows, list the same sessions as compact data,
+// and table as text for a person.
 
 import { homedir } from "node:os";
 import { basename, dirname, sep } from "node:path";
@@ -18,6 +20,7 @@ import { z } from "zod";
 import { log } from "#gum";
 import { type Agent, GROUPS, type Group, listAgents, listPanes, type Pane, showsAgent, statusOf } from "#rex-claude/sessions";
 import { compact } from "./list";
+import { table } from "./table";
 
 const NewWindow = z.object({ window_id: z.string() });
 
@@ -185,20 +188,45 @@ async function bringUp(agent: Agent, panes: Pane[], placement: Placement, focus:
   if (!focus && created !== undefined) await markUnread(created);
 }
 
-const USAGE = "usage: claude attach <id|name> [--as tab|pane|float] [--beside BLOCK] [--no-focus] | items | list";
+const USAGE = "usage: claude attach <id|name> [--as tab|pane|float] [--beside BLOCK] [--no-focus] | items | list | table";
 
-const Command = z.enum(["attach", "items", "list"]);
+const Command = z.enum(["attach", "items", "list", "table"]);
 
-export async function main(argv: string[]): Promise<number> {
-  const { values, positionals } = parseArgs({
+type Parsed = ReturnType<typeof parse>;
+
+function parse(argv: string[]) {
+  return parseArgs({
     args: argv,
     options: {
+      help: { type: "boolean", short: "h" },
       "no-focus": { type: "boolean" },
       as: { type: "string" },
       beside: { type: "string" },
     },
     allowPositionals: true,
   });
+}
+
+function render(command: "items" | "list" | "table", agents: Agent[], panes: Pane[]): string {
+  const offered = candidates(agents, panes);
+  if (command === "items") return JSON.stringify(items(offered, panes, homedir()));
+  const data = compact(offered, panes, homedir());
+  return command === "list" ? JSON.stringify(data) : table(data.sessions, process.stdout.columns ?? 120).trimEnd();
+}
+
+export async function main(argv: string[]): Promise<number> {
+  let parsed: Parsed;
+  try {
+    parsed = parse(argv);
+  } catch (error) {
+    await log("error", `${error instanceof Error ? error.message : String(error)}\n${USAGE}`);
+    return 2;
+  }
+  const { values, positionals } = parsed;
+  if (values.help) {
+    console.log(USAGE);
+    return 0;
+  }
   const command = Command.safeParse(positionals[0]);
   if (!command.success) {
     await log("error", USAGE);
@@ -212,9 +240,7 @@ export async function main(argv: string[]): Promise<number> {
   try {
     const [agents, panes] = await Promise.all([listAgents(), listPanes()]);
     if (command.data !== "attach") {
-      const offered = candidates(agents, panes);
-      const out = command.data === "items" ? items(offered, panes, homedir()) : compact(offered, panes, homedir());
-      console.log(JSON.stringify(out));
+      console.log(render(command.data, agents, panes));
       return 0;
     }
     const agent = await findQueried(agents, positionals[1]);

@@ -259,10 +259,17 @@ describe("main", () => {
   test.each<{ name: string; args: string[] }>([
     { name: "no command", args: [] },
     { name: "an unknown command", args: ["detach"] },
+    { name: "an unknown option", args: ["list", "--bogus"] },
   ])("prints usage for $name", ({ args }) => {
     const result = cli(...args);
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("usage: claude attach");
+  });
+
+  test("--help prints usage and exits 0", () => {
+    const result = cli("--help");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("usage: claude attach");
   });
 
   test("fails on an unknown session", () => {

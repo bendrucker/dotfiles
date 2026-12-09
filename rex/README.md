@@ -94,7 +94,7 @@ Picking a session focuses the pane already showing it. Otherwise a second picker
 | Split | A pane split to the right of the pane you ran the action from |
 | Float | A floating pane over that tab |
 
-`rex do claude` prints the sessions the picker offers as JSON, with each one's status, directory, and the Rex pane showing it. `config/claude/claude attach <id|name>` attaches from a shell, with `--as tab|pane|float` in place of the second picker. `--no-focus` leaves focus where it is and marks the session's tab or pane unread, so a background session that needs you shows in Activity without pulling you to it.
+`rex do claude` prints the sessions the picker offers as JSON, with each one's status, directory, and the Rex pane showing it. `config/claude/claude table` prints them as a table, waiting ones first. `config/claude/claude attach <id|name>` attaches from a shell, with `--as tab|pane|float` in place of the second picker. `--no-focus` leaves focus where it is and marks the session's tab or pane unread, so a background session that needs you shows in Activity without pulling you to it.
 
 ### Known Rex Bugs
 
