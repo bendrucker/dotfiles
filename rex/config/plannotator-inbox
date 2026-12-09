@@ -56,4 +56,5 @@ if [[ -n $2 ]]; then
     done
   } &>/dev/null &!
 fi
-terminal-browser open "$url" || hold $?
+# The zoom helper is the only agent here, so its blue glow is noise.
+TERMINAL_BROWSER_NO_AGENT_INDICATOR=1 terminal-browser open "$url" || hold $?
