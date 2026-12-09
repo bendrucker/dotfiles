@@ -23,6 +23,7 @@
     "#plugins": "./packages/plugins.ts",
     "#program-status": "./packages/program-status.ts",
     "#trace/*": "./packages/trace/*.ts",
-    "#forges": "./packages/forges.ts"
+    "#forges": "./packages/forges.ts",
+    "#rex-project/*": "./packages/rex-project/*.ts"
   }
 }
