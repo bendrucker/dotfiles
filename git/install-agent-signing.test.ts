@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot, run, sandbox, type Sandbox } from "#harness";
 
@@ -35,12 +35,19 @@ esac`,
     `while [ $# -gt 0 ]; do case "$1" in -f) f="$2"; shift ;; -C) c="$2"; shift ;; -N) n="$2"; shift ;; esac; shift; done
 echo "PRIVATE KEY" > "$f"; echo "${key} $c" > "$f.pub"; echo "$c" >> "\${0%/bin/*}/keygen.log"; echo "$n" > "\${0%/bin/*}/passphrase"`,
   );
-  box.stub("ssh-agent", 'exec "$@"');
-  // Logs whether SSH_ASKPASS answered with the passphrase the key was made with.
+  // Keeps the one stored password in a file. SECURITY_REFUSE drops the store
+  // as a refusing keychain would, and SECURITY_FIND_STATUS makes every lookup
+  // exit as a locked keychain does.
   box.stub(
-    "ssh-add",
-    `[ "$("$SSH_ASKPASS")" = "$(cat "\${0%/bin/*}/passphrase")" ] && match=passphrase
-echo "$SSH_ASKPASS_REQUIRE $1 $2 \${3##*/} $match" >> "\${0%/bin/*}/ssh-add.log"; exit "\${SSH_ADD_STATUS:-0}"`,
+    "security",
+    `dir="\${0%/bin/*}"
+case "$1" in
+  -i) read -r line; echo "$line" >> "$dir/security.log"; [ -n "$SECURITY_REFUSE" ] || echo "\${line##* -w }" > "$dir/keychain" ;;
+  find-generic-password)
+    [ -z "$SECURITY_FIND_STATUS" ] || exit "$SECURITY_FIND_STATUS"
+    [ -f "$dir/keychain" ] || exit 44
+    case "$*" in *" -w") cat "$dir/keychain" ;; esac ;;
+esac`,
   );
 });
 
@@ -70,7 +77,11 @@ describe("install-agent-signing", () => {
     expect(agent("url.https://gitlab.com/.insteadOf")).toBe("git@gitlab.com:\nssh://git@gitlab.com/");
     expect(box.read("keygen.log")).toBe("studio\n");
     expect(box.read("passphrase").trim()).toHaveLength(43);
-    expect(box.read("ssh-add.log")).toBe("force -q --apple-use-keychain agent_signing_ed25519 passphrase\n");
+    const passphrase = box.read("passphrase").trim();
+    expect(box.read("keychain").trim()).toBe(passphrase);
+    expect(box.read("security.log")).toBe(
+      `add-generic-password -U -s agent-signing -a "${box.path(".ssh/agent_signing_ed25519")}" -l "Agent signing key" -w ${passphrase}\n`,
+    );
     expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\n`);
     expect(box.read("gh.log")).toBe(`ssh-key add - --type signing --title Git Signing (Studio, studio) ${key}\n`);
     expect(box.read("glab.log")).toBe(
@@ -112,6 +123,23 @@ describe("install-agent-signing", () => {
     expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\n`);
   });
 
+  test("replaces a key whose passphrase is not in the keychain", () => {
+    install();
+    rmSync(box.path("keychain"));
+    const r = install();
+    expect(r.status).toBe(0);
+    expect(r.stderr.trim()).toBe("The agent signing key has no passphrase in the keychain; replacing it");
+    expect(box.read("keygen.log")).toBe("studio\nstudio\n");
+    expect(box.read("keychain").trim()).toBe(box.read("passphrase").trim());
+  });
+
+  test("keeps the key when the keychain cannot be read", () => {
+    install();
+    const r = install({ SECURITY_FIND_STATUS: "36" });
+    expect(r.status).toBe(0);
+    expect(box.read("keygen.log")).toBe("studio\n");
+  });
+
   test("replaces a plus tag already in the address", () => {
     box.write("gitconfig", "[user]\n  email = me+mail@example.com\n[dotfiles]\n  agentTag = studio\n");
     install();
@@ -124,7 +152,7 @@ describe("install-agent-signing", () => {
   });
 
   test("removes the key it made when the keychain refuses the passphrase", () => {
-    const r = install({ SSH_ADD_STATUS: "1" });
+    const r = install({ SECURITY_REFUSE: "1" });
     expect(r.status).toBe(0);
     expect(r.stderr.trim()).toBe("Could not store the agent signing passphrase in the keychain; skipping agent signing setup");
     expect(existsSync(box.path(".ssh/agent_signing_ed25519"))).toBe(false);
