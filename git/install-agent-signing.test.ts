@@ -17,14 +17,14 @@ beforeEach(() => {
     "glab",
     `case "$1" in
   auth) exit "\${GLAB_AUTH:-0}" ;;
-  api) cat "\${0%/bin/*}/glab-emails.json" ;;
+  api) [ -z "$GLAB_EMAILS_STATUS" ] || exit "$GLAB_EMAILS_STATUS"; cat "\${0%/bin/*}/glab-emails.json" ;;
   *) echo "$GITLAB_HOST $* $(cat)" >> "\${0%/bin/*}/glab.log"; exit "\${GLAB_STATUS:-0}" ;;
 esac`,
   );
   box.stub(
     "gh",
     `case "$1" in
-  api) printf '%s\\n' "\${GH_EMAILS:-me+studio@example.com}" ;;
+  api) [ -z "$GH_EMAILS_STATUS" ] || exit "$GH_EMAILS_STATUS"; printf '%s\\n' "\${GH_EMAILS:-me+studio@example.com}" ;;
   *) echo "$* $(cat)" >> "\${0%/bin/*}/gh.log"; exit "\${GH_STATUS:-0}" ;;
 esac`,
   );
@@ -146,9 +146,40 @@ describe("install-agent-signing", () => {
     expect(agent("committer.email")).toBe("me+studio@example.com");
   });
 
-  test("names the address GitHub has not verified", () => {
-    const r = install({ GH_EMAILS: "me@example.com" });
-    expect(r.stderr).toContain("until GitHub verifies me+studio@example.com");
+  test.each<{ name: string; env?: Record<string, string>; glabEmails?: string; stderr: string }>([
+    { name: "stays quiet when both forges verify the address", stderr: "" },
+    {
+      name: "names the address GitHub has not verified",
+      env: { GH_EMAILS: "me@example.com" },
+      stderr: "Agent commits show as unverified until GitHub verifies me+studio@example.com: https://github.com/settings/emails",
+    },
+    {
+      name: "says when it cannot read the GitHub email list",
+      env: { GH_EMAILS_STATUS: "1" },
+      stderr:
+        "Could not check whether GitHub verified me+studio@example.com. Grant the scope with gh auth refresh -h github.com -s user, or check https://github.com/settings/emails",
+    },
+    {
+      name: "names the address GitLab has not confirmed",
+      glabEmails: '[{"email":"me+studio@example.com","confirmed_at":null}]',
+      stderr:
+        "Agent commits show as unverified until GitLab confirms me+studio@example.com: https://gitlab.com/-/user_settings/profile/emails",
+    },
+    {
+      name: "says when it cannot read the GitLab email list",
+      env: { GLAB_EMAILS_STATUS: "1" },
+      stderr: "Could not check whether GitLab confirmed me+studio@example.com. Check https://gitlab.com/-/user_settings/profile/emails",
+    },
+    {
+      name: "says when the GitLab email list is not the expected shape",
+      glabEmails: '{"message":"403 Forbidden"}',
+      stderr: "Could not check whether GitLab confirmed me+studio@example.com. Check https://gitlab.com/-/user_settings/profile/emails",
+    },
+  ])("$name", ({ env, glabEmails, stderr }) => {
+    if (glabEmails) box.write("glab-emails.json", glabEmails);
+    const r = install(env);
+    expect(r.status).toBe(0);
+    expect(r.stderr.trim()).toBe(stderr);
   });
 
   test("removes the key it made when the keychain refuses the passphrase", () => {
@@ -165,12 +196,6 @@ describe("install-agent-signing", () => {
     expect(r.status).toBe(0);
     expect(r.stderr).toContain("gh auth refresh -h github.com -s admin:ssh_signing_key");
     expect(r.stderr).toContain(`echo '${key}' | gh ssh-key add - --type signing`);
-  });
-
-  test("names the address GitLab has not confirmed", () => {
-    box.write("glab-emails.json", '[{"email":"me+studio@example.com","confirmed_at":null}]');
-    const r = install();
-    expect(r.stderr).toContain("until GitLab confirms me+studio@example.com");
   });
 
   test("prints the command to run when GitLab refuses the key", () => {
