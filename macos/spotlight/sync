@@ -11,7 +11,7 @@
 emulate -L zsh
 setopt err_exit no_unset pipe_fail extended_glob
 
-list=$1 home=${2:a}
+list=$1 home=${2:A}
 plist=${SPOTLIGHT_VOLUME_CONFIGURATION:-/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist}
 # The entries this script added. Others came from System Settings and stay.
 state=${SPOTLIGHT_SYNC_STATE:-/var/db/dotfiles-spotlight-exclusions}

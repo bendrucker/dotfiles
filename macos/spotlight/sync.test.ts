@@ -2,7 +2,7 @@
 // path per line, so no test touches Spotlight's real plist.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { run, sandbox, type Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
@@ -18,7 +18,7 @@ case "$1" in
   -insert)
     if [ "$3" = -array ]; then : > "$f"; else echo "$4" >> "$f"; fi ;;
   -remove)
-    sed -i "$(( $(echo "$2" | cut -d. -f2) + 1 ))d" "$f" ;;
+    sed "$(( $(echo "$2" | cut -d. -f2) + 1 ))d" "$f" > "$f.new" && mv "$f.new" "$f" ;;
 esac
 `;
 
@@ -27,7 +27,8 @@ let home: string;
 
 beforeEach(() => {
   box = sandbox("spotlight");
-  home = box.mkdir("home");
+  // The script resolves symlinks in the home path, and macOS puts temp dirs under the /tmp link.
+  home = realpathSync(box.mkdir("home"));
   box.mkdir("home", ".cache");
   box.mkdir("home", "Library", "Caches");
   box.mkdir("home", "src");
@@ -39,8 +40,8 @@ afterEach(() => {
   box.remove();
 });
 
-function sync(list: string[] | null, exclusions: string[] | null = []): ReturnType<typeof run> {
-  if (exclusions) box.write("exclusions", exclusions.map((line) => `${line}\n`).join(""));
+function sync(list: string[] | null, initial: string[] | null = []): ReturnType<typeof run> {
+  if (initial) box.write("exclusions", initial.map((line) => `${line}\n`).join(""));
   const listFile = box.path("list.txt");
   if (list) box.write("list.txt", list.map((line) => `${line}\n`).join(""));
   return run(["zsh", script, listFile, home], {
