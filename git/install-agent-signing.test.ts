@@ -56,12 +56,23 @@ afterEach(() => box.remove());
 function install(env: Record<string, string> = {}) {
   return run([script], {
     path: [box.bin],
-    env: { HOME: box.dir, XDG_CONFIG_HOME: box.path("config"), GIT_CONFIG_GLOBAL: box.path("gitconfig"), ...env },
+    env: {
+      HOME: box.dir,
+      XDG_CONFIG_HOME: box.path("config"),
+      XDG_STATE_HOME: box.path("state"),
+      CLAUDE_REPO_HOME: box.path("no-claude-repo"),
+      GIT_CONFIG_GLOBAL: box.path("gitconfig"),
+      ...env,
+    },
   });
 }
 
+const fragment = "config/claude/settings.d/git-agent.json";
+
+// Reads the values a GIT_CONFIG_* env gives a key, the way git itself does.
 function agent(name: string) {
-  return run(["git", "config", "--file", box.path("config/git/config.agent"), "--get-all", name]).stdout.trim();
+  const { env } = JSON.parse(box.read(fragment));
+  return run(["git", "config", "--get-all", name], { env: { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", ...env } }).stdout.trim();
 }
 
 describe("install-agent-signing", () => {
@@ -89,29 +100,35 @@ describe("install-agent-signing", () => {
     );
   });
 
-  test("keeps each org identity's own address as committer in its repos", () => {
-    box.write(
-      "gitconfig",
-      `[user]\n  name = Me\n  email = me@example.com\n[dotfiles]\n  agentTag = studio\n[include]\n  path = ${box.path("config/git/config.local")}\n`,
-    );
-    box.write("config/git/config.local", `[includeIf "gitdir:${box.path("work")}/"]\n  path = work.gitconfig\n`);
-    box.write("config/git/work.gitconfig", "[user]\n  email = me@work.example\n");
+  test("hands the entries to a Claude Code session as GIT_CONFIG_* without an include", () => {
     install();
-    const committer = (cwd: string) =>
-      run(["git", "var", "GIT_COMMITTER_IDENT"], {
-        cwd,
-        env: {
-          HOME: box.dir,
-          GIT_CONFIG_GLOBAL: box.path("gitconfig"),
-          GIT_CONFIG_COUNT: "1",
-          GIT_CONFIG_KEY_0: "include.path",
-          GIT_CONFIG_VALUE_0: box.path("config/git/config.agent"),
-        },
-      }).stdout.split(">")[0];
-    for (const dir of ["work/app", "personal/app"]) run(["git", "init", "-q", box.mkdir(dir)]);
-    expect(committer(box.path("work/app"))).toEndWith("<me@work.example");
-    expect(committer(box.path("personal/app"))).toEndWith("<me+studio@example.com");
-    expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\nme@work.example ${key}\n`);
+    const { env } = JSON.parse(box.read("config/claude/settings.d/git-agent.json"));
+    expect(Object.values(env)).not.toContain("include.path");
+    run(["git", "init", "-q", box.mkdir("repo")]);
+    const r = run(["git", "config", "--show-scope", "--get-regexp", String.raw`^(committer|user|commit|tag|gpg|url)\.`], {
+      cwd: box.path("repo"),
+      env: { HOME: box.dir, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", ...env },
+    });
+    expect(r.stdout).toMatchInlineSnapshot(`
+      "command	committer.email me+studio@example.com
+      command	user.signingkey key::ssh-ed25519 AAAAagent
+      command	commit.gpgsign true
+      command	tag.gpgsign true
+      command	gpg.ssh.program git-agent-sign
+      command	url.https://github.com/.insteadof git@github.com:
+      command	url.https://github.com/.insteadof ssh://git@github.com/
+      command	url.https://gitlab.com/.insteadof git@gitlab.com:
+      command	url.https://gitlab.com/.insteadof ssh://git@gitlab.com/
+      "
+    `);
+  });
+
+  test("regenerates the Claude Code local settings with the agent env", () => {
+    box.mkdir("claude-repo/user");
+    install({ CLAUDE_REPO_HOME: box.path("claude-repo") });
+    const local = JSON.parse(box.read("state/claude/local-settings.json"));
+    expect(local.env.GIT_CONFIG_KEY_0).toBe("committer.email");
+    expect(local.env.GIT_CONFIG_VALUE_0).toBe("me+studio@example.com");
   });
 
   test("keeps the key and registers it once across runs", () => {
@@ -157,7 +174,7 @@ describe("install-agent-signing", () => {
     expect(r.stderr.trim()).toBe("Could not store the agent signing passphrase in the keychain; skipping agent signing setup");
     expect(existsSync(box.path(".ssh/agent_signing_ed25519"))).toBe(false);
     expect(existsSync(box.path(".ssh/agent_signing_ed25519.pub"))).toBe(false);
-    expect(existsSync(box.path("config/git/config.agent"))).toBe(false);
+    expect(existsSync(box.path(fragment))).toBe(false);
   });
 
   test("prints the commands to run when GitHub refuses the key", () => {
@@ -204,6 +221,6 @@ describe("install-agent-signing", () => {
     expect(r.status).toBe(0);
     expect(r.stderr.trim()).toBe(stderr);
     expect(existsSync(box.path(".ssh/agent_signing_ed25519"))).toBe(false);
-    expect(existsSync(box.path("config/git/config.agent"))).toBe(false);
+    expect(existsSync(box.path(fragment))).toBe(false);
   });
 });
