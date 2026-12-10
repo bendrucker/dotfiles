@@ -12,12 +12,13 @@
 
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
 import { machineName } from "#jobs/machine";
 
 const home = process.env.HOME ?? "";
 const configDir = join(process.env.XDG_CONFIG_HOME ?? join(home, ".config"), "git");
+const agentConfig = join(configDir, "config.agent");
 const allowedSigners = join(configDir, "allowed_signers");
 const keyFile = join(home, ".ssh", "agent_signing_ed25519");
 const forges = ["github.com", "gitlab.com"];
@@ -98,41 +99,33 @@ function createKey() {
 }
 const publicKey = readFileSync(`${keyFile}.pub`, "utf8").split(" ").slice(0, 2).join(" ");
 
-// Claude Code passes these to git as GIT_CONFIG_* entries in its settings env.
-// They hold no include, since a cloud upload refuses to follow one.
-const entries: [key: string, value: string][] = [
-  ["committer.email", committer],
-  ["user.signingkey", `key::${publicKey}`],
-  ["commit.gpgsign", "true"],
-  ["tag.gpgSign", "true"],
-  ["gpg.ssh.program", "git-agent-sign"],
-  // Secretive refuses to sign SSH logins while the Mac is locked. gh and glab
-  // authenticate HTTPS through the credential helpers in git/config.
-  ...forges.flatMap((host): [string, string][] => [
-    [`url.https://${host}/.insteadOf`, `git@${host}:`],
-    [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`],
-  ]),
-];
-const gitEnv: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) };
-for (const [i, [key, value]] of entries.entries()) {
-  gitEnv[`GIT_CONFIG_KEY_${i}`] = key;
-  gitEnv[`GIT_CONFIG_VALUE_${i}`] = value;
-}
-const fragment = join(process.env.XDG_CONFIG_HOME ?? join(home, ".config"), "claude", "settings.d", "git-agent.json");
-const settings = `${JSON.stringify({ env: gitEnv }, null, 2)}\n`;
-if (!existsSync(fragment) || readFileSync(fragment, "utf8") !== settings) {
-  mkdirSync(dirname(fragment), { recursive: true });
-  writeFileSync(fragment, settings);
-  const reload = Bun.spawnSync({ cmd: ["bash", join(import.meta.dir, "..", "claude", "reload.sh")], stdout: "ignore", stderr: "inherit" });
-  if (reload.exitCode !== 0) console.error("Could not regenerate the Claude Code settings with the agent git config");
-}
-
 mkdirSync(configDir, { recursive: true });
+const previous = existsSync(agentConfig) ? readFileSync(agentConfig, "utf8") : "";
+// Agent sessions read it as command-scope entries, which can't follow an include.
+const contents = `# Written by git/install-agent-signing for agent sessions. Shells never read it.
+[committer]
+  email = ${committer}
+[user]
+  signingkey = key::${publicKey}
+[commit]
+  gpgsign = true
+[tag]
+  gpgSign = true
+[gpg "ssh"]
+  program = git-agent-sign
+# Secretive refuses to sign SSH logins while the Mac is locked. gh and glab
+# authenticate HTTPS through the credential helpers in git/config.
+${forges.map((host) => `[url "https://${host}/"]\n  insteadOf = git@${host}:\n  insteadOf = ssh://git@${host}/\n`).join("")}`;
+if (contents !== previous) writeFileSync(agentConfig, contents);
+
 const allowed = existsSync(allowedSigners) ? readFileSync(allowedSigners, "utf8") : "";
 const signer = `${committer} ${publicKey}`;
-if (allowed.split("\n").includes(signer)) process.exit(0);
-const separator = allowed && !allowed.endsWith("\n") ? "\n" : "";
-appendFileSync(allowedSigners, `${separator}${signer}\n`);
+if (!allowed.split("\n").includes(signer)) {
+  const separator = allowed && !allowed.endsWith("\n") ? "\n" : "";
+  appendFileSync(allowedSigners, `${separator}${signer}\n`);
+}
+
+if (previous.includes(publicKey)) process.exit(0);
 
 // A new key goes to each forge once, when it is first configured. A forge marks
 // a commit verified only when its committer address is verified on the

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sandbox, type Sandbox } from "#harness";
 import { type Context, exists } from "#migrations/migration";
-import { up } from "./202612100001-git-agent-config-file";
+import { up } from "./202612100001-git-agent-identities";
 
 let box: Sandbox;
 
 beforeEach(() => {
-  box = sandbox("git-agent-config-file");
+  box = sandbox("git-agent-identities");
 });
 
 afterEach(() => {
@@ -26,24 +26,15 @@ function context(): Context {
   };
 }
 
-describe("git-agent-config-file", () => {
-  test("removes the generated config.agent and its per-org files", async () => {
+describe("git-agent-identities", () => {
+  test("removes the per-org committer files and keeps config.agent", async () => {
     const ctx = context();
-    box.write("home/.config/git/config.agent", "# Written by git/install-agent-signing. Claude Code sessions include it\n");
+    box.write("home/.config/git/config.agent", "[committer]\n  email = me+studio@example.com\n");
     box.write("home/.config/git/agent-identities/0", "[committer]\n  email = me@work.example\n");
 
     await up(ctx);
 
-    expect(exists(box.path("home/.config/git/config.agent"))).toBe(false);
     expect(exists(box.path("home/.config/git/agent-identities"))).toBe(false);
-  });
-
-  test("leaves a config.agent the installer did not write", async () => {
-    const ctx = context();
-    box.write("home/.config/git/config.agent", "[user]\n  name = Me\n");
-
-    await up(ctx);
-
     expect(exists(box.path("home/.config/git/config.agent"))).toBe(true);
   });
 });
