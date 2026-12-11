@@ -1,6 +1,6 @@
 # Colima applies this template only when it creates an instance. After an edit,
 # `colima delete` and let the launchd agent recreate the VM, or carry the change
-# into ~/.colima/default/colima.yaml by hand.
+# into ~/.config/colima/default/colima.yaml by hand.
 cpu: 4
 memory: 8
 disk: 100

@@ -8,4 +8,6 @@ keep_alive = true
 throttle_interval = 30
 stdout_path = "~/Library/Logs/colima.log"
 stderr_path = "~/Library/Logs/colima.log"
-environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+# Without XDG_CONFIG_HOME, Colima on macOS keeps its VM in ~/.colima instead
+# of the ~/.config/colima that shells use.
+environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", XDG_CONFIG_HOME = "{{ xdg_config_home }}" }
