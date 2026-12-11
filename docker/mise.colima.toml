@@ -1,0 +1,11 @@
+# Keeps the default Colima VM running. Loads only where mise/miserc.toml.tera
+# finds colima, so the agent never points at a missing program.
+[bootstrap.macos.launchd.agents.colima]
+program = "/opt/homebrew/bin/colima"
+args = ["start", "--foreground"]
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/colima.log"
+stderr_path = "~/Library/Logs/colima.log"
+environment = { PATH = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
