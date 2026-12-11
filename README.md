@@ -20,7 +20,7 @@ scripts/bootstrap
 
 ## How It Works
 
-Everything is organized into **topic** directories: [`git/`](git/), [`zsh/`](zsh/), [`herdr/`](herdr/), and so on. A topic is a directory that follows a few naming conventions. Bootstrap and startup glob for those conventions across every topic. Adding a tool means creating a directory and dropping in the right files, with no central list to register in.
+Everything is organized into **topic** directories: [`git/`](git/), [`zsh/`](zsh/), [`rex/`](rex/), and so on. A topic is a directory that follows a few naming conventions. Bootstrap and startup glob for those conventions across every topic. Adding a tool means creating a directory and dropping in the right files, with no central list to register in.
 
 ### Topic Conventions
 
@@ -153,13 +153,12 @@ A launchd agent declared in [`macos/mise.dotfiles-standalone.toml`](macos/mise.d
 
 ### Config Reloads
 
-Most tools read their config once per invocation, so a sync is enough. A few hold it in memory for weeks: a herdr server, an open Ghostty. Those would sit on the config they started with until something restarted them.
+Most tools read their config once per invocation, so a sync is enough. A few hold it in memory for weeks: a Rex server, an open Ghostty. Those would sit on the config they started with until something restarted them.
 
 A sync that moved the tree, an install, and a dev-mode toggle all end by calling [`bin/dotfiles-reload`](bin/dotfiles-reload). It runs every `<topic>:reload` task, each with a 60s timeout:
 
 | Topic | Reload |
 | --- | --- |
-| [`herdr`](herdr/reload.sh) | `herdr server reload-config` over its socket API, for `config.toml` only |
 | [`rex`](rex/reload.sh) | `rex config reload`, which re-reads `init.lua` in the running server |
 | [`terminal`](terminal/mise.toml) | `SIGUSR2` to Ghostty, the same path as its `reload_config` action |
 

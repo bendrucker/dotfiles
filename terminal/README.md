@@ -4,19 +4,14 @@ Shell and terminal emulator configuration.
 
 ## Ghostty
 
-`ghostty.config` sets the font, titlebar, selection rendering, shell
-integration, and the Hyper+A keybind below. `mise.toml` maps it to
+`ghostty.config` sets the font, titlebar, selection rendering, and shell
+integration. `mise.toml` maps it to
 `~/.config/ghostty/config`. `install.sh` installs the yazi flavors, and
 `mise.toml` points iTerm2 at its preferences folder.
 
 Ghostty draws a selection by inverting foreground and background rather than
-tinting, so a selection reads the same whether herdr is intercepting the mouse
-or Ghostty is. Holding Option while dragging bypasses herdr entirely and gives
-the native terminal selection, which is what to use when herdr's own selection
-would span panes.
-
-Hyper+A sends the byte herdr's prefix is bound to, so the prefix is reachable
-without a chord that collides with readline.
+tinting, so a selection reads the same whether a multiplexer is intercepting
+the mouse or Ghostty is.
 
 ## Fonts
 
@@ -26,7 +21,7 @@ for Claude, OpenAI, and Cursor.
 
 ### Client Coverage
 
-herdr emits bytes. The attached *client* picks the font. One session can
+A multiplexer emits bytes. The attached *client* picks the font. One session can
 be attached from Ghostty on the Mac and Rootshell on an iPad at the same time,
 so a glyph cannot be varied per client. The usable set is the intersection of
 every client's coverage. That is why the font goes onto every client, rather

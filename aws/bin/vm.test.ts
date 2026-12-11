@@ -3,8 +3,7 @@ import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { ignoresModes, repoRoot, run, sandbox, type Run, type Sandbox } from "#harness";
 import { formatMinutes, isoSeconds, parseDuration } from "../vm/duration.ts";
-import { guestTools, toolLines } from "../vm/guest.ts";
-import { HERDR } from "../vm/herdr.ts";
+import { guestTools, MISE, toolLines } from "../vm/guest.ts";
 import { type Kind, type Kinds, loadKinds } from "../vm/kinds.ts";
 import { installLines } from "../vm/release.ts";
 import { sshEntry } from "../vm/ssh.ts";
@@ -150,7 +149,7 @@ describe("launch options", () => {
     expect(() => parseLaunch(["--disk", disk], kinds)).toThrow(/whole GiB/);
   });
 
-  test("refuses an unknown kind and a name ssh or herdr would mangle", () => {
+  test("refuses an unknown kind and a name ssh would mangle", () => {
     expect(() => parseLaunch(["--kind", "nope"], kinds)).toThrow(/no kind named nope; defined: performance, ci/);
     expect(() => parseLaunch(["--name", "Has Space"], kinds)).toThrow(/name must be/);
   });
@@ -183,34 +182,34 @@ describe("user data", () => {
     expect(script).toContain("tailscale up --auth-key=tskey-auth-fake --hostname=vm-abcd --advertise-tags=tag:vm");
   });
 
-  test("installs the herdr build for the VM's architecture only if its digest matches", () => {
-    const lines = installLines(HERDR, [
+  test("installs a release build for the VM's architecture only if its digest matches", () => {
+    const lines = installLines(MISE, [
       { arch: "aarch64", url: "https://example.test/arm", sha256: "a".repeat(64) },
       { arch: "x86_64", url: "https://example.test/x86", sha256: "b".repeat(64) },
     ]);
     expect(lines.join("\n")).toMatchInlineSnapshot(`
       "case "$(uname -m)" in
-        aarch64) herdr_url=https://example.test/arm herdr_sum=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
-        x86_64) herdr_url=https://example.test/x86 herdr_sum=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+        aarch64) mise_url=https://example.test/arm mise_sum=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+        x86_64) mise_url=https://example.test/x86 mise_sum=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
       esac
       install -d -o ec2-user -g ec2-user /home/ec2-user/.local /home/ec2-user/.local/bin
-      curl -fsSL --retry 3 -o /tmp/herdr "$herdr_url"
-      echo "$herdr_sum  /tmp/herdr" | sha256sum -c - &&
-        install -m 755 -o ec2-user -g ec2-user /tmp/herdr /home/ec2-user/.local/bin/herdr"
+      curl -fsSL --retry 3 -o /tmp/mise "$mise_url"
+      echo "$mise_sum  /tmp/mise" | sha256sum -c - &&
+        install -m 755 -o ec2-user -g ec2-user /tmp/mise /home/ec2-user/.local/bin/mise"
     `);
   });
 
   test.each<[string, string]>([
     ["aarch64", "arm"],
     ["x86_64", "x86"],
-  ])("the herdr install on %s downloads %s", (arch, url) => {
+  ])("the install on %s downloads %s", (arch, url) => {
     const box = sandbox("vm-uname");
     box.stub("uname", `echo ${arch}`);
-    const lines = installLines(HERDR, [
+    const lines = installLines(MISE, [
       { arch: "aarch64", url: "arm", sha256: "a" },
       { arch: "x86_64", url: "x86", sha256: "b" },
     ]);
-    const picked = run(["sh", "-c", `${lines.slice(0, 4).join("\n")}\necho "$herdr_url"`], { path: [box.bin] });
+    const picked = run(["sh", "-c", `${lines.slice(0, 4).join("\n")}\necho "$mise_url"`], { path: [box.bin] });
     box.remove();
     expect(picked.stdout.trim()).toBe(url);
   });
@@ -221,7 +220,7 @@ describe("user data", () => {
     box.stub("curl", "exit 0");
     box.stub("sha256sum", "exit 1");
     box.stub("install", `echo "install $*"`);
-    const lines = installLines(HERDR, [{ arch: "aarch64", url: "arm", sha256: "a" }]);
+    const lines = installLines(MISE, [{ arch: "aarch64", url: "arm", sha256: "a" }]);
     const ran = run(["sh", "-c", lines.join("\n")], { path: [box.bin] });
     box.remove();
     expect(ran.stdout).toContain("install -d");
@@ -365,9 +364,8 @@ describe("extending", () => {
 
 describe("rows", () => {
   const now = new Date("2026-09-27T10:00:00Z");
-  const machines = [{ id: "m1", label: "vm-live", target: "vm-live" }];
 
-  test("shows remaining time and the herdr label", () => {
+  test("shows remaining time", () => {
     const vm = {
       id: "i-1",
       name: "live",
@@ -377,11 +375,10 @@ describe("rows", () => {
       launchedAt: now,
       expiresAt: new Date("2026-09-27T11:30:00Z"),
     };
-    expect(rows([vm], [{ name: "live", kind: "performance" }], machines, now)).toEqual([
+    expect(rows([vm], [{ name: "live", kind: "performance" }], now)).toEqual([
       {
         name: "live",
         kind: "performance",
-        herdr: "vm-live",
         instance: "i-1",
         type: "c8g.medium",
         state: "running",
@@ -393,12 +390,12 @@ describe("rows", () => {
 
   test("shows a stopped VM as paused, without the expiry that stopped it", () => {
     const vm = { id: "i-1", name: "p", kind: "performance", type: "c8g.medium", state: "stopped", launchedAt: now, expiresAt: now };
-    expect(rows([vm], [{ name: "p", kind: "performance" }], [], now)[0]).toMatchObject({ state: "paused", expiresAt: "", remaining: "" });
+    expect(rows([vm], [{ name: "p", kind: "performance" }], now)[0]).toMatchObject({ state: "paused", expiresAt: "", remaining: "" });
   });
 
   test("keeps a name whose instance is gone until destroy cleans it up", () => {
-    expect(rows([], [{ name: "old", kind: "ci" }], [], now)).toEqual([
-      { name: "old", kind: "ci", herdr: "", instance: "", type: "", state: "gone", expiresAt: "", remaining: "" },
+    expect(rows([], [{ name: "old", kind: "ci" }], now)).toEqual([
+      { name: "old", kind: "ci", instance: "", type: "", state: "gone", expiresAt: "", remaining: "" },
     ]);
   });
 });
@@ -452,16 +449,6 @@ esac`,
   box.stub("ssh-add", `echo "ssh-add $*" >> ${log}; echo "ecdsa-sha2-nistp256 AAAAfake test@example"`);
   box.stub("ssh", `echo "ssh $*" >> ${log}; [ "$1" = -G ] && echo "hostname i-0abc"; exit 0`);
   box.stub("rsync", `echo "rsync $*" >> ${log}`);
-  box.stub(
-    "herdr",
-    `echo "herdr $*" >> ${log}
-case "$1 $2" in
-  "--version ") echo "herdr 0.9.1" ;;
-  "machine list")
-    if [ -f ${box.path("herdr-down")} ]; then echo "server not running" >&2; exit 1; fi
-    echo '[{"id":"m9","label":"vm-t1","target":"vm-t1"}]' ;;
-esac`,
-  );
 }
 
 const DIGEST = "f".repeat(64);
@@ -476,14 +463,6 @@ beforeAll(() => {
     port: 0,
     async fetch(request) {
       const path = new URL(request.url).pathname;
-      if (path === "/repos/herdrdev/herdr/releases/tags/v0.9.1") {
-        return Response.json({
-          assets: [
-            { name: "herdr-linux-aarch64", browser_download_url: "https://example.test/herdr-linux-aarch64", digest: `sha256:${DIGEST}` },
-            { name: "herdr-linux-x86_64", browser_download_url: "https://example.test/herdr-linux-x86_64", digest: null },
-          ],
-        });
-      }
       if (path === "/repos/jdx/mise/releases/tags/v2026.9.15") {
         return Response.json({
           assets: [{ name: "mise-v2026.9.15-linux-arm64", browser_download_url: "https://example.test/mise-linux-arm64", digest: `sha256:${DIGEST}` }],
@@ -556,12 +535,11 @@ describe("commands", () => {
   const calls = () => box.read("calls.log");
   const entry = () => box.path("state", "vm", "t1.conf");
 
-  test("launch tags, wires ssh, waits, and registers with herdr", async () => {
+  test("launch tags, wires ssh, and waits", async () => {
     const launched = await perf("launch", "--name", "t1", "--type", "c8g.medium", "--ttl", "30m");
     expect(launched.stderr).not.toContain("does not include");
     expect(launched.status).toBe(0);
     expect(launched.stdout).toContain("kind: performance\ninstance: i-0abc\n");
-    expect(launched.stdout).toContain("herdr-machine: vm-t1\n");
 
     const log = calls();
     expect(log).toContain("--launch-template LaunchTemplateName=performance --instance-type c8g.medium");
@@ -569,14 +547,10 @@ describe("commands", () => {
     expect(log).toContain("shutdown -h +$((");
     expect(log).toContain("ecdsa-sha2-nistp256 AAAAfake test@example");
     expect(log).toContain("--profile test-profile --region us-east-1");
-    expect(log).toContain("herdr machine add --label vm-t1 vm-t1");
-    expect(log).toContain("herdr --machine vm-t1 workspace list");
     expect(box.read("state/vm/t1.conf")).toContain("HostName i-0abc");
     expect(launched.stderr).toContain("no /vm/tailscale-client-id or /vm/tailscale-audience parameter, so this VM is reachable through Session Manager only");
     expect(launched.stdout).toContain("tailnet: none");
     expect(log).not.toContain("tailscale up");
-    expect(log).toContain(`aarch64) herdr_url=https://example.test/herdr-linux-aarch64 herdr_sum=${DIGEST} ;;`);
-    expect(log).not.toContain("herdr-linux-x86_64");
     expect(box.read("state/vm/t1.json")).toBe('{"kind":"performance"}\n');
     expect(log).toContain(`aarch64) mise_url=https://example.test/mise-linux-arm64 mise_sum=${DIGEST} ;;`);
     expect(log).toContain('"aqua:BurntSushi/ripgrep" = "15.2.0"');
@@ -691,22 +665,12 @@ describe("commands", () => {
     expect(calls()).not.toContain("run-instances");
   });
 
-  test("register adds a VM herdr missed as a machine", async () => {
-    await perf("launch", "--name", "t1");
-    run(["sed", "-i.bak", 's/"pending"/"running"/', box.path("instance.json")]);
-    box.write("calls.log", "");
-    const registered = await perf("register", "t1");
-    expect(registered.status).toBe(0);
-    expect(registered.stdout).toBe("herdr-machine: vm-t1\n");
-    expect(calls()).toContain("herdr machine add --label vm-t1 vm-t1");
-  });
-
-  test("list shows type, remaining time, and the herdr label", async () => {
+  test("list shows type and remaining time", async () => {
     await perf("launch", "--name", "t1");
     const listed = await perf("list", "--json");
     expect(listed.status).toBe(0);
     const [row] = JSON.parse(listed.stdout);
-    expect(row).toMatchObject({ name: "t1", kind: "performance", herdr: "vm-t1", type: "c8g.medium", state: "pending" });
+    expect(row).toMatchObject({ name: "t1", kind: "performance", type: "c8g.medium", state: "pending" });
   });
 
   test("pause stops the VM and keeps its ssh entry", async () => {
@@ -727,18 +691,15 @@ describe("commands", () => {
     expect(extended.stderr).toContain("t1 is paused, not pending or running");
   });
 
-  test("resume retags before starting, reschedules shutdown, and waits for herdr", async () => {
+  test("resume retags before starting, and reschedules shutdown", async () => {
     await perf("launch", "--name", "t1");
     await perf("pause", "t1");
     box.write("calls.log", "");
     const resumed = await perf("resume", "t1", "--ttl", "1h");
     expect(resumed.status).toBe(0);
-    expect(resumed.stdout).toContain("herdr-machine: vm-t1\n");
     const log = calls();
     expect(log.indexOf("ec2 create-tags --resources i-0abc --tags Key=expires-at")).toBeLessThan(log.indexOf("ec2 start-instances"));
     expect(log).toContain("shutdown -h +$((");
-    expect(log).toContain("herdr --machine vm-t1 workspace list");
-    expect(log.indexOf("herdr machine remove m9")).toBeLessThan(log.indexOf("herdr machine add --label vm-t1"));
     expect(log).not.toMatch(/protection|DisableApiStop|DisableApiTermination/);
   });
 
@@ -816,23 +777,13 @@ describe("commands", () => {
     expect(copied.stderr).toContain("no SSH entry for t1");
   });
 
-  test("destroy terminates and removes the ssh entry and herdr machine", async () => {
+  test("destroy terminates and removes the ssh entry", async () => {
     await perf("launch", "--name", "t1");
     const destroyed = await perf("destroy", "t1");
     expect(destroyed.status).toBe(0);
     expect(calls()).toContain("aws ec2 terminate-instances --instance-ids i-0abc");
-    expect(calls()).toContain("herdr machine remove m9");
     expect(existsSync(entry())).toBe(false);
     expect(existsSync(box.path("state", "vm", "t1.json"))).toBe(false);
-  });
-
-  test("destroy finishes when herdr cannot list its machines", async () => {
-    await perf("launch", "--name", "t1");
-    box.write("herdr-down", "");
-    const destroyed = await perf("destroy", "t1");
-    expect(destroyed.status).toBe(0);
-    expect(destroyed.stderr).toContain("server not running");
-    expect(existsSync(entry())).toBe(false);
   });
 
   test("destroy cleans up after a VM that already terminated", async () => {
@@ -853,7 +804,6 @@ describe("commands", () => {
     expect(blocked.status).toBe(1);
     expect(blocked.stderr).toContain(`could not remove ${box.path("state", "vm", "t1.json")}, ${box.path("state", "vm", "t1.conf")} (EACCES)`);
     expect(blocked.stderr).toContain("Finish with: vm destroy t1");
-    expect(calls()).toContain("herdr machine remove m9");
     expect(existsSync(entry())).toBe(true);
 
     const finished = await perf("destroy", "t1");

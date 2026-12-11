@@ -52,8 +52,6 @@ const GITDIR = /^gitdir:(.*)$/m;
 // formats for a reader.
 const WORKTREE_PATH = /^\s*worktree-path\s*=\s*"([^"]*)"/m;
 
-const HERDR_ROOT = [".herdr", "worktrees"];
-
 const NOT_A_REPO = /not a git repository/i;
 
 export interface Outcome {
@@ -93,7 +91,7 @@ export function managedRoots(): string[] {
   const roots =
     configured !== undefined && configured !== ""
       ? configured.split(":")
-      : [worktrunkRoot(), join(homedir(), ...HERDR_ROOT)];
+      : [worktrunkRoot()];
   // A root has to name itself. A template whose literal prefix is a bare home
   // directory would otherwise authorize every project under it.
   return roots.filter((root) => root !== undefined && DEDICATED.has(basename(root)));
