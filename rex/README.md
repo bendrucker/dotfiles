@@ -12,7 +12,7 @@ Window geometry, the sidebar's state, and server settings stay in `defaults` on 
 
 ## Keyboard Shortcuts
 
-`config/keys.lua` holds key bindings that belong to no plugin. Hyper+T (`ctrl+alt+shift+cmd+t`) toggles the quick terminal from any app. Rex ignores the file's binding when the app's Settings record a shortcut for the same key, so leave the quick terminal's Shortcut row empty.
+`config/keys.lua` holds key bindings that belong to no plugin. Hyper+\` (`` ctrl+alt+shift+cmd+` ``) toggles the quick terminal from any app. Rex ignores the file's binding when the app's Settings record a shortcut for the same key, so leave the quick terminal's Shortcut row empty.
 
 ## Trying a Worktree's Config
 
