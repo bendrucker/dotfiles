@@ -14,7 +14,15 @@ beforeEach(() => {
     "ssh-agent",
     `exec "${process.execPath}" -e 'Bun.listen({ unix: process.argv[1], socket: { data() {} } }); setInterval(() => {}, 1 << 30)' "$3"`,
   );
-  box.stub("ssh-add", 'echo "$SSH_AUTH_SOCK $*" >> "${0%/bin/*}/ssh-add.log"');
+  box.stub("security", 'echo "$*" >> "${0%/bin/*}/security.log"; echo secret');
+  // Logs its arguments and what SSH_ASKPASS answers to a first prompt and to
+  // the retry after a wrong passphrase.
+  box.stub(
+    "ssh-add",
+    `first=$("$SSH_ASKPASS" "Enter passphrase for key: ")
+retry=$("$SSH_ASKPASS" "Bad passphrase, try again for key: ") || retry=refused
+echo "$SSH_AUTH_SOCK $SSH_ASKPASS_REQUIRE $* $first $retry" >> "\${0%/bin/*}/ssh-add.log"`,
+  );
 });
 
 afterEach(() => box.remove());
@@ -41,7 +49,10 @@ describe("agent-signing-agent", () => {
     const log = box.path("ssh-add.log");
     for (let i = 0; i < 100 && !existsSync(log); i++) await Bun.sleep(50);
     expect(box.read("ssh-add.log")).toBe(
-      `${box.path("agent-signing.sock")} -q --apple-use-keychain ${box.path(".ssh/agent_signing_ed25519")}\n`,
+      `${box.path("agent-signing.sock")} force -q ${box.path(".ssh/agent_signing_ed25519")} secret refused\n`,
+    );
+    expect(box.read("security.log")).toBe(
+      `find-generic-password -s agent-signing -a ${box.path(".ssh/agent_signing_ed25519")} -w\n`,
     );
     proc.kill("SIGTERM");
     expect(await proc.exited).not.toBe(0);

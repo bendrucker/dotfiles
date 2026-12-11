@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- The rules inside the root element are what macos/backblaze/exclusions.ts installs. -->
 <bzexclusions>
-<!-- Directories matched by name anywhere under /Users. A fixed folder belongs in the preferences UI instead. -->
+<!-- Directories matched by path anywhere under /Users, so every account and machine gets them without the preferences UI. -->
 <!-- Scratch space. Also matches any directory named tmp under ~/Library. -->
 <excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/tmp/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
 <!-- Installed packages, rebuilt from a lockfile. -->
@@ -20,4 +20,23 @@
 <excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.claude/plugins/data/observability-bendrucker/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
 <!-- osquery's database and rolling sample logs. -->
 <excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.local/state/osquery/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<!-- XDG and package-manager caches, refilled on the next install or run. ~/.cache holds bun's and mise's download caches. -->
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.cache/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.npm/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.bun/install/cache/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<!-- Tool installs that mise reinstalls from the pinned versions in this repo. -->
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.local/share/mise/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<!-- Installed plugins and marketplace clones, refetched from settings. Transcripts under ~/.claude/projects stay in the backup. -->
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.claude/plugins/cache/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.claude/plugins/marketplaces/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<!-- Editor extensions, reinstalled from the marketplace. -->
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/.vscode/extensions/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<!-- Electron and Chromium HTTP, V8, and service worker caches under each app's Application Support folder. -->
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/cache/cache_data/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/code cache/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/service worker/cachestorage/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/service worker/scriptcache/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<!-- Simulator runtimes and Xcode build products. -->
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/library/developer/coresimulator/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
+<excludefname_rule plat="mac" osVers="*"  ruleIsOptional="t" skipFirstCharThenStartsWith="users/" contains_1="/library/developer/xcode/deriveddata/" contains_2="*" doesNotContain="*" endsWith="*" hasFileExtension="*" />
 </bzexclusions>

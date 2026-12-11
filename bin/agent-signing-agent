@@ -6,6 +6,17 @@
 set -eu
 socket="${XDG_STATE_HOME:-$HOME/.local/state}/agent-signing.sock"
 key="$HOME/.ssh/agent_signing_ed25519"
+
+# As ssh-add's SSH_ASKPASS, answers the first prompt with the passphrase
+# git/install-agent-signing stored in the login keychain. A retry after a wrong
+# passphrase gets no answer, so ssh-add gives up instead of asking again.
+if [ -n "${AGENT_SIGNING_ASKPASS:-}" ]; then
+  case "${1:-}" in
+    "Enter passphrase"*) exec security find-generic-password -s agent-signing -a "$key" -w ;;
+  esac
+  exit 1
+fi
+
 mkdir -p "$(dirname "$socket")"
 rm -f "$socket"
 ssh-agent -D -a "$socket" >/dev/null &
@@ -21,7 +32,8 @@ until [ -S "$socket" ]; do
   fi
   sleep 0.1
 done
-# The passphrase comes from the login keychain, and a missing entry fails
-# instead of waiting on a prompt nobody sees.
-SSH_AUTH_SOCK="$socket" SSH_ASKPASS_REQUIRE=never ssh-add -q --apple-use-keychain "$key"
+# SSH_ASKPASS_REQUIRE=force keeps ssh-add off the terminal, so a missing
+# keychain entry fails instead of waiting on a prompt nobody sees.
+SSH_AUTH_SOCK="$socket" SSH_ASKPASS="$0" SSH_ASKPASS_REQUIRE=force AGENT_SIGNING_ASKPASS=1 \
+  ssh-add -q "$key" </dev/null
 wait "$agent"

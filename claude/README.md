@@ -18,6 +18,8 @@ An employer's MDM profile or server-managed settings outrank the drop-ins, and C
 
 Settings private to one machine, such as sandbox rules that name internal hosts, go in `~/.config/claude/settings.d/*.json` (under `$XDG_CONFIG_HOME` when set). That directory is outside every repo. `local-settings.ts` merges the fragments in name order over the [local marketplace](#plugins) and writes the result to `~/.local/state/claude/local-settings.json`, which the `60-local.json` drop-in links to. Objects merge by key, lists union, and a later fragment's scalar replaces an earlier one. Each run regenerates the file from scratch, so deleting a fragment or a key removes it. A fragment that isn't a JSON object is skipped with a warning.
 
+When `~/.config/git/config.agent` exists, `git-config-env.ts` expands each of its entries into a numbered `GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>` pair in the local settings `env`, under the fragments. Git reads those after every config file. They never set `include.path`, because `claude --cloud` refuses to upload a working tree when one does. A tool that sets its own `GIT_CONFIG_COUNT` for a child process replaces them there unless it appends.
+
 Where `user-tier.ts` generates `~/.claude/settings.json`, it merges the same fragments last, since the drop-in doesn't load there.
 
 `claude-sync` and the `claude:reload` task, which `dotfiles sync` runs, regenerate both files. A file whose content is unchanged isn't rewritten, because Claude Code reloads settings on every write.

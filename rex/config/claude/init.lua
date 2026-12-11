@@ -22,44 +22,28 @@ local function block_dir(block_id)
   return pwd and (pwd:match("^file://[^/]*(/.*)$") or pwd)
 end
 
-rex.action{
-  name = "claude",
-  title = "Claude Sessions as Data",
-  description = "List the Claude sessions the attach picker offers, waiting ones first, with each one's status, directory, kind, and the Rex session, window, and block showing it.",
-  category = "Claude",
-  keywords = "claude agents sessions list status json data",
-  run = function()
-    return cli.json(CLI, { "list" }, { timeout = 30 })
-  end,
-}
+-- Opens the agent view in a narrow floating pane on the right. Quitting it
+-- closes the pane.
+local function agents(ctx)
+  -- New sessions dispatched from the view start in the focused pane's
+  -- directory.
+  local dir = ctx.block_id and block_dir(ctx.block_id)
 
-rex.action{
-  name = "claude_agents",
-  title = "Claude Agents",
-  description = "Manage background Claude sessions in a narrow floating pane on the right. Quitting the agent view closes it.",
-  category = "Claude",
-  keywords = "claude agents background bg attach daemon float",
-  run = function(ctx)
-    -- New sessions dispatched from the view start in the focused pane's
-    -- directory.
-    local dir = ctx.block_id and block_dir(ctx.block_id)
-
-    local _, err = rex.session.new_layer{
-      bounds = { 0.73, 0.1, 0.25, 0.8 },
-      focus = true,
-      layout = rex.layout.block{
-        flavor = "com.superlogical.terminal.shell",
-        options = {
-          cwd = dir,
-          command = { "claude", "agents" },
-        },
+  local _, err = rex.session.new_layer{
+    bounds = { 0.73, 0.1, 0.25, 0.8 },
+    focus = true,
+    layout = rex.layout.block{
+      flavor = "com.superlogical.terminal.shell",
+      options = {
+        cwd = dir,
+        command = { "claude", "agents" },
       },
-    }
-    if err ~= nil then
-      error(err, 0)
-    end
-  end,
-}
+    },
+  }
+  if err ~= nil then
+    error(err, 0)
+  end
+end
 
 local filters = {
   { id = "filter:waiting", title = "Only sessions needing input", icon = "person", keep = function(item) return item.group == "waiting" end },
@@ -109,25 +93,64 @@ local function pick_session(sessions)
   end
 end
 
-rex.action{
-  name = "claude_attach",
-  title = "Attach Claude Session",
-  description = "Pick a Claude session, waiting ones first, and go to its pane, or attach it in a new tab, split, or float.",
-  category = "Claude",
-  keywords = "claude agents background bg attach session pick",
-  run = function(ctx)
+-- Attaches the session id names, or asks for one when id is nil. as picks
+-- the placement, and is asked when nil and the session isn't shown.
+local function attach(ctx, id, as)
+  local session
+  if id == nil then
     local sessions = cli.json(CLI, { "items" }, opts(ctx))
     if #sessions == 0 then
       error("no Claude sessions to attach", 0)
     end
-    local session = pick_session(sessions)
+    session = pick_session(sessions)
     if session == nil then return end
-    -- A session a pane already shows gets that pane's focus, wherever it is.
-    local placement = "tab"
-    if not session.shown then
-      placement = cli.answered(rex.ui.pick{ title = "Open " .. session.title .. " in", items = placements })
-      if placement == nil then return end
+    id = session.id
+  end
+  -- A session a pane already shows gets that pane's focus, wherever it is.
+  if as == nil and session and not session.shown then
+    as = cli.answered(rex.ui.pick{ title = "Open " .. session.title .. " in", items = placements })
+    if as == nil then return end
+  end
+  local args = { "attach", id, "--beside", ctx.block_id or "" }
+  if as then
+    args[#args + 1] = "--as"
+    args[#args + 1] = as
+  end
+  cli.run(CLI, args, opts(ctx))
+end
+
+local verbs = {
+  { id = "attach", title = "Attach Claude Session", subtitle = "Go to a session's pane, or attach it in a tab, split, or float", icon = "person" },
+  { id = "agents", title = "Claude Agents", subtitle = "Manage background sessions in a floating pane", icon = "terminal" },
+}
+
+rex.action{
+  name = "claude",
+  title = "Claude",
+  description = "List the Claude sessions the attach picker offers as data, waiting ones first, with each one's status, directory, kind, and the Rex session, window, and block showing it. attach=ID goes to that session's pane, or attaches it where as=tab, pane, or float says. An empty attach= picks the session. open=agents manages background sessions in a narrow floating pane. From the palette, it asks which.",
+  category = "Claude",
+  keywords = "claude agents sessions list status json data background bg attach daemon float session pick",
+  args = { attach = "string?", as = "string?", open = "string?" },
+  run = function(ctx, args)
+    args = args or {}
+    if args.attach and args.open then
+      error("pass attach or open, not both", 0)
     end
-    cli.run(CLI, { "attach", session.id, "--as", placement, "--beside", ctx.block_id or "" }, opts(ctx))
+    local verb = args.open
+    if args.attach then verb = "attach" end
+    if verb == nil and ctx.origin == "palette" then
+      verb = cli.answered(rex.ui.pick{ title = "Claude", items = verbs })
+      if verb == nil then return end
+    end
+    if verb == "attach" then
+      return attach(ctx, args.attach ~= "" and args.attach or nil, args.as)
+    end
+    if verb == "agents" then
+      return agents(ctx)
+    end
+    if verb ~= nil then
+      error("open is agents", 0)
+    end
+    return cli.json(CLI, { "list" }, { timeout = 30 })
   end,
 }

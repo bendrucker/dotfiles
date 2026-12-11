@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot, run, sandbox, type Sandbox } from "#harness";
 
@@ -17,14 +17,14 @@ beforeEach(() => {
     "glab",
     `case "$1" in
   auth) exit "\${GLAB_AUTH:-0}" ;;
-  api) cat "\${0%/bin/*}/glab-emails.json" ;;
+  api) [ -z "$GLAB_EMAILS_STATUS" ] || exit "$GLAB_EMAILS_STATUS"; cat "\${0%/bin/*}/glab-emails.json" ;;
   *) echo "$GITLAB_HOST $* $(cat)" >> "\${0%/bin/*}/glab.log"; exit "\${GLAB_STATUS:-0}" ;;
 esac`,
   );
   box.stub(
     "gh",
     `case "$1" in
-  api) printf '%s\\n' "\${GH_EMAILS:-me+studio@example.com}" ;;
+  api) [ -z "$GH_EMAILS_STATUS" ] || exit "$GH_EMAILS_STATUS"; printf '%s\\n' "\${GH_EMAILS:-me+studio@example.com}" ;;
   *) echo "$* $(cat)" >> "\${0%/bin/*}/gh.log"; exit "\${GH_STATUS:-0}" ;;
 esac`,
   );
@@ -35,12 +35,19 @@ esac`,
     `while [ $# -gt 0 ]; do case "$1" in -f) f="$2"; shift ;; -C) c="$2"; shift ;; -N) n="$2"; shift ;; esac; shift; done
 echo "PRIVATE KEY" > "$f"; echo "${key} $c" > "$f.pub"; echo "$c" >> "\${0%/bin/*}/keygen.log"; echo "$n" > "\${0%/bin/*}/passphrase"`,
   );
-  box.stub("ssh-agent", 'exec "$@"');
-  // Logs whether SSH_ASKPASS answered with the passphrase the key was made with.
+  // Keeps the one stored password in a file. SECURITY_REFUSE drops the store
+  // as a refusing keychain would, and SECURITY_FIND_STATUS makes every lookup
+  // exit as a locked keychain does.
   box.stub(
-    "ssh-add",
-    `[ "$("$SSH_ASKPASS")" = "$(cat "\${0%/bin/*}/passphrase")" ] && match=passphrase
-echo "$SSH_ASKPASS_REQUIRE $1 $2 \${3##*/} $match" >> "\${0%/bin/*}/ssh-add.log"; exit "\${SSH_ADD_STATUS:-0}"`,
+    "security",
+    `dir="\${0%/bin/*}"
+case "$1" in
+  -i) read -r line; echo "$line" >> "$dir/security.log"; [ -n "$SECURITY_REFUSE" ] || echo "\${line##* -w }" > "$dir/keychain" ;;
+  find-generic-password)
+    [ -z "$SECURITY_FIND_STATUS" ] || exit "$SECURITY_FIND_STATUS"
+    [ -f "$dir/keychain" ] || exit 44
+    case "$*" in *" -w") cat "$dir/keychain" ;; esac ;;
+esac`,
   );
 });
 
@@ -70,7 +77,11 @@ describe("install-agent-signing", () => {
     expect(agent("url.https://gitlab.com/.insteadOf")).toBe("git@gitlab.com:\nssh://git@gitlab.com/");
     expect(box.read("keygen.log")).toBe("studio\n");
     expect(box.read("passphrase").trim()).toHaveLength(43);
-    expect(box.read("ssh-add.log")).toBe("force -q --apple-use-keychain agent_signing_ed25519 passphrase\n");
+    const passphrase = box.read("passphrase").trim();
+    expect(box.read("keychain").trim()).toBe(passphrase);
+    expect(box.read("security.log")).toBe(
+      `add-generic-password -U -s agent-signing -a "${box.path(".ssh/agent_signing_ed25519")}" -l "Agent signing key" -w ${passphrase}\n`,
+    );
     expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\n`);
     expect(box.read("gh.log")).toBe(`ssh-key add - --type signing --title Git Signing (Studio, studio) ${key}\n`);
     expect(box.read("glab.log")).toBe(
@@ -78,29 +89,9 @@ describe("install-agent-signing", () => {
     );
   });
 
-  test("keeps each org identity's own address as committer in its repos", () => {
-    box.write(
-      "gitconfig",
-      `[user]\n  name = Me\n  email = me@example.com\n[dotfiles]\n  agentTag = studio\n[include]\n  path = ${box.path("config/git/config.local")}\n`,
-    );
-    box.write("config/git/config.local", `[includeIf "gitdir:${box.path("work")}/"]\n  path = work.gitconfig\n`);
-    box.write("config/git/work.gitconfig", "[user]\n  email = me@work.example\n");
+  test("writes a config agent sessions can read without following an include", () => {
     install();
-    const committer = (cwd: string) =>
-      run(["git", "var", "GIT_COMMITTER_IDENT"], {
-        cwd,
-        env: {
-          HOME: box.dir,
-          GIT_CONFIG_GLOBAL: box.path("gitconfig"),
-          GIT_CONFIG_COUNT: "1",
-          GIT_CONFIG_KEY_0: "include.path",
-          GIT_CONFIG_VALUE_0: box.path("config/git/config.agent"),
-        },
-      }).stdout.split(">")[0];
-    for (const dir of ["work/app", "personal/app"]) run(["git", "init", "-q", box.mkdir(dir)]);
-    expect(committer(box.path("work/app"))).toEndWith("<me@work.example");
-    expect(committer(box.path("personal/app"))).toEndWith("<me+studio@example.com");
-    expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\nme@work.example ${key}\n`);
+    expect(box.read("config/git/config.agent")).not.toContain("include");
   });
 
   test("keeps the key and registers it once across runs", () => {
@@ -112,19 +103,67 @@ describe("install-agent-signing", () => {
     expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\n`);
   });
 
+  test("replaces a key whose passphrase is not in the keychain", () => {
+    install();
+    rmSync(box.path("keychain"));
+    const r = install();
+    expect(r.status).toBe(0);
+    expect(r.stderr.trim()).toBe("The agent signing key has no passphrase in the keychain; replacing it");
+    expect(box.read("keygen.log")).toBe("studio\nstudio\n");
+    expect(box.read("keychain").trim()).toBe(box.read("passphrase").trim());
+  });
+
+  test("keeps the key when the keychain cannot be read", () => {
+    install();
+    const r = install({ SECURITY_FIND_STATUS: "36" });
+    expect(r.status).toBe(0);
+    expect(box.read("keygen.log")).toBe("studio\n");
+  });
+
   test("replaces a plus tag already in the address", () => {
     box.write("gitconfig", "[user]\n  email = me+mail@example.com\n[dotfiles]\n  agentTag = studio\n");
     install();
     expect(agent("committer.email")).toBe("me+studio@example.com");
   });
 
-  test("names the address GitHub has not verified", () => {
-    const r = install({ GH_EMAILS: "me@example.com" });
-    expect(r.stderr).toContain("until GitHub verifies me+studio@example.com");
+  test.each<{ name: string; env?: Record<string, string>; glabEmails?: string; stderr: string }>([
+    { name: "stays quiet when both forges verify the address", stderr: "" },
+    {
+      name: "names the address GitHub has not verified",
+      env: { GH_EMAILS: "me@example.com" },
+      stderr: "Agent commits show as unverified until GitHub verifies me+studio@example.com: https://github.com/settings/emails",
+    },
+    {
+      name: "says when it cannot read the GitHub email list",
+      env: { GH_EMAILS_STATUS: "1" },
+      stderr:
+        "Could not check whether GitHub verified me+studio@example.com. Grant the scope with gh auth refresh -h github.com -s user, or check https://github.com/settings/emails",
+    },
+    {
+      name: "names the address GitLab has not confirmed",
+      glabEmails: '[{"email":"me+studio@example.com","confirmed_at":null}]',
+      stderr:
+        "Agent commits show as unverified until GitLab confirms me+studio@example.com: https://gitlab.com/-/user_settings/profile/emails",
+    },
+    {
+      name: "says when it cannot read the GitLab email list",
+      env: { GLAB_EMAILS_STATUS: "1" },
+      stderr: "Could not check whether GitLab confirmed me+studio@example.com. Check https://gitlab.com/-/user_settings/profile/emails",
+    },
+    {
+      name: "says when the GitLab email list is not the expected shape",
+      glabEmails: '{"message":"403 Forbidden"}',
+      stderr: "Could not check whether GitLab confirmed me+studio@example.com. Check https://gitlab.com/-/user_settings/profile/emails",
+    },
+  ])("$name", ({ env, glabEmails, stderr }) => {
+    if (glabEmails) box.write("glab-emails.json", glabEmails);
+    const r = install(env);
+    expect(r.status).toBe(0);
+    expect(r.stderr.trim()).toBe(stderr);
   });
 
   test("removes the key it made when the keychain refuses the passphrase", () => {
-    const r = install({ SSH_ADD_STATUS: "1" });
+    const r = install({ SECURITY_REFUSE: "1" });
     expect(r.status).toBe(0);
     expect(r.stderr.trim()).toBe("Could not store the agent signing passphrase in the keychain; skipping agent signing setup");
     expect(existsSync(box.path(".ssh/agent_signing_ed25519"))).toBe(false);
@@ -137,12 +176,6 @@ describe("install-agent-signing", () => {
     expect(r.status).toBe(0);
     expect(r.stderr).toContain("gh auth refresh -h github.com -s admin:ssh_signing_key");
     expect(r.stderr).toContain(`echo '${key}' | gh ssh-key add - --type signing`);
-  });
-
-  test("names the address GitLab has not confirmed", () => {
-    box.write("glab-emails.json", '[{"email":"me+studio@example.com","confirmed_at":null}]');
-    const r = install();
-    expect(r.stderr).toContain("until GitLab confirms me+studio@example.com");
   });
 
   test("prints the command to run when GitLab refuses the key", () => {
