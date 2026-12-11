@@ -142,7 +142,9 @@ if (Bun.which("gh")) {
   echo '${publicKey}' | gh ssh-key add - --type signing --title '${title}'`);
   }
   const emails = output(["gh", "api", "user/emails", "--jq", ".[] | select(.verified) | .email"]);
-  if (emails !== undefined && !emails.split("\n").includes(committer)) {
+  if (emails === undefined) {
+    console.error(`Could not check whether GitHub verified ${committer}. Grant the scope with gh auth refresh -h github.com -s user, or check https://github.com/settings/emails`);
+  } else if (!emails.split("\n").includes(committer)) {
     console.error(`Agent commits show as unverified until GitHub verifies ${committer}: https://github.com/settings/emails`);
   }
 }
@@ -158,7 +160,7 @@ if (Bun.which("glab") && output(["glab", "auth", "status", "--hostname", "gitlab
   try {
     emails = schema.parse(JSON.parse(raw ?? ""));
   } catch {
-    // An older glab or a missing scope leaves the address unchecked.
+    console.error(`Could not check whether GitLab confirmed ${committer}. Check https://gitlab.com/-/user_settings/profile/emails`);
   }
   if (emails && !emails.some((e) => e.email === committer && e.confirmed_at)) {
     console.error(`Agent commits show as unverified until GitLab confirms ${committer}: https://gitlab.com/-/user_settings/profile/emails`);
