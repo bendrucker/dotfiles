@@ -10,6 +10,10 @@ The app accepts these actions only while it's running with Remote Control on, un
 
 Window geometry, the sidebar's state, and server settings stay in `defaults` on each machine.
 
+## Keyboard Shortcuts
+
+`config/keys.lua` holds key bindings that belong to no plugin. Hyper+\` (`` ctrl+alt+shift+cmd+` ``) toggles the quick terminal from any app. Rex ignores the file's binding when the app's Settings record a shortcut for the same key, so leave the quick terminal's Shortcut row empty.
+
 ## Trying a Worktree's Config
 
 Run `mise run rex:try` from a worktree to load its `rex/config` into the running server, and `mise run rex:restore` to go back to the deployed config. Pass a worktree path to `rex:try` to load one other than the current one. `mise run rex:try-status` prints the loaded worktree and since when, and `rex:try` refuses while another worktree's trial is loaded.
