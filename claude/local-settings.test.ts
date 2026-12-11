@@ -66,6 +66,17 @@ describe("localSettings", () => {
       extraKnownMarketplaces: { ...marketplace("/repo").extraKnownMarketplaces, other: { source: { source: "github", repo: "o/r" } } },
     });
   });
+
+  test("puts the agent git config in the env under the fragments", () => {
+    box.write("config/git/config.agent", "[committer]\n  email = me+studio@example.com\n");
+    box.write("config/claude/settings.d/10.json", JSON.stringify({ env: { GIT_CONFIG_VALUE_0: "override@example.com" } }));
+
+    expect(localSettings("/repo", { XDG_CONFIG_HOME: box.path("config") }).env).toEqual({
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "committer.email",
+      GIT_CONFIG_VALUE_0: "override@example.com",
+    });
+  });
 });
 
 describe("writeSettingsFile", () => {

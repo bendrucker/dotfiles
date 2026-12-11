@@ -1,13 +1,14 @@
 #!/usr/bin/env bun
 //
 // Writes local-settings.json, which install.sh links into the managed-settings
-// drop-ins as 60-local.json: the config repo's marketplace, with every fragment
-// in ~/.config/claude/settings.d merged over it. The fragments hold settings
+// drop-ins as 60-local.json: the config repo's marketplace and the agent git
+// config, with every fragment in ~/.config/claude/settings.d merged over them. The fragments hold settings
 // too private for a public repo. They live outside every repo.
 
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { agentGitConfigFile, gitConfigEnv } from "./git-config-env";
 import { isObject, type Json, mergeSettings } from "./merge-settings";
 
 type Env = Record<string, string | undefined>;
@@ -57,7 +58,9 @@ export function readFragments(dir: string): Json {
 
 export function localSettings(repoDir: string, env: Env = process.env): Json {
   const marketplace = { extraKnownMarketplaces: { bendrucker: { source: { source: "directory", path: repoDir } } } };
-  return mergeSettings(marketplace, readFragments(fragmentsDir(env)));
+  const git = gitConfigEnv(agentGitConfigFile({ ...env, HOME: home(env) }));
+  const base = Object.keys(git).length > 0 ? mergeSettings(marketplace, { env: git }) : marketplace;
+  return mergeSettings(base, readFragments(fragmentsDir(env)));
 }
 
 // Replaced by rename, so a link at the target is never written through. An

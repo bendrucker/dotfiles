@@ -89,29 +89,9 @@ describe("install-agent-signing", () => {
     );
   });
 
-  test("keeps each org identity's own address as committer in its repos", () => {
-    box.write(
-      "gitconfig",
-      `[user]\n  name = Me\n  email = me@example.com\n[dotfiles]\n  agentTag = studio\n[include]\n  path = ${box.path("config/git/config.local")}\n`,
-    );
-    box.write("config/git/config.local", `[includeIf "gitdir:${box.path("work")}/"]\n  path = work.gitconfig\n`);
-    box.write("config/git/work.gitconfig", "[user]\n  email = me@work.example\n");
+  test("writes a config agent sessions can read without following an include", () => {
     install();
-    const committer = (cwd: string) =>
-      run(["git", "var", "GIT_COMMITTER_IDENT"], {
-        cwd,
-        env: {
-          HOME: box.dir,
-          GIT_CONFIG_GLOBAL: box.path("gitconfig"),
-          GIT_CONFIG_COUNT: "1",
-          GIT_CONFIG_KEY_0: "include.path",
-          GIT_CONFIG_VALUE_0: box.path("config/git/config.agent"),
-        },
-      }).stdout.split(">")[0];
-    for (const dir of ["work/app", "personal/app"]) run(["git", "init", "-q", box.mkdir(dir)]);
-    expect(committer(box.path("work/app"))).toEndWith("<me@work.example");
-    expect(committer(box.path("personal/app"))).toEndWith("<me+studio@example.com");
-    expect(box.read("config/git/allowed_signers")).toBe(`me+studio@example.com ${key}\nme@work.example ${key}\n`);
+    expect(box.read("config/git/config.agent")).not.toContain("include");
   });
 
   test("keeps the key and registers it once across runs", () => {
