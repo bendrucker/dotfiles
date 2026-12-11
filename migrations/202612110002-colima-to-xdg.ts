@@ -26,7 +26,7 @@ export async function up(context: Context): Promise<void> {
   // The agent would restart the VM in ~/.colima as soon as it stopped.
   await $`launchctl bootout gui/${process.getuid?.() ?? 0}/${AGENT} 2> ${Bun.stderr}`.nothrow().quiet();
 
-  if (Bun.which("colima")) {
+  if (Bun.which("colima", { PATH: process.env.PATH ?? "" })) {
     const deleted = await $`colima delete --force 2> ${Bun.stderr}`.env({ ...process.env, COLIMA_HOME: legacy }).nothrow();
     if (deleted.exitCode !== 0) {
       await log("warn", `colima delete failed, leaving ${legacy} in place`);
