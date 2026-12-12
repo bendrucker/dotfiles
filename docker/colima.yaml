@@ -1,0 +1,19 @@
+# Colima applies this template only when it creates an instance. After an edit,
+# `colima delete` and let the launchd agent recreate the VM, or carry the change
+# into ~/.colima/default/colima.yaml by hand.
+cpu: 4
+memory: 8
+disk: 100
+arch: aarch64
+runtime: docker
+vmType: vz
+mountType: virtiofs
+# Runs amd64 images, which some registries publish without an arm64 variant.
+rosetta: true
+# Switches the docker CLI's current context to colima on start.
+autoActivate: true
+# Bind mounts reach only checkouts. Containers can't read the rest of the home
+# directory, so caches like ~/.gradle need named volumes.
+mounts:
+  - location: ~/src
+    writable: true

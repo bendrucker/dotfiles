@@ -2,4 +2,8 @@ tap 'wagoodman/dive', trusted: true
 brew 'dive', ci: :extra
 brew 'lazydocker'
 
+# Colima is the default Docker engine, started by mise.colima.toml. Docker
+# Desktop stays installed for ad hoc use and supplies the docker CLI and its
+# compose and buildx plugins, which work while the app is closed.
+brew 'colima' if OS.mac?
 cask 'docker-desktop'

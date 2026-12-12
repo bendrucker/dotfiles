@@ -7,10 +7,8 @@ import { z } from "zod";
 import { aws, EXPIRES_TAG, type Instance, instances, InstanceInformation, KIND_TAG, Launched, NAME_TAG, rootVolume, runCommand, toInstance } from "./aws.ts";
 import { formatMinutes, isoSeconds, parseDuration } from "./duration.ts";
 import { guestTools, miseRelease, toolLines, TOOLS_LOG, TOOLS_STATUS } from "./guest.ts";
-import { HERDR, herdrRelease, knownMachines, type Machine, registerHerdr, unregisterHerdr } from "./herdr.ts";
 import { accounts, kind as kindNamed, type Kind, type Kinds, loadKinds, localKindsPath, SHIPPED_KINDS_PATH } from "./kinds.ts";
 import { errorMessage, log, until, UsageError } from "./process.ts";
-import { installLines, type Release } from "./release.ts";
 import { checkInclude, hostAlias, localFiles, localNames, publicKeys, readRecord, sshEntry, stateDir, type Tools, tools } from "./ssh.ts";
 import { rejoinTailnet, tailnetAddress, tailnetKey, upCommand } from "./tailscale.ts";
 
@@ -31,22 +29,19 @@ function usage(): string {
       Push the time limit out by DURATION, never past the kind's maximum after
       the last start.
   pause NAME
-      Stop the VM, keeping its disk, SSH entry, and herdr machine.
+      Stop the VM, keeping its disk and SSH entry.
   resume NAME [--ttl DURATION]
       Start a paused VM with a fresh time limit.
-  register NAME
-      Add the VM as a herdr machine again, after launch or resume could not.
   list [--json]
       Show each VM with its kind, type, and remaining time.
   destroy NAME
-      Terminate the VM and remove its SSH entry and herdr machine.
+      Terminate the VM and remove its SSH entry.
 
 DURATION is minutes and hours: 30m, 2h, 1h30m. The time limit stops the VM,
 which resume can start again. Kinds come from ${SHIPPED_KINDS_PATH}
 and ${localKindsPath()}. Each VM answers to ssh vm-NAME, over the tailnet
 when a connection opens there and through Session Manager otherwise, and to
-vm-NAME-ssm through Session Manager always. vm-NAME is also its herdr machine
-label: herdr --machine vm-NAME ...`;
+vm-NAME-ssm through Session Manager always.`;
 }
 
 export function validateName(name: string): string {
@@ -70,12 +65,11 @@ export function shutdownCommand(expiresAt: Date): string {
 // Passing user data replaces the template's own shutdown, so this script
 // schedules one first, before anything that could fail.
 export interface Extras {
-  herdr?: Release;
   tailnet?: { authKey: string; hostname: string; tag: string };
   guest?: { mise: Release; tools: Record<string, string> };
 }
 
-export function userData(expiresAt: Date, keys: string, { herdr, tailnet, guest }: Extras = {}): string {
+export function userData(expiresAt: Date, keys: string, { tailnet, guest }: Extras = {}): string {
   const lines = [
     "#!/bin/sh",
     shutdownCommand(expiresAt),
@@ -90,7 +84,6 @@ export function userData(expiresAt: Date, keys: string, { herdr, tailnet, guest 
     // A placeholder, so a test suite that commits runs without setup.
     "runuser -u ec2-user -- git config --global user.name ec2-user",
     "runuser -u ec2-user -- git config --global user.email ec2-user@localhost",
-    ...(herdr ? installLines(HERDR, herdr) : []),
   ];
   // The key is single use and expires within the hour.
   if (tailnet) {
@@ -216,12 +209,11 @@ function waitOnline(kind: Kind, instanceId: string): void {
 }
 
 // cloud-init exits nonzero on harmless warnings, so the files are checked.
-function waitReady(kind: Kind, instanceId: string, { herdr, guest }: Extras): void {
+function waitReady(kind: Kind, instanceId: string, { guest }: Extras): void {
   waitOnline(kind, instanceId);
   log("waiting for user data to finish");
   const installed = [
     "test -s /home/ec2-user/.ssh/authorized_keys",
-    ...(herdr ? [`test -x ${HERDR.target}`] : []),
     ...(guest ? [`cat ${TOOLS_STATUS}`] : []),
   ];
   const status = runCommand(kind, instanceId, `cloud-init status --wait >/dev/null; ${installed.join(" && ")}`).trim();
@@ -233,13 +225,12 @@ async function launch(args: string[]): Promise<number> {
   const options = parseLaunch(args, kinds);
   const { kind, name } = options;
   const resolved = tools(kind);
-  // Names are unique across kinds, since the SSH alias and herdr label are.
+  // Names are unique across kinds, since the SSH alias is.
   if (existsSync(localFiles(name).config) || locate(name, kinds)) throw new UsageError(`a VM named ${name} already exists`);
 
   const expiresAt = new Date(Date.now() + options.ttlMinutes * 60 * 1000);
-  const [authKey, herdr, mise] = await Promise.all([tailnetKey(kind, name), herdrRelease(), miseRelease()]);
+  const [authKey, mise] = await Promise.all([tailnetKey(kind, name), miseRelease()]);
   const extras: Extras = {
-    herdr,
     tailnet: authKey && kind.tailnet ? { authKey, hostname: hostAlias(name), tag: kind.tailnet.tag } : undefined,
     guest: mise ? { mise, tools: guestTools(kind) } : undefined,
   };
@@ -273,9 +264,7 @@ async function launch(args: string[]): Promise<number> {
     throw error;
   }
 
-  log("registering with herdr");
-  const machine = registerHerdr(name);
-  return report({ ...launched, name, kind: kind.name }, expiresAt, address, machine);
+  return report({ ...launched, name, kind: kind.name }, expiresAt, address);
 }
 
 function writeRecord(name: string, kind: Kind): void {
@@ -294,9 +283,7 @@ function tagExpiry(kind: Kind, instanceId: string, expiresAt: Date): void {
   aws(kind, ["ec2", "create-tags", "--resources", instanceId, "--tags", `Key=${EXPIRES_TAG},Value=${isoSeconds(expiresAt)}`], z.unknown());
 }
 
-// Callers read herdr-machine to drive the VM, so a VM herdr cannot reach exits
-// nonzero.
-function report(vm: Pick<Instance, "id" | "name" | "kind" | "type">, expiresAt: Date, address: string | undefined, machine: string | undefined): number {
+function report(vm: Pick<Instance, "id" | "name" | "kind" | "type">, expiresAt: Date, address: string | undefined): number {
   console.log(`name: ${vm.name}`);
   console.log(`kind: ${vm.kind}`);
   console.log(`instance: ${vm.id}`);
@@ -304,8 +291,7 @@ function report(vm: Pick<Instance, "id" | "name" | "kind" | "type">, expiresAt: 
   console.log(`expires-at: ${isoSeconds(expiresAt)}`);
   console.log(`tailnet: ${address ?? "none, reached through Session Manager"}`);
   console.log(`ssh: ssh ${hostAlias(vm.name)}`);
-  console.log(`herdr-machine: ${machine ?? "not registered"}`);
-  return machine ? 0 : 1;
+  return 0;
 }
 
 function requireEntry(name: string): void {
@@ -391,15 +377,12 @@ async function resume(args: string[]): Promise<number> {
   const address = await rejoinTailnet(kind, vm.id, name);
   writeEntry(name, kind, vm.id, address, resolved);
 
-  log("registering with herdr");
-  const machine = registerHerdr(name);
-  return report(vm, expiresAt, address, machine);
+  return report(vm, expiresAt, address);
 }
 
 interface Row {
   name: string;
   kind: string;
-  herdr: string;
   instance: string;
   type: string;
   state: string;
@@ -409,12 +392,10 @@ interface Row {
 
 // A paused VM's expiry already passed. A local name with no instance stays
 // listed as gone until destroy clears it.
-export function rows(vms: Instance[], local: { name: string; kind: string }[], machines: Machine[], now: Date): Row[] {
-  const label = (name: string) => machines.find((machine) => machine.target === hostAlias(name))?.label ?? "";
+export function rows(vms: Instance[], local: { name: string; kind: string }[], now: Date): Row[] {
   const live = vms.map((vm) => ({
     name: vm.name,
     kind: vm.kind,
-    herdr: label(vm.name),
     instance: vm.id,
     type: vm.type,
     state: displayState(vm.state),
@@ -423,7 +404,7 @@ export function rows(vms: Instance[], local: { name: string; kind: string }[], m
   }));
   const gone = local
     .filter(({ name }) => !vms.some((vm) => vm.name === name))
-    .map(({ name, kind }) => ({ name, kind, herdr: label(name), instance: "", type: "", state: "gone", expiresAt: "", remaining: "" }));
+    .map(({ name, kind }) => ({ name, kind, instance: "", type: "", state: "gone", expiresAt: "", remaining: "" }));
   return [...live, ...gone].toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -432,24 +413,12 @@ function liveInstances(kinds: Kinds): { vms: Instance[]; complete: boolean } {
   return { vms: found.flatMap((vms) => vms ?? []), complete: found.every(Boolean) };
 }
 
-// The SSH entry and record stay after a failed herdr add, so neither needs redoing.
-function register(args: string[]): number {
-  const [name, ...rest] = args;
-  if (!name || rest.length > 0) throw new UsageError("register needs a VM name");
-  requireEntry(name);
-  instance(name, ["running"]);
-  log("registering with herdr");
-  const machine = registerHerdr(name);
-  console.log(`herdr-machine: ${machine ?? "not registered"}`);
-  return machine ? 0 : 1;
-}
-
 function list(args: string[]): number {
   const unknown = args.find((arg) => arg !== "--json");
   if (unknown) throw new UsageError(`unknown list option: ${unknown}`);
   const local = localNames().map((name) => ({ name, kind: readRecord(name)?.kind ?? "" }));
   const { vms, complete } = liveInstances(loadKinds());
-  const table = rows(vms, local, knownMachines(), new Date());
+  const table = rows(vms, local, new Date());
   // A skipped account leaves the listing short, which a caller has to know.
   const status = complete ? 0 : 1;
   if (args.includes("--json")) {
@@ -457,7 +426,7 @@ function list(args: string[]): number {
     return status;
   }
   if (table.length === 0) return status;
-  const header: Row = { name: "NAME", kind: "KIND", herdr: "HERDR", instance: "INSTANCE", type: "TYPE", state: "STATE", expiresAt: "EXPIRES", remaining: "REMAINING" };
+  const header: Row = { name: "NAME", kind: "KIND", instance: "INSTANCE", type: "TYPE", state: "STATE", expiresAt: "EXPIRES", remaining: "REMAINING" };
   const columns = Object.keys(header) as (keyof Row)[];
   const widths = columns.map((column) => Math.max(...[header, ...table].map((row) => row[column].length)));
   for (const row of [header, ...table]) {
@@ -477,8 +446,6 @@ function destroy(args: string[]): number {
     aws(found.kind, ["ec2", "terminate-instances", "--instance-ids", vm.id], z.unknown());
     log(`terminating ${vm.id}`);
   }
-  // Before the files, since a rerun that finds no entry has nothing to key on.
-  unregisterHerdr(name);
   // The config goes last: while it remains, a rerun still recognizes the VM.
   const failures = [files.knownHosts, files.record, files.config].flatMap(removeFailure);
   if (failures.length > 0) {
@@ -500,7 +467,7 @@ function removeFailure(path: string): { path: string; code: string }[] {
   }
 }
 
-const COMMANDS: Record<string, (args: string[]) => number | Promise<number>> = { launch, connect, copy, extend, pause, resume, register, list, destroy };
+const COMMANDS: Record<string, (args: string[]) => number | Promise<number>> = { launch, connect, copy, extend, pause, resume, list, destroy };
 
 const isHelp = (arg: string | undefined) => arg === "-h" || arg === "--help";
 

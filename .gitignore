@@ -1,5 +1,9 @@
 Brewfile.lock.json
 *.local
 node_modules/
+# Runtime state herdr's plugins left behind, which
+# migrations/202612110001-remove-herdr-leftovers.ts deletes.
+# EXPIRES: 2027-03-11 delete with that migration
+/herdr/
 # Machine-local Rex session descriptions, read by claude-dispatch sessions
 rex/config/sessions.toml

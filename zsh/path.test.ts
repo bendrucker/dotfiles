@@ -6,7 +6,7 @@ import { repoRoot, run } from "#harness";
 
 // Read out of the path.zsh files rather than listed here, so a topic added
 // later is covered without touching this test. The set spans mise on both
-// sides: herdr sorts before it, theme after.
+// sides: aws sorts before it, theme after.
 function topicBins(): string[] {
   const topics = readdirSync(repoRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory());
   const found = new Set<string>();

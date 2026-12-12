@@ -7,7 +7,6 @@ vim.pack.add({
   "https://github.com/nvim-treesitter/nvim-treesitter",
   "https://github.com/nvim-lualine/lualine.nvim",
   "https://github.com/lewis6991/gitsigns.nvim",
-  "https://github.com/ChmaraX/herdr-nvim",
   "https://github.com/folke/which-key.nvim",
 })
 
@@ -19,7 +18,6 @@ require("config.keymaps")
 require("config.clipboard")
 require("config.whichkey")
 require("config.prose")
-require("config.herdr")
 require("config.treesitter")
 require("config.lsp")
 require("config.completion")

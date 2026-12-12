@@ -7,7 +7,7 @@ Personal dotfiles for macOS. Everything outside `macos/` must also work on Linux
 `bin/dotfiles-upgrade` runs `scripts/install` unattended at 3am on a locked Mac. Every step it reaches must follow these rules:
 
 - Never block on input. Gate any `sudo` or prompt on an interactive terminal and skip it otherwise, as `ssh/install.sh` does.
-- Never fetch over SSH, because Secretive refuses to sign while the Mac is locked. When an installer clones from GitHub, wrap the clone in a subshell that calls `git_https_env owner/repo ...` from `scripts/shell/git-sync.sh`, as `herdr/install.sh` does.
+- Never fetch over SSH, because Secretive refuses to sign while the Mac is locked. When an installer clones from GitHub, wrap the clone in a subshell that calls `git_https_env owner/repo ...` from `scripts/shell/git-sync.sh`, as `terminal/install.sh` does.
 - Never uninstall or delete on an ambiguous finding. Report it through `#jobs/report` instead.
 - Downgrade a failing post-install step (reload, drift, migration) to a warning rather than failing the run.
 
@@ -57,7 +57,7 @@ A topic's `mise.<env>.toml` loads only while `mise/miserc.toml.tera` selects `<e
 
 Declare links under `[dotfiles]` in the topic's `mise.toml`, keyed by target, with the source relative to the topic. Write targets as `~/.config/...`, not `$XDG_CONFIG_HOME`. `scripts/install-symlinks` applies them with `mise dot apply --force`, which replaces whatever sits at a target.
 
-Use a directory `source` when new files in it should go live without another install. When the tool writes its own state there, add a `.gitignore` inside it, as `herdr/plugins/config` does.
+Use a directory `source` when new files in it should go live without another install. When the tool writes its own state there, add a `.gitignore` inside it.
 
 Links resolve through `conf.d` to `~/.dotfiles`, so an edit in a worktree has no effect until it merges and syncs. To try one sooner:
 

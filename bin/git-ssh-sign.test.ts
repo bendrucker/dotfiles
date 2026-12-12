@@ -34,7 +34,7 @@ function canBindSocket() {
 function sign() {
   return run([script, "-Y", "sign", "-n", "git"], {
     path: [box.bin],
-    env: { HOME: box.dir, SSH_AUTH_SOCK: "/herdr.sock.agent" },
+    env: { HOME: box.dir, SSH_AUTH_SOCK: "/other.sock.agent" },
   });
 }
 
@@ -53,6 +53,6 @@ describe("git-ssh-sign", () => {
   });
 
   test("keeps the inherited agent without Secretive", () => {
-    expect(sign().stdout.trim()).toBe("/herdr.sock.agent -Y sign -n git");
+    expect(sign().stdout.trim()).toBe("/other.sock.agent -Y sign -n git");
   });
 });

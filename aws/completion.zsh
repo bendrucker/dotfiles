@@ -20,14 +20,14 @@ _vm_kinds() {
 _vm() {
   local -a subcommands
   subcommands=(
-    'launch:Start a VM and register it with herdr'
+    'launch:Start a VM'
     'connect:Open a shell on a VM'
     'extend:Push out a VM'\''s time limit'
     'pause:Stop a VM, keeping its disk'
     'resume:Start a paused VM with a fresh time limit'
     'list:Show VMs with kind, type, and remaining time'
     'copy:Rsync a local path to a VM'
-    'destroy:Terminate a VM and remove its SSH entry and herdr machine'
+    'destroy:Terminate a VM and remove its SSH entry'
   )
 
   _arguments -C '1: :->command' '*::arg:->args'

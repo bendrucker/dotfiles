@@ -31,8 +31,8 @@ const declared = new Map(topics.flatMap((topic) => [...tasks(topic)]));
 
 describe("topic tasks", () => {
   test("finds the scripts and tasks it checks", () => {
-    expect(scripts).toContain("herdr/install.sh");
-    expect(declared.has("herdr:install")).toBe(true);
+    expect(scripts).toContain("terminal/install.sh");
+    expect(declared.has("terminal:install")).toBe(true);
   });
 
   test.each(scripts)("%s sits in a topic directory and is executable", (script) => {

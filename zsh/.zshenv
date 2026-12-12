@@ -14,8 +14,8 @@ export ZSH="$REPLY"
 export PROJECTS="$HOME/src"
 
 # Here rather than a topic .zsh file, which only .zshrc sources. A long-lived
-# process started outside an interactive shell (a herdr daemon over mosh, a
-# launchd job) hands its children no EDITOR otherwise, and they fall back to
+# process started outside an interactive shell (a
+# launchd job, a server over mosh) hands its children no EDITOR otherwise, and they fall back to
 # whatever the system ships.
 export EDITOR="nvim"
 

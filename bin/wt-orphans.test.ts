@@ -47,7 +47,7 @@ describe("parseWorktrees", () => {
   });
 });
 
-const MANAGED = ["/src/.worktrees", "/home/.herdr/worktrees"];
+const MANAGED = ["/src/.worktrees", "/home/agents/worktrees"];
 
 describe("sweepRoots", () => {
   test("always sweeps the repo's own .worktrees, registered or not", () => {
@@ -56,7 +56,7 @@ describe("sweepRoots", () => {
 
   test.each([
     { name: "worktrunk's tree", worktree: "/src/.worktrees/owner/repo/feature" },
-    { name: "herdr's tree", worktree: "/home/.herdr/worktrees/repo/feature" },
+    { name: "a second managed tree", worktree: "/home/agents/worktrees/repo/feature" },
     { name: "the repo's own tree", worktree: "/src/repo/.worktrees/agent-1" },
   ])("sweeps the parent of a worktree inside $name", ({ worktree }) => {
     expect(sweepRoots("/src/repo", ["/src/repo", worktree], MANAGED)).toContain(
@@ -286,7 +286,7 @@ describe("sweeping a repo", () => {
       // WT_ALL is what the fan-out sets, and it selects the tab-separated rows
       // a caller parses over the table a reader gets. WT_SWEEP_ROOTS keeps the
       // managed trees inside the sandbox rather than whatever this machine has
-      // worktrunk and herdr configured to use.
+      // worktrunk configured to use.
       env: {
         ...process.env,
         WT_PRUNE_MIN_AGE: NO_FLOOR,

@@ -19,6 +19,7 @@ end
 local tried = tried_config()
 if tried then return dofile(tried) end
 
+dofile(config_dir .. "/keys.lua")
 dofile(config_dir .. "/review/init.lua")
 dofile(config_dir .. "/projects/init.lua")
 dofile(config_dir .. "/browser/init.lua")
