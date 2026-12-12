@@ -1,0 +1,8 @@
+[dotfiles]
+"~/.collie/config.toml" = "config.toml"
+
+# `collie update` refuses a mise install, so Renovate moves the pin. The service
+# keeps serving the old version's directory until `collie restart`.
+[tools."github:AltanS/collie"]
+version = "1.32.2"
+os = ["macos"]

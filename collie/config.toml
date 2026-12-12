@@ -1,0 +1,8 @@
+# Collie's machine config. Per-machine values and secrets, like trusted_user,
+# go in ~/.config/collie/.env, which overrides this file.
+
+[mux]
+mux = "rex"
+# The bridge runs under launchd and never reads PATH, and its own probe skips
+# the Mac app's bundle.
+rex_bin = "~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
