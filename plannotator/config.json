@@ -1,3 +1,72 @@
 {
+  "reviewAnalysis": {
+    "semanticDiff": true,
+    "callFlow": false
+  },
+  "theme": {
+    "mode": "system",
+    "light": "catppuccin",
+    "dark": "catppuccin"
+  },
+  "pfmReminder": true,
+  "inboxNotifications": {
+    "enabled": true,
+    "dismissed": false
+  },
+  "autoUpdate": true,
+  "inboxLaunch": {
+    "startIn": "rex"
+  },
+  "inboxTailscale": true,
+  "inboxCodeReview": true,
+  "inboxBoard": false,
+  "inboxSteps": true,
+  "inboxScheduledThreads": false,
+  "experimental": {
+    "decisionMode": true,
+    "grid": false,
+    "threadPane": true,
+    "coordinator": true,
+    "assistant": true,
+    "swarm": true
+  },
+  "inboxRows": [
+    "smallNames"
+  ],
+  "inboxRowsDefaults": 2,
+  "inboxRowsPrev": [],
+  "inboxRowsBy": null,
+  "inboxReactionsSynced": true,
+  "inboxSidebar": {
+    "top": [
+      "search",
+      "new-message",
+      "inbox",
+      "grid",
+      "board",
+      "scheduled",
+      "artifacts",
+      "reviews",
+      "drafts"
+    ],
+    "bottom": [
+      "copy-prompt",
+      "feedback",
+      "usage",
+      "settings"
+    ],
+    "hidden": [
+      "copy-prompt",
+      "feedback"
+    ]
+  },
+  "inboxVoice": {
+    "on": false
+  },
+  "inboxSound": {
+    "enabled": true,
+    "when": "asks"
+  },
+  "inboxReactions": [],
   "inboxPhones": true
 }
