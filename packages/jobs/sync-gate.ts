@@ -67,8 +67,12 @@ export async function syncNotify(repoDir: string, title: string, branch = ""): P
   // takes one redirect per command, so stdin closes through a pipe.
   const sync = await $`cat /dev/null | ${GIT_SYNC} sync ${args} 2> ${Bun.stderr}`.nothrow().quiet();
 
-  if (sync.exitCode === SYNC_UPDATED) return { status: "updated", rev: stripNewlines(sync.stdout.toString()) };
-  if (sync.exitCode === SYNC_CURRENT) return { status: "current" };
+  if (sync.exitCode === SYNC_UPDATED) {
+    return { status: "updated", rev: stripNewlines(sync.stdout.toString()) };
+  }
+  if (sync.exitCode === SYNC_CURRENT) {
+    return { status: "current" };
+  }
 
   await notify(title, "Failed: could not sync");
   return { status: "failed" };
@@ -96,7 +100,9 @@ export async function renderDiff(repoDir: string): Promise<string> {
   // dirty, so a tree dirty only in untracked paths rendered an empty diff -
   // which was all the report of that block had to go on.
   for (const file of lines((await gitQuiet(["ls-files", "--others", "--exclude-standard"], repoDir)).stdout)) {
-    if (!isFile(join(repoDir, file))) continue;
+    if (!isFile(join(repoDir, file))) {
+      continue;
+    }
     rendered.push((await gitQuiet(["diff", "--no-index", "--", "/dev/null", file], repoDir)).stdout);
   }
 
@@ -113,7 +119,9 @@ export async function* capturableContent(repoDir: string): AsyncGenerator<string
   for (const file of lines((await gitQuiet(["ls-files", "--others", "--exclude-standard"], repoDir)).stdout)) {
     yield `${file}\n`;
     const path = join(repoDir, file);
-    if (isFile(path)) yield* fileChunks(path);
+    if (isFile(path)) {
+      yield* fileChunks(path);
+    }
   }
 }
 
@@ -139,7 +147,9 @@ function* fileChunks(path: string): Generator<string> {
     let carry = "";
     for (;;) {
       const read = readSync(handle, buffer, 0, CHUNK, null);
-      if (read === 0) return;
+      if (read === 0) {
+        return;
+      }
       const text = buffer.toString("utf8", 0, read);
       yield carry + text;
       carry = text.slice(-OVERLAP);
@@ -181,10 +191,14 @@ export async function changesNameHost(repoDir: string): Promise<boolean> {
   const names = await hostNames();
   // No names at all - a machine with neither hostname nor scutil - is no
   // refusal. There is nothing here to leak.
-  if (names.length === 0) return false;
+  if (names.length === 0) {
+    return false;
+  }
 
   for await (const chunk of capturableContent(repoDir)) {
-    if (names.some((name) => wholeWord(name).test(chunk))) return true;
+    if (names.some((name) => wholeWord(name).test(chunk))) {
+      return true;
+    }
   }
   return false;
 }
@@ -198,12 +212,19 @@ export async function openPr(repoDir: string, title: string): Promise<boolean> {
   // without being written by hand is whatever an app decided to configure,
   // which can include the machine's own name in a hook command. Refuse the
   // whole sync, leaving the tree for inspection.
-  if (await changesNameHost(repoDir)) return refuseNamedHost(title);
+  if (await changesNameHost(repoDir)) {
+    return refuseNamedHost(title);
+  }
 
   const symbolic = stripNewlines((await gitQuiet(["symbolic-ref", "--short", "HEAD"], repoDir)).stdout);
   const base = symbolic === "" ? await defaultBranch(repoDir) : symbolic;
   const branch = `sync/local-changes-${branchTimestamp()}`;
   const returnToBase = () => $`git -C ${repoDir} checkout ${base}`.nothrow();
+  const abandon = async (message: string): Promise<false> => {
+    await log("error", message);
+    await returnToBase();
+    return false;
+  };
 
   await log("info", `Opening a PR for local changes on ${branch}...`);
 
@@ -213,9 +234,7 @@ export async function openPr(repoDir: string, title: string): Promise<boolean> {
   }
 
   if ((await $`git -C ${repoDir} add -A`.nothrow()).exitCode !== 0) {
-    await log("error", "Failed to stage local changes");
-    await returnToBase();
-    return false;
+    return abandon("Failed to stage local changes");
   }
 
   // Checked again now that the tree is staged. An app writes on its own
@@ -236,25 +255,19 @@ export async function openPr(repoDir: string, title: string): Promise<boolean> {
   // Secretive, which refuses to sign while the Mac is locked.
   const committed = await $`git -C ${repoDir} commit --no-gpg-sign -m ${"sync: local changes captured"}`.nothrow();
   if (committed.exitCode !== 0) {
-    await log("error", "Failed to commit local changes");
-    await returnToBase();
-    return false;
+    return abandon("Failed to commit local changes");
   }
 
   const pushing = `Pushing ${branch}`;
   const pushed = await $`${SPIN} --show-error --title ${pushing} -- git -C ${repoDir} push -u origin ${branch} 2> ${Bun.stderr}`.nothrow();
   if (pushed.exitCode !== 0) {
-    await log("error", `Failed to push ${branch} - change is committed locally on ${branch}`);
-    await returnToBase();
-    return false;
+    return abandon(`Failed to push ${branch} - change is committed locally on ${branch}`);
   }
 
   // Both streams, so gh's own complaint reaches the error log.
   const pr = await mergedOutput(["gh", "pr", "create", "--draft", "--base", base, "--head", branch, "--fill"], repoDir);
   if (pr.status !== 0) {
-    await log("error", `Failed to create PR: ${pr.output}`);
-    await returnToBase();
-    return false;
+    return abandon(`Failed to create PR: ${pr.output}`);
   }
 
   if ((await returnToBase()).exitCode !== 0) {
@@ -296,10 +309,14 @@ export async function reviewBlocking(repoDir: string, branch = ""): Promise<stri
 
   const exclude = await incomingExclude(repoDir, branch);
   const others = ["ls-files", "--others", "--exclude-standard"];
-  if (exclude !== "") others.push(`--exclude-from=${exclude}`);
+  if (exclude !== "") {
+    others.push(`--exclude-from=${exclude}`);
+  }
 
   const untracked = lines((await gitQuiet(others, repoDir)).stdout);
-  if (exclude !== "") rmSync(exclude, { force: true });
+  if (exclude !== "") {
+    rmSync(exclude, { force: true });
+  }
 
   return [...tracked, ...untracked];
 }
@@ -311,13 +328,19 @@ export async function reviewBlocking(repoDir: string, branch = ""): Promise<stri
 // would be, and private to the repo. The pid keeps a hand run overlapping the
 // 3am job from deleting the file the other is about to read.
 async function incomingExclude(repoDir: string, branch: string): Promise<string> {
-  if (branch === "") return "";
+  if (branch === "") {
+    return "";
+  }
 
   const gitDir = stripNewlines((await gitQuiet(["rev-parse", "--absolute-git-dir"], repoDir)).stdout);
-  if (gitDir === "") return "";
+  if (gitDir === "") {
+    return "";
+  }
 
   const incoming = await gitQuiet(["show", `origin/${branch}:.gitignore`], repoDir);
-  if (incoming.status !== 0) return "";
+  if (incoming.status !== 0) {
+    return "";
+  }
 
   const path = join(gitDir, `incoming-exclude-${process.pid}`);
   try {
@@ -332,13 +355,17 @@ async function incomingExclude(repoDir: string, branch: string): Promise<string>
 // abort.
 export async function reviewDirty(repoDir: string, title: string, options: ReviewOptions = {}): Promise<boolean> {
   const syncing = await review(repoDir, title, options);
-  if (syncing) clearSkips(repoDir);
+  if (syncing) {
+    clearSkips(repoDir);
+  }
   return syncing;
 }
 
 async function review(repoDir: string, title: string, options: ReviewOptions): Promise<boolean> {
   const tree = stripNewlines((await gitQuiet(["status", "--porcelain"], repoDir)).stdout);
-  if (tree === "") return true;
+  if (tree === "") {
+    return true;
+  }
 
   // A .gitignore rule reaches this checkout only through the pull the gate is
   // about to block, so a rule shipped alongside the files it covers deadlocks:
@@ -347,7 +374,9 @@ async function review(repoDir: string, title: string, options: ReviewOptions): P
   // the paths they were written for. A fetch that fails leaves the local rules
   // deciding, as before.
   let branch = await defaultBranch(repoDir);
-  if ((await reviewFetch(repoDir, branch)) !== 0) branch = "";
+  if ((await reviewFetch(repoDir, branch)) !== 0) {
+    branch = "";
+  }
 
   const blocking = await reviewBlocking(repoDir, branch);
   if (blocking.length === 0) {
@@ -417,7 +446,9 @@ async function recordSkip(repoDir: string): Promise<void> {
   // leaves the gate logging and skipping as it would with no counter at all.
   // readLatch already swallows its own end of this.
   bestEffort(() => writeLatch(job, String(skips)));
-  if (skips < 2) return;
+  if (skips < 2) {
+    return;
+  }
   await log("warn", skipMessage(skipBucket(skips)));
 }
 
@@ -470,7 +501,9 @@ export async function httpsEnv(): Promise<Record<string, string>> {
   const env: Record<string, string> = {};
   for (const line of lines(await commandOutput([GIT_SYNC, "https-env"]))) {
     const separator = line.indexOf("=");
-    if (separator === -1) continue;
+    if (separator === -1) {
+      continue;
+    }
     env[line.slice(0, separator)] = line.slice(separator + 1);
   }
   return env;
@@ -495,14 +528,20 @@ function escapeRegExp(value: string): string {
 // not exist at HEAD - falls back to the plain diff.
 async function jsonDiff(repoDir: string, file: string): Promise<string | undefined> {
   const path = join(repoDir, file);
-  if (!isFile(path)) return undefined;
+  if (!isFile(path)) {
+    return undefined;
+  }
 
   const head = await gitQuiet(["show", `HEAD:${file}`], repoDir);
-  if (head.status !== 0) return undefined;
+  if (head.status !== 0) {
+    return undefined;
+  }
 
   const headSorted = await canonicalJson(head.stdout);
   const workingSorted = await canonicalJson(readText(path));
-  if (headSorted === undefined || workingSorted === undefined) return undefined;
+  if (headSorted === undefined || workingSorted === undefined) {
+    return undefined;
+  }
 
   return unifiedDiff(file, headSorted, workingSorted);
 }
@@ -525,7 +564,9 @@ async function unifiedDiff(file: string, before: string, after: string): Promise
 // discarded. A repo_dir that does not exist yields nothing, as the failed `cd`
 // did.
 export async function gitQuiet(args: string[], cwd: string): Promise<{ status: number; stdout: string }> {
-  if (!isDirectory(cwd)) return { status: 1, stdout: "" };
+  if (!isDirectory(cwd)) {
+    return { status: 1, stdout: "" };
+  }
   const run = await $`git ${args} < /dev/null`.cwd(cwd).nothrow().quiet();
   return { status: run.exitCode, stdout: run.stdout.toString() };
 }

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ignoresModes, repoRoot, sandbox, type Sandbox } from "#harness";
+import { ignoresModes, repoRoot, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import type { Context, Platform } from "#migrations/migration";
 import {
   devRoot,
@@ -97,8 +98,8 @@ describe("discover", () => {
     }
 
     expect(discover(root()).map((found) => [found.version, found.name])).toEqual([
-      [202601010001, "first"],
-      [202601010002, "second"],
+      [202_601_010_001, "first"],
+      [202_601_010_002, "second"],
     ]);
   });
 
@@ -138,7 +139,7 @@ describe("readVersion", () => {
   });
 
   test("reads the recorded version", () => {
-    expect(readVersion(box.write("version", "202601010001\n"))).toBe(202601010001);
+    expect(readVersion(box.write("version", "202601010001\n"))).toBe(202_601_010_001);
   });
 
   test("a stamp nothing can read stops the run rather than being guessed at", () => {
@@ -149,9 +150,9 @@ describe("readVersion", () => {
 describe("stampVersion", () => {
   test("never moves backwards, so deleting the newest migration un-runs nothing", () => {
     const path = box.path("state", "version");
-    stampVersion(path, 202601010002, undefined);
-    stampVersion(path, 202601010001, 202601010002);
-    expect(readVersion(path)).toBe(202601010002);
+    stampVersion(path, 202_601_010_002, undefined);
+    stampVersion(path, 202_601_010_001, 202_601_010_002);
+    expect(readVersion(path)).toBe(202_601_010_002);
   });
 });
 
@@ -279,7 +280,9 @@ describe("load", () => {
 
     const entry = discover(root())[0];
     expect(entry).toBeDefined();
-    if (entry === undefined) return;
+    if (entry === undefined) {
+      return;
+    }
     expect(load(entry)).rejects.toThrow(/not one of darwin, linux/);
   });
 });
@@ -307,7 +310,7 @@ describe("run", () => {
   test("a stamped machine runs only what came after its stamp", async () => {
     migration("202601010001-first");
     migration("202601010002-second");
-    stampVersion(version(), 202601010001, undefined);
+    stampVersion(version(), 202_601_010_001, undefined);
 
     expect(await migrate()).toBe(0);
     expect(ranMigrations()).toEqual(["202601010002-second"]);

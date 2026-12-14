@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { must, sandbox, type Sandbox } from "#harness";
+import { must, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import type { Status } from "./hunk-extension";
 
 const extension = join(import.meta.dir, "hunk-extension.ts");
-const CTRL_G = "\x07";
+const CTRL_G = "\u0007";
 
 let box: Sandbox;
 
@@ -36,7 +37,9 @@ function writeStatus(overrides: Partial<Status>): void {
 async function until(check: () => boolean, explain: () => string, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out. Screen:\n${explain()}`);
+    if (Date.now() > deadline) {
+      throw new Error(`timed out. Screen:\n${explain()}`);
+    }
     await Bun.sleep(25);
   }
 }

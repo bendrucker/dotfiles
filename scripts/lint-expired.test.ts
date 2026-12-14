@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Finding, findings, isRealDate, parseMarker, report, today, unmarked } from "./lint-expired";
+import { findings, isRealDate, parseMarker, report, today, unmarked } from "./lint-expired";
+import type { Finding } from "./lint-expired";
 
 const SCRIPT = join(import.meta.dir, "lint-expired");
 const TODAY = "2026-07-28";
@@ -20,7 +21,9 @@ afterEach(() => {
 
 function git(args: string[]): void {
   const result = Bun.spawnSync({ cmd: ["git", ...args], env: process.env, stdin: "ignore" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+  }
 }
 
 // git grep only sees tracked files, so a fixture has to be staged.

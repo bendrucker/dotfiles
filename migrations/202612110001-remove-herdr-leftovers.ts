@@ -9,15 +9,20 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
 import { log } from "#gum";
-import { type Context, exists } from "#migrations/migration";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const COLLIE = "herdr.collie";
 
 export async function up(context: Context): Promise<void> {
-  if (context.platform === "darwin") await retireCollie(context);
+  if (context.platform === "darwin") {
+    await retireCollie(context);
+  }
 
   const leftovers = join(context.root, "herdr");
-  if (!exists(leftovers)) return;
+  if (!exists(leftovers)) {
+    return;
+  }
   await log("info", `removing ${leftovers}`);
   rmSync(leftovers, { recursive: true, force: true });
 }
@@ -27,7 +32,9 @@ async function retireCollie(context: Context): Promise<void> {
   await $`launchctl bootout ${target} 2> ${Bun.stderr}`.nothrow().quiet();
 
   const plist = join(context.home, "Library", "LaunchAgents", `${COLLIE}.plist`);
-  if (!exists(plist)) return;
+  if (!exists(plist)) {
+    return;
+  }
   rmSync(plist);
   await log("info", `retired ${COLLIE}`);
 }

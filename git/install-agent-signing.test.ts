@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(repoRoot, "git", "install-agent-signing");
 const key = "ssh-ed25519 AAAAagent";
@@ -156,7 +157,9 @@ describe("install-agent-signing", () => {
       stderr: "Could not check whether GitLab confirmed me+studio@example.com. Check https://gitlab.com/-/user_settings/profile/emails",
     },
   ])("$name", ({ env, glabEmails, stderr }) => {
-    if (glabEmails) box.write("glab-emails.json", glabEmails);
+    if (glabEmails) {
+      box.write("glab-emails.json", glabEmails);
+    }
     const r = install(env);
     expect(r.status).toBe(0);
     expect(r.stderr.trim()).toBe(stderr);

@@ -72,13 +72,17 @@ export async function removeCask(name: string): Promise<void> {
 
 async function removePackage(name: string, scope: string[]): Promise<void> {
   const brew = Bun.which("brew", { PATH: process.env.PATH });
-  if (brew === null) return;
+  if (brew === null) {
+    return;
+  }
 
   const env = { ...process.env, ...HOMEBREW_ENV };
   // --versions rather than plain `list`, which prints every file the package
   // owns and would bury the log it shares with the rest of the install.
   const listed = await $`cat /dev/null | ${brew} list ${scope} --versions ${name} 2> ${Bun.stderr}`.env(env).nothrow().quiet();
-  if (listed.exitCode !== 0) return;
+  if (listed.exitCode !== 0) {
+    return;
+  }
 
   await log("info", `uninstalling ${name}`);
   if ((await $`${brew} uninstall ${scope} ${name} < /dev/null`.env(env).nothrow()).exitCode !== 0) {
@@ -107,7 +111,9 @@ export async function removeTree(context: Context, path: string): Promise<void> 
     throw new Error(`${target} is outside ${roots.join(", ")}`);
   }
 
-  if (!exists(target)) return;
+  if (!exists(target)) {
+    return;
+  }
   await log("info", `removing ${target}`);
   rmSync(target, { recursive: true, force: true });
 }
@@ -137,7 +143,9 @@ export function linkTarget(path: string): string | undefined {
 // migration's to remove while it still resolves into a dotfiles tree.
 export function ownedLink(context: Context, path: string): boolean {
   const target = linkTarget(path);
-  if (target === undefined) return false;
+  if (target === undefined) {
+    return false;
+  }
   return context.installed.some((root) => contains(root, target));
 }
 
@@ -173,7 +181,9 @@ export function nodeInstalls(context: Context): string[] {
       .filter((entry) => entry.isDirectory())
       .map((entry) => join(root, entry.name));
   } catch (error) {
-    if (missing(error)) return [];
+    if (missing(error)) {
+      return [];
+    }
     throw error;
   }
 }

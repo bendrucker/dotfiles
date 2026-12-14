@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { must, repoRoot, run as spawn, type Run, sandbox, type Sandbox } from "#harness";
+import { must, repoRoot, run as spawn, sandbox } from "#harness";
+import type { Run, Sandbox } from "#harness";
 import { bunScripts, clean, isBunScript, link, MIRROR, mirrorDir, mirrorPath, rewrite } from "./lint-ts";
 
 const DIR = mirrorDir(7);
@@ -251,12 +252,18 @@ describe("lint-ts", () => {
     { name: "skips a tracked file deleted since", executable: "", removed: "packages/module.ts", paths: ["packages/module.ts"], status: 0 },
   ])("after -- $name", ({ executable, module, files = {}, removed, paths, status, reports }) => {
     fixture({ executable, module });
-    for (const [name, contents] of Object.entries(files)) box.write(name, contents);
-    if (removed !== undefined) rmSync(join(box.dir, removed));
+    for (const [name, contents] of Object.entries(files)) {
+      box.write(name, contents);
+    }
+    if (removed !== undefined) {
+      rmSync(join(box.dir, removed));
+    }
     const outcome = run(["--", ...paths.map((path) => path.replace("<root>", box.dir))]);
 
     expect(outcome.status).toBe(status);
-    if (reports !== undefined) expect(outcome.stdout).toContain(reports);
+    if (reports !== undefined) {
+      expect(outcome.stdout).toContain(reports);
+    }
     expect(outcome.stdout).not.toContain(MIRROR);
   });
 

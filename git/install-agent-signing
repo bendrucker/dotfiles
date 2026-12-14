@@ -31,7 +31,9 @@ function output(cmd: string[], env: Record<string, string> = {}): string | undef
 }
 
 const tag = output(["git", "config", "dotfiles.agentTag"]);
-if (!tag) process.exit(0);
+if (!tag) {
+  process.exit(0);
+}
 if (!/^[a-z0-9-]+$/.test(tag)) {
   console.error(`dotfiles.agentTag must be lowercase letters, digits, and hyphens: ${tag}`);
   process.exit(0);
@@ -63,7 +65,9 @@ if (existsSync(keyFile) && passphraseStatus() === ITEM_NOT_FOUND) {
   console.error("The agent signing key has no passphrase in the keychain; replacing it");
   removeKey();
 }
-if (!existsSync(keyFile)) createKey();
+if (!existsSync(keyFile)) {
+  createKey();
+}
 
 function removeKey() {
   rmSync(keyFile, { force: true });
@@ -116,7 +120,9 @@ const contents = `# Written by git/install-agent-signing for agent sessions. She
 # Secretive refuses to sign SSH logins while the Mac is locked. gh and glab
 # authenticate HTTPS through the credential helpers in git/config.
 ${forges.map((host) => `[url "https://${host}/"]\n  insteadOf = git@${host}:\n  insteadOf = ssh://git@${host}/\n`).join("")}`;
-if (contents !== previous) writeFileSync(agentConfig, contents);
+if (contents !== previous) {
+  writeFileSync(agentConfig, contents);
+}
 
 const allowed = existsSync(allowedSigners) ? readFileSync(allowedSigners, "utf8") : "";
 const signer = `${committer} ${publicKey}`;
@@ -125,7 +131,9 @@ if (!allowed.split("\n").includes(signer)) {
   appendFileSync(allowedSigners, `${separator}${signer}\n`);
 }
 
-if (previous.includes(publicKey)) process.exit(0);
+if (previous.includes(publicKey)) {
+  process.exit(0);
+}
 
 // A new key goes to each forge once, when it is first configured. A forge marks
 // a commit verified only when its committer address is verified on the

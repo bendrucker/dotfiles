@@ -63,19 +63,29 @@ function parse(input: string): Target {
 
   if (url === undefined) {
     const segments = input.split("/");
-    if (segments.length > 2) throw new FailureError(`${input} has more than owner/repo in it`, 2, true);
-    if (segments.length === 1) return { org: "@me", repo: segments[0] };
+    if (segments.length > 2) {
+      throw new FailureError(`${input} has more than owner/repo in it`, 2, true);
+    }
+    if (segments.length === 1) {
+      return { org: "@me", repo: segments[0] };
+    }
     return { org: segments[0], repo: segments[1] };
   }
 
   const segments = url.pathname.replace(/\/+$/, "").replace(/\.git$/, "").split("/").filter(Boolean);
-  if (segments.length > 2) throw new FailureError(`${input} has more than owner/repo in its path`, 2, true);
+  if (segments.length > 2) {
+    throw new FailureError(`${input} has more than owner/repo in its path`, 2, true);
+  }
   return { host: url.hostname, org: segments[0] ?? "", repo: segments[1] ?? "" };
 }
 
 function invalid(input: string, target: Target): string | undefined {
-  if (target.org !== "@me" && !isName(target.org)) return `${input} does not name an owner`;
-  if (!isName(target.repo)) return `${input} does not name a repository`;
+  if (target.org !== "@me" && !isName(target.org)) {
+    return `${input} does not name an owner`;
+  }
+  if (!isName(target.repo)) {
+    return `${input} does not name a repository`;
+  }
   return undefined;
 }
 
@@ -83,6 +93,35 @@ function invalid(input: string, target: Target): string | undefined {
 // this `clone ..` would print $PROJECTS as if it were a checkout.
 function isName(segment: string): boolean {
   return NAME.test(segment) && segment !== "." && segment !== "..";
+}
+
+// Shell completions for a partial owner or owner/repo.
+async function complete(input: string): Promise<number> {
+  if (!input.includes("/")) {
+    for (const owner of await getOwners()) {
+      console.log(owner);
+    }
+    return 0;
+  }
+  // A prefix parse rejects has no completions, and the usage message would
+  // otherwise print into the command line being typed.
+  let target: Target;
+  try {
+    target = parse(input);
+  } catch (error) {
+    if (error instanceof FailureError) {
+      return 0;
+    }
+    throw error;
+  }
+  const org = await resolveOwner(target.org);
+  if (org === undefined) {
+    return 0;
+  }
+  for (const name of await listRepos(org, target.repo, target.host)) {
+    console.log(name);
+  }
+  return 0;
 }
 
 // Over the complexity and statement ceilings. The count is the number of
@@ -97,13 +136,17 @@ async function main(argv: string[]): Promise<number> {
 
   if (argv.includes("--refresh-owners")) {
     const owners = await fetchOwners();
-    if (owners.length > 0) await writeCache(OWNERS_CACHE, owners);
+    if (owners.length > 0) {
+      await writeCache(OWNERS_CACHE, owners);
+    }
     return 0;
   }
 
   if (argv.includes("--refresh-repos")) {
     const repos = await fetchRepos();
-    if (repos.length > 0) await writeCache(REPOS_CACHE, repos);
+    if (repos.length > 0) {
+      await writeCache(REPOS_CACHE, repos);
+    }
     return 0;
   }
 
@@ -118,38 +161,26 @@ async function main(argv: string[]): Promise<number> {
   const completions = argv.includes("--completions");
 
   if (completions) {
-    if (!input.includes("/")) {
-      for (const owner of await getOwners()) {
-        console.log(owner);
-      }
-      return 0;
-    }
-    // A prefix parse rejects has no completions, and the usage message would
-    // otherwise print into the command line being typed.
-    let target: Target;
-    try {
-      target = parse(input);
-    } catch (error) {
-      if (error instanceof FailureError) return 0;
-      throw error;
-    }
-    const org = await resolveOwner(target.org);
-    if (org === undefined) return 0;
-    for (const name of await listRepos(org, target.repo, target.host)) {
-      console.log(name);
-    }
-    return 0;
+    return complete(input);
   }
 
-  if (input.startsWith("-")) throw new FailureError(`unknown option ${input}`, 2, true);
-  if (input === "") throw new FailureError("a repository is required", 2, true);
+  if (input.startsWith("-")) {
+    throw new FailureError(`unknown option ${input}`, 2, true);
+  }
+  if (input === "") {
+    throw new FailureError("a repository is required", 2, true);
+  }
 
   const target = parse(input);
   const problem = invalid(input, target);
-  if (problem !== undefined) throw new FailureError(problem, 2, true);
+  if (problem !== undefined) {
+    throw new FailureError(problem, 2, true);
+  }
 
   const projects = process.env.PROJECTS;
-  if (!projects) throw new FailureError("PROJECTS is not set, so there is nowhere to clone into");
+  if (!projects) {
+    throw new FailureError("PROJECTS is not set, so there is nowhere to clone into");
+  }
 
   const org = await resolveOwner(target.org);
   if (org === undefined) {
@@ -174,7 +205,9 @@ async function main(argv: string[]): Promise<number> {
   // gh and glab explain their own failures on stderr, so the caller adds one line
   // naming what failed rather than a stack trace behind it.
   const { exitCode: status } = await $`${clone}`.nothrow();
-  if (status !== 0) throw new FailureError(`${clone[0]} could not clone ${clone[3]}`, status);
+  if (status !== 0) {
+    throw new FailureError(`${clone[0]} could not clone ${clone[3]}`, status);
+  }
 
   // Callers read the checkout path off stdout, so the linker only gets stderr. A
   // clone without an overlay is still a usable clone, so nothing here is fatal.
@@ -201,7 +234,9 @@ async function listRepos(org: string, query: string, host?: string): Promise<str
     }
     default: {
       const args = ["search", "repos", "--owner", org, "--json", "fullName", "--jq", ".[].fullName", "--limit", "20"];
-      if (query) args.splice(2, 0, query);
+      if (query) {
+        args.splice(2, 0, query);
+      }
       return lines((await output(["gh", ...args])) ?? "");
     }
   }
@@ -210,9 +245,13 @@ async function listRepos(org: string, query: string, host?: string): Promise<str
 // Undefined when @me cannot be resolved, which is a gh that is missing or not
 // signed in. Completion stays quiet about that and the clone path names it.
 async function resolveOwner(org: string): Promise<string | undefined> {
-  if (org !== "@me") return org;
+  if (org !== "@me") {
+    return org;
+  }
   const cached = await readCache(OWNERS_CACHE);
-  if (cached && cached.length > 0) return cached[0];
+  if (cached && cached.length > 0) {
+    return cached[0];
+  }
   const login = (await output(["gh", "api", "user", "--jq", ".login"]))?.trim();
   return login || undefined;
 }
@@ -221,11 +260,15 @@ async function getOwners(): Promise<string[]> {
   const cached = await readCache(OWNERS_CACHE);
   if (!cached) {
     const owners = await fetchOwners();
-    if (owners.length > 0) await writeCache(OWNERS_CACHE, owners);
+    if (owners.length > 0) {
+      await writeCache(OWNERS_CACHE, owners);
+    }
     return ["@me", ...owners];
   }
   const { mtimeMs } = await Bun.file(OWNERS_CACHE).stat();
-  if (Date.now() - mtimeMs > OWNERS_TTL_MS) spawnRefresh("--refresh-owners");
+  if (Date.now() - mtimeMs > OWNERS_TTL_MS) {
+    spawnRefresh("--refresh-owners");
+  }
   return ["@me", ...cached];
 }
 
@@ -233,11 +276,15 @@ async function getRepos(): Promise<string[]> {
   const cached = await readCache(REPOS_CACHE);
   if (cached && cached.length > 0) {
     const { mtimeMs } = await Bun.file(REPOS_CACHE).stat();
-    if (Date.now() - mtimeMs > REPOS_TTL_MS) spawnRefresh("--refresh-repos");
+    if (Date.now() - mtimeMs > REPOS_TTL_MS) {
+      spawnRefresh("--refresh-repos");
+    }
     return cached;
   }
   const repos = await fetchRepos();
-  if (repos.length > 0) await writeCache(REPOS_CACHE, repos);
+  if (repos.length > 0) {
+    await writeCache(REPOS_CACHE, repos);
+  }
   return repos;
 }
 
@@ -261,7 +308,9 @@ async function fetchOwners(): Promise<string[]> {
     output(["gh", "api", "user", "--jq", ".login"]),
     output(["gh", "api", "user/orgs", "--jq", ".[].login"]),
   ]);
-  if (!login?.trim() || orgs === undefined) return [];
+  if (!login?.trim() || orgs === undefined) {
+    return [];
+  }
   return [login.trim(), ...lines(orgs)];
 }
 
@@ -282,7 +331,9 @@ async function fetchRepos(): Promise<string[]> {
     for (const line of lines(result ?? "")) {
       const [name, ts] = line.split("\t");
       const existing = pushedAt.get(name);
-      if (!existing || ts > existing) pushedAt.set(name, ts);
+      if (!existing || ts > existing) {
+        pushedAt.set(name, ts);
+      }
     }
   }
   return [...pushedAt.entries()]
@@ -320,7 +371,9 @@ async function writeCache(path: string, data: string[]): Promise<void> {
 
 async function readCache(path: string): Promise<string[] | null> {
   const file = Bun.file(path);
-  if (!(await file.exists())) return null;
+  if (!(await file.exists())) {
+    return null;
+  }
   try {
     return JSON.parse(await file.text());
   } catch {
@@ -332,7 +385,9 @@ if (import.meta.main) {
   try {
     process.exit(await main(process.argv.slice(2)));
   } catch (error) {
-    if (!(error instanceof FailureError)) throw error;
+    if (!(error instanceof FailureError)) {
+      throw error;
+    }
     process.stderr.write(`clone-repo: ${error.message}\n${error.usage ? `${USAGE}\n` : ""}`);
     process.exit(error.status);
   }

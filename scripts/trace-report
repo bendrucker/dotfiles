@@ -38,7 +38,9 @@ const { values, positionals } = parsed;
 const [dir] = positionals;
 const top = Number(values.top);
 const min = Number(values.min);
-if (!dir || positionals.length > 1 || !Number.isInteger(top) || top < 0 || !(min >= 0)) usage();
+if (!dir || positionals.length > 1 || !Number.isInteger(top) || top < 0 || !(min >= 0)) {
+  usage();
+}
 
 let tree;
 try {
@@ -49,8 +51,11 @@ try {
 }
 
 const summary = renderSummary(tree, { top, min });
-if (values.summary) writeFileSync(values.summary, summary);
-else process.stdout.write(summary);
+if (values.summary) {
+  writeFileSync(values.summary, summary);
+} else {
+  process.stdout.write(summary);
+}
 
 if (values.otlp) {
   const resource = { "service.name": "dotfiles-bootstrap", "host.name": hostname(), "os.type": process.platform };

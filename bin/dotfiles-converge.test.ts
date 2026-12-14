@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { plan, readState, type State } from "./dotfiles-converge";
+import { plan, readState } from "./dotfiles-converge";
+import type { State } from "./dotfiles-converge";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -41,7 +42,9 @@ describe("readState", () => {
     const dir = mkdtempSync(join(tmpdir(), "dotfiles-converge-"));
     try {
       const path = join(dir, "state.json");
-      if (content !== undefined) writeFileSync(path, content);
+      if (content !== undefined) {
+        writeFileSync(path, content);
+      }
       expect(readState(path)).toEqual(state);
     } finally {
       rmSync(dir, { recursive: true, force: true });

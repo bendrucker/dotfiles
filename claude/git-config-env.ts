@@ -12,7 +12,9 @@ export function agentGitConfigFile(env: Env): string {
 
 export function gitConfigEnv(path: string): Record<string, string> {
   const r = Bun.spawnSync({ cmd: ["git", "config", "--file", path, "--null", "--list"], stdout: "pipe", stderr: "ignore" });
-  if (r.exitCode !== 0) return {};
+  if (r.exitCode !== 0) {
+    return {};
+  }
   const entries = r.stdout.toString().split("\0").filter(Boolean);
   const env: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) };
   for (const [i, entry] of entries.entries()) {

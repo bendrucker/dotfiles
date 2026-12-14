@@ -212,12 +212,22 @@ beforeEach(async () => {
 
 afterEach(() => {
   process.env.PATH = environment.PATH;
-  if (environment.GUM_CHOICE === undefined) delete process.env.GUM_CHOICE;
-  else process.env.GUM_CHOICE = environment.GUM_CHOICE;
-  if (environment.XDG_STATE_HOME === undefined) delete process.env.XDG_STATE_HOME;
-  else process.env.XDG_STATE_HOME = environment.XDG_STATE_HOME;
-  for (const key of gitConfigKeys()) delete process.env[key];
-  for (const [key, value] of gitConfigEnvironment) process.env[key] = value;
+  if (environment.GUM_CHOICE === undefined) {
+    delete process.env.GUM_CHOICE;
+  } else {
+    process.env.GUM_CHOICE = environment.GUM_CHOICE;
+  }
+  if (environment.XDG_STATE_HOME === undefined) {
+    delete process.env.XDG_STATE_HOME;
+  } else {
+    process.env.XDG_STATE_HOME = environment.XDG_STATE_HOME;
+  }
+  for (const key of gitConfigKeys()) {
+    delete process.env[key];
+  }
+  for (const [key, value] of gitConfigEnvironment) {
+    process.env[key] = value;
+  }
   rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -284,7 +294,9 @@ test("openPr refuses a change that arrives once the tree is staged", async () =>
   writeFileSync(join(repo, "file.txt"), "unremarkable\n");
 
   const realGit = Bun.which("git", { PATH: environment.PATH });
-  if (realGit === null) throw new Error("git is not on PATH");
+  if (realGit === null) {
+    throw new Error("git is not on PATH");
+  }
   stub(
     "git",
     [

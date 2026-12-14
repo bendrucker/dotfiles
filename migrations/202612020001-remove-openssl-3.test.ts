@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { up } from "./202612020001-remove-openssl-3";
 
 let box: Sandbox;

@@ -7,7 +7,8 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
 import { log } from "#gum";
-import { type Context, isEmpty, ownedLink, removeFormula, removeTree } from "#migrations/migration";
+import { isEmpty, ownedLink, removeFormula, removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const platform = "darwin";
 
@@ -20,10 +21,14 @@ export async function up(context: Context): Promise<void> {
 
   const dir = join(context.config, "moshi");
   const link = join(dir, "config.toml");
-  if (ownedLink(context, link)) rmSync(link);
+  if (ownedLink(context, link)) {
+    rmSync(link);
+  }
   await removeTree(context, join(dir, "config.json"));
   await removeTree(context, join(dir, "host.json"));
-  if (isEmpty(dir)) rmSync(dir, { recursive: true });
+  if (isEmpty(dir)) {
+    rmSync(dir, { recursive: true });
+  }
 
   await removeTree(context, join(context.home, ".claude", "moshi-plugin"));
   await removeTree(context, join(context.home, ".claude", "skills", "moshi-visuals"));
@@ -31,7 +36,9 @@ export async function up(context: Context): Promise<void> {
 
 async function stopDaemon(): Promise<void> {
   const hook = Bun.which("moshi-hook", { PATH: process.env.PATH });
-  if (hook === null) return;
+  if (hook === null) {
+    return;
+  }
   await log("info", "stopping the moshi-hook daemon");
   await $`${hook} service stop < /dev/null`.nothrow().quiet();
 }

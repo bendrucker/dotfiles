@@ -1,4 +1,5 @@
-import { nsToUs, type Span } from "#trace/span";
+import { nsToUs } from "#trace/span";
+import type { Span } from "#trace/span";
 
 /**
  * Pair the B and E lines of events.tsv into shell spans, last opened first
@@ -22,7 +23,9 @@ export function parseEvents(text: string): Span[] {
     span.status = status;
     span.error = status !== 0;
     for (const [pid, stack] of open) {
-      if (pid === span.pid) continue;
+      if (pid === span.pid) {
+        continue;
+      }
       for (let top = stack.at(-1); top && top.start >= span.start; top = stack.at(-1)) {
         stack.pop();
         unterminated(top, at);
@@ -32,7 +35,9 @@ export function parseEvents(text: string): Span[] {
 
   for (const line of text.split("\n")) {
     const [kind, ns, pidField, statusField = "0", ...name] = line.split("\t");
-    if (!kind || !ns || !/^\d+$/.test(ns) || !pidField) continue;
+    if (!kind || !ns || !/^\d+$/.test(ns) || !pidField) {
+      continue;
+    }
     const at = nsToUs(ns);
     const pid = Number(pidField);
     const status = Number(statusField) || 0;
@@ -46,13 +51,21 @@ export function parseEvents(text: string): Span[] {
       spans.push(span);
     } else if (kind === "E") {
       const span = stack.pop();
-      if (span) close(span, at, status);
+      if (span) {
+        close(span, at, status);
+      }
     } else if (kind === "X") {
-      for (let span = stack.pop(); span; span = stack.pop()) close(span, at, status);
+      for (let span = stack.pop(); span; span = stack.pop()) {
+        close(span, at, status);
+      }
     }
   }
 
-  for (const stack of open.values()) for (const span of stack) unterminated(span, last);
+  for (const stack of open.values()) {
+    for (const span of stack) {
+      unterminated(span, last);
+    }
+  }
   return spans;
 }
 

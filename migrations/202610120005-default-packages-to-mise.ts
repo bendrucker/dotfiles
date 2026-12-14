@@ -10,7 +10,8 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type Context, contains, isEmpty, linkTarget, missing, nodeInstalls, removeTree } from "#migrations/migration";
+import { contains, isEmpty, linkTarget, missing, nodeInstalls, removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 const PACKAGES = ["@modelcontextprotocol/inspector", "ccusage", "typescript", "typescript-language-server"];
 
@@ -21,17 +22,23 @@ const GENERATED = "# Auto-generated from dotfiles";
 export async function up(context: Context): Promise<void> {
   for (const name of [".default-npm-packages", ".default-go-packages"]) {
     const list = join(context.home, name);
-    if (generated(list)) await removeTree(context, list);
+    if (generated(list)) {
+      await removeTree(context, list);
+    }
   }
 
-  for (const install of nodeInstalls(context)) await removePackages(context, install);
+  for (const install of nodeInstalls(context)) {
+    await removePackages(context, install);
+  }
 }
 
 function generated(path: string): boolean {
   try {
     return readFileSync(path, "utf8").startsWith(GENERATED);
   } catch (error) {
-    if (missing(error)) return false;
+    if (missing(error)) {
+      return false;
+    }
     throw error;
   }
 }
@@ -45,13 +52,17 @@ async function removePackages(context: Context, install: string): Promise<void> 
 
   for (const entry of entries(bin)) {
     const target = linkTarget(join(bin, entry));
-    if (target !== undefined && pkgs.some((pkg) => contains(pkg, target))) await removeTree(context, join(bin, entry));
+    if (target !== undefined && pkgs.some((pkg) => contains(pkg, target))) {
+      await removeTree(context, join(bin, entry));
+    }
   }
 
   for (const pkg of pkgs) {
     await removeTree(context, pkg);
     const scope = dirname(pkg);
-    if (scope !== modules && isEmpty(scope)) await removeTree(context, scope);
+    if (scope !== modules && isEmpty(scope)) {
+      await removeTree(context, scope);
+    }
   }
 }
 
@@ -59,7 +70,9 @@ function entries(dir: string): string[] {
   try {
     return readdirSync(dir);
   } catch (error) {
-    if (missing(error)) return [];
+    if (missing(error)) {
+      return [];
+    }
     throw error;
   }
 }

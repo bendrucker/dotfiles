@@ -4,6 +4,8 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { lint } from "../../scripts/lint-ts";
+import { isJsonObject } from "#json";
+import type { Json } from "#json";
 
 export const root = process.env.CLAUDE_PROJECT_DIR ?? ".";
 export const cacheRoot = process.env.CLAUDE_CODE_TMPDIR ?? "/tmp";
@@ -25,7 +27,7 @@ export interface Result {
   output: string;
 }
 
-export async function payload(): Promise<unknown> {
+export async function payload(): Promise<Json | undefined> {
   try {
     return JSON.parse(await Bun.stdin.text());
   } catch {
@@ -33,18 +35,20 @@ export async function payload(): Promise<unknown> {
   }
 }
 
-export function at(value: unknown, ...keys: string[]): unknown {
+export function at(value: Json | undefined, ...keys: string[]): Json | undefined {
   let current = value;
   for (const key of keys) {
-    if (typeof current !== "object" || current === null) return undefined;
-    current = Reflect.get(current, key);
+    if (!isJsonObject(current)) {
+      return undefined;
+    }
+    current = current[key];
   }
   return current;
 }
 
 // A non-empty string at the end of the key path, or undefined for a missing or
 // differently shaped field.
-export function field(value: unknown, ...keys: string[]): string | undefined {
+export function field(value: Json | undefined, ...keys: string[]): string | undefined {
   const found = at(value, ...keys);
   return typeof found === "string" && found !== "" ? found : undefined;
 }
@@ -52,10 +56,14 @@ export function field(value: unknown, ...keys: string[]): string | undefined {
 // Undefined when the project has no pre-commit config or neither runner is
 // installed, and the hooks then exit without checking.
 export function runner(): Runner | undefined {
-  if (!existsSync(join(root, ".pre-commit-config.yaml"))) return undefined;
+  if (!existsSync(join(root, ".pre-commit-config.yaml"))) {
+    return undefined;
+  }
   mkdirSync(cacheRoot, { recursive: true });
   const skip = [process.env.SKIP, ...SKIPPED].filter(Boolean).join(",");
-  if (Bun.which("prek")) return { name: "prek", env: { SKIP: skip, PREK_HOME: process.env.PREK_HOME ?? join(cacheRoot, "prek") } };
+  if (Bun.which("prek")) {
+    return { name: "prek", env: { SKIP: skip, PREK_HOME: process.env.PREK_HOME ?? join(cacheRoot, "prek") } };
+  }
   if (Bun.which("pre-commit")) {
     return { name: "pre-commit", env: { SKIP: skip, PRE_COMMIT_HOME: process.env.PRE_COMMIT_HOME ?? join(cacheRoot, "pre-commit") } };
   }
@@ -71,7 +79,9 @@ async function lintTs(paths: string[]): Promise<Result> {
     output += `${error instanceof Error ? error.message : error}\n`;
     status = 1;
   }
-  if (status === 0) return { passed: true, output: "" };
+  if (status === 0) {
+    return { passed: true, output: "" };
+  }
   return { passed: false, output: `oxlint (scripts/lint-ts)...Failed\n${output}` };
 }
 
@@ -87,7 +97,9 @@ export async function check(run: Runner, paths: string[]): Promise<Result> {
   });
   const linted = await lintTs(paths);
   const [status, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-  if (status === 0) return linted;
+  if (status === 0) {
+    return linted;
+  }
   const relinted = await lintTs(paths);
   return { passed: false, output: `${stdout}${stderr}${relinted.output}` };
 }

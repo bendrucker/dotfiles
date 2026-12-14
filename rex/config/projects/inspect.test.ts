@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { must, run, sandbox, type Sandbox } from "#harness";
+import { must, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import type { JsonObject } from "#json";
 
 const script = join(import.meta.dir, "projects");
 
@@ -41,7 +43,7 @@ const RECORDS = [
   "",
 ].join("\n");
 
-const FIXTURES: Record<string, unknown> = {
+const FIXTURES: JsonObject = {
   "rex-ls": { sessions: [{ session_id: "session:w", label: "Work" }, { session_id: "session:x", label: "Elsewhere" }] },
   "rex-windows": { windows: [{ window_id: "window:w1", label: "Api Fix" }] },
   "rex-view": { windows: [{ window_id: "window:w1", layers: [{ blocks: [{ block_id: "block:w1" }] }] }] },
@@ -111,7 +113,11 @@ function stubAll(except: string[] = []): void {
     linear: fixture("linear"),
     claude: fixture("claude-agents"),
   };
-  for (const [name, body] of Object.entries(stubs)) if (!except.includes(name)) recordingStub(box, name, body);
+  for (const [name, body] of Object.entries(stubs)) {
+    if (!except.includes(name)) {
+      recordingStub(box, name, body);
+    }
+  }
 }
 
 beforeEach(() => {
@@ -121,7 +127,9 @@ beforeEach(() => {
   const api = gitRepo("home/src/acme/api", "git@github.com:acme/api.git");
   gitRepo("home/src/group/infra", "https://gitlab.com/group/infra.git");
   box.write("home/.config/rex/sessions.toml", RECORDS);
-  for (const [name, value] of Object.entries(FIXTURES)) box.write(`fixtures/${name}.json`, JSON.stringify(value));
+  for (const [name, value] of Object.entries(FIXTURES)) {
+    box.write(`fixtures/${name}.json`, JSON.stringify(value));
+  }
   box.write(
     "fixtures/claude-agents.json",
     JSON.stringify([

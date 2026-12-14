@@ -2,6 +2,7 @@
 // so a diff made only of them is no change to the config repo.
 
 import { z } from "zod";
+import type { Json } from "#json";
 
 interface InstallerHook { installer: string; command: RegExp }
 
@@ -22,7 +23,7 @@ function installerOwnedHook(hook: z.infer<typeof Hook>): boolean {
 
 // Drops every installer-owned entry, then any group or event it leaves
 // empty. Answers undefined for text that is not JSON with object-valued hooks.
-export function withoutInstallerEntries(text: string): unknown {
+export function withoutInstallerEntries(text: string): Json | undefined {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -30,7 +31,9 @@ export function withoutInstallerEntries(text: string): unknown {
     return undefined;
   }
   const parsed = Settings.safeParse(json);
-  if (!parsed.success) return undefined;
+  if (!parsed.success) {
+    return undefined;
+  }
   const { hooks, ...rest } = parsed.data;
 
   const keptHooks = Object.fromEntries(

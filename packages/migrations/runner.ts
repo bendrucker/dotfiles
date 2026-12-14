@@ -18,7 +18,8 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { log } from "#gum";
-import { contains, type Context, linkTarget, type Migration, missing, type Platform } from "#migrations/migration";
+import { contains, linkTarget, missing } from "#migrations/migration";
+import type { Context, Migration, Platform } from "#migrations/migration";
 
 export const MIGRATIONS_DIR = "migrations";
 
@@ -45,7 +46,9 @@ export function discover(root: string): Found[] {
     // answer as an empty one. Any other failure is a directory that exists and
     // could not be read, where an empty answer would silently skip the pending
     // cleanup rather than report it.
-    if (!missing(error)) throw error;
+    if (!missing(error)) {
+      throw error;
+    }
     return [];
   }
 
@@ -53,14 +56,18 @@ export function discover(root: string): Found[] {
   const seen = new Map<number, string>();
   for (const name of names) {
     const parsed = MIGRATION_FILENAME.exec(name);
-    if (parsed === null) continue;
+    if (parsed === null) {
+      continue;
+    }
 
     const version = Number(parsed[1]);
     // Two migrations at one version cannot both be recorded, since the stamp is
     // a single number. Stamping the first would mark the second done without
     // running it, so the collision is refused rather than resolved.
     const clash = seen.get(version);
-    if (clash !== undefined) throw new Error(`${name} and ${clash} share version ${version}`);
+    if (clash !== undefined) {
+      throw new Error(`${name} and ${clash} share version ${version}`);
+    }
     seen.set(version, name);
 
     found.push({ version, name: parsed[2] ?? "", file: join(dir, name) });
@@ -101,7 +108,9 @@ export function readVersion(path: string): number | undefined {
     // Only an absent file. A stamp that exists and cannot be read would
     // otherwise pass for absent, and an installed machine reading as unstamped
     // re-runs every migration it has already run.
-    if (!missing(error)) throw error;
+    if (!missing(error)) {
+      throw error;
+    }
     return undefined;
   }
 
@@ -123,7 +132,9 @@ export function readVersion(path: string): number | undefined {
 // Never backwards: deleting the newest migration lowers the latest version, and
 // a machine already past it has not un-run anything.
 export function stampVersion(path: string, version: number, current: number | undefined): void {
-  if (current !== undefined && version <= current) return;
+  if (current !== undefined && version <= current) {
+    return;
+  }
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${version}\n`);
 }
@@ -154,14 +165,20 @@ function linksInto(dir: string, installed: string[]): boolean {
     // Only an absent directory means no links. A directory that exists and
     // cannot be read would otherwise answer the same as a fresh machine, and
     // the stamp that follows would skip every pending cleanup for good.
-    if (!missing(error)) throw error;
+    if (!missing(error)) {
+      throw error;
+    }
     return false;
   }
 
   for (const name of names) {
     const target = linkTarget(join(dir, name));
-    if (target === undefined) continue;
-    if (installed.some((root) => contains(root, target))) return true;
+    if (target === undefined) {
+      continue;
+    }
+    if (installed.some((root) => contains(root, target))) {
+      return true;
+    }
   }
   return false;
 }
@@ -181,9 +198,11 @@ function isPlatform(value: unknown): value is Platform {
 }
 
 export async function load(found: Found): Promise<Migration> {
-  const module: Record<string, unknown> = await import(found.file);
+  const module: { up?: unknown; platform?: unknown } = await import(found.file);
   const up = module.up;
-  if (typeof up !== "function") throw new Error(`${found.file} exports no up()`);
+  if (typeof up !== "function") {
+    throw new Error(`${found.file} exports no up()`);
+  }
 
   // Anything but the two names would compare unequal to every platform and be
   // stamped past everywhere, so a typo would retire the migration on every
@@ -228,7 +247,9 @@ async function migrate(options: RunOptions): Promise<number> {
   }
 
   const pending = found.filter((migration) => migration.version > current);
-  if (pending.length === 0) return 0;
+  if (pending.length === 0) {
+    return 0;
+  }
 
   for (const entry of pending) {
     let migration: Migration;

@@ -2,19 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  capture,
-  choose,
-  count,
-  isRecord,
-  missingTool,
-  ordered,
-  parseOptions,
-  pickerRow,
-  type Request,
-  switchTo,
-  text,
-} from "./forge.ts";
+import { capture, choose, count, isRecord, missingTool, ordered, parseOptions, pickerRow, switchTo, text } from "./forge.ts";
+import type { Request } from "./forge.ts";
 
 // Keeps the rows it was offered so a case can assert what the picker saw, and
 // echoes the line FZF_PICK names. No pick is a dismissal, which real fzf

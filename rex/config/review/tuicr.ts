@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { AGENT_AUTHOR, type Comment, type Comments, type Reviewer } from "./reviewer";
+import { AGENT_AUTHOR } from "./reviewer";
+import type { Comment, Comments, Reviewer } from "./reviewer";
 
 const Session = z.object({
   slug: z.string(),
@@ -26,7 +27,9 @@ async function tuicr(args: string[], cwd: string): Promise<string> {
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  if (code !== 0) throw new Error(`tuicr ${args.slice(0, 2).join(" ")} exited ${code}: ${stderr.trim()}`);
+  if (code !== 0) {
+    throw new Error(`tuicr ${args.slice(0, 2).join(" ")} exited ${code}: ${stderr.trim()}`);
+  }
   return stdout;
 }
 
@@ -38,7 +41,9 @@ async function session(cwd: string, known?: string): Promise<string> {
     .filter((s) => s.kind === "local" && s.active)
     .toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
   const slug = open?.slug ?? known;
-  if (slug === undefined) throw new Error(`no open tuicr review in ${cwd}`);
+  if (slug === undefined) {
+    throw new Error(`no open tuicr review in ${cwd}`);
+  }
   return slug;
 }
 
@@ -57,9 +62,13 @@ function normalize(c: z.infer<typeof TuicrComment>): Comment {
 }
 
 function location(comment: Comment): string[] {
-  if (comment.path === undefined) return [];
+  if (comment.path === undefined) {
+    return [];
+  }
   const args = ["--target-file", comment.path];
-  if (comment.startLine === undefined) return args;
+  if (comment.startLine === undefined) {
+    return args;
+  }
   args.push("--line", String(comment.startLine), "--side", comment.side ?? "new");
   if (comment.endLine !== undefined && comment.endLine !== comment.startLine) {
     args.push("--end-line", String(comment.endLine));

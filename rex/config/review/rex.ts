@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import type { Json, JsonObject } from "#json";
 
 // Rex puts itself on PATH only inside its panes. The server runs this with a bare PATH.
 const BUNDLED = join(
@@ -21,11 +22,13 @@ async function rex(args: string[]): Promise<string> {
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  if (code !== 0) throw new Error(`rex ${args[0]} exited ${code}: ${stderr.trim()}`);
+  if (code !== 0) {
+    throw new Error(`rex ${args[0]} exited ${code}: ${stderr.trim()}`);
+  }
   return stdout;
 }
 
-async function call(session: string, method: string, args: Record<string, unknown>): Promise<unknown> {
+async function call(session: string, method: string, args: JsonObject): Promise<Json> {
   let stdout: string;
   try {
     stdout = await rex(["api", "call", "-s", session, method, JSON.stringify(args)]);
@@ -59,7 +62,9 @@ export class Client {
       } catch {
         return;
       }
-      if (state !== "blocked") return;
+      if (state !== "blocked") {
+        return;
+      }
       const left = timeoutMs - (Date.now() - started);
       if (left <= 0) {
         throw new Error("the agent is waiting on a permission prompt. Answer it, then try again.");
@@ -118,7 +123,9 @@ export class Client {
     try {
       await call(this.session, "block.close", { block_id: block });
     } catch (error) {
-      if (!(error instanceof Error && error.message.includes("not_found"))) throw error;
+      if (!(error instanceof Error && error.message.includes("not_found"))) {
+        throw error;
+      }
     }
   }
 

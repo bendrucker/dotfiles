@@ -5,7 +5,8 @@
 // EXPIRES: 2027-03-10 every machine has run scripts/install since agent-identities was retired
 
 import { join } from "node:path";
-import { type Context, removeTree } from "#migrations/migration";
+import { removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export async function up(context: Context): Promise<void> {
   await removeTree(context, join(context.config, "git", "agent-identities"));

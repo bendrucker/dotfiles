@@ -7,6 +7,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { byCodeUnit } from "#jobs/json";
+import { isJsonObject } from "#json";
+import type { Json, JsonObject } from "#json";
 
 export interface InstalledPlugin {
   id: string;
@@ -72,18 +74,24 @@ interface ListedPlugin extends InstalledPlugin {
 
 async function listedRows(): Promise<ListedPlugin[]> {
   const run = await runList();
-  if (run.exitCode !== 0) throw new Error("claude plugin list failed");
+  if (run.exitCode !== 0) {
+    throw new Error("claude plugin list failed");
+  }
 
   const captured = run.stdout.toString().replace(TRAILING_NEWLINES, "");
   // No output at all is a machine with no plugins. Anything else, whitespace
   // included, has to parse.
   const listed = captured === "" ? [] : parse(captured, "claude plugin list");
-  if (!Array.isArray(listed)) throw new Error("claude plugin list did not report an array");
+  if (!Array.isArray(listed)) {
+    throw new Error("claude plugin list did not report an array");
+  }
 
   const rows: ListedPlugin[] = [];
   for (const entry of listed) {
-    if (entry === null) continue;
-    if (!isRecord(entry)) {
+    if (entry === null) {
+      continue;
+    }
+    if (!isJsonObject(entry)) {
       throw new Error("claude plugin list reported an entry that is not an object");
     }
     rows.push({
@@ -116,9 +124,11 @@ async function runList() {
 
 // The absent case is the caller's to interpret. Enabling nothing and declaring
 // nothing are different answers to a caller that uninstalls.
-function settingsMap(key: string): Record<string, unknown> | undefined {
+function settingsMap(key: string): JsonObject | undefined {
   const path = join(home(), ".claude", "settings.json");
-  if (!isFile(path)) return undefined;
+  if (!isFile(path)) {
+    return undefined;
+  }
 
   let captured: string;
   try {
@@ -128,16 +138,24 @@ function settingsMap(key: string): Record<string, unknown> | undefined {
   }
 
   const settings = parse(captured, "settings.json");
-  if (settings === null) return {};
-  if (!isRecord(settings)) throw new Error("settings.json does not hold an object");
+  if (settings === null) {
+    return {};
+  }
+  if (!isJsonObject(settings)) {
+    throw new Error("settings.json does not hold an object");
+  }
 
   const named = settings[key];
-  if (named === undefined || named === null || named === false) return {};
-  if (!isRecord(named)) throw new Error(`settings.json ${key} is not an object`);
+  if (named === undefined || named === null || named === false) {
+    return {};
+  }
+  if (!isJsonObject(named)) {
+    throw new Error(`settings.json ${key} is not an object`);
+  }
   return named;
 }
 
-function settingsPlugins(): Record<string, unknown> | undefined {
+function settingsPlugins(): JsonObject | undefined {
   return settingsMap("enabledPlugins");
 }
 
@@ -153,7 +171,7 @@ function enabledPlugins(): InstalledPlugin[] {
 // What a broken symlink into the config repo leaves behind. Reading it as an
 // empty declaration would remove everything the key governs.
 function readDeclaration(key: string, subject: string): Declaration {
-  let named: Record<string, unknown> | undefined;
+  let named: JsonObject | undefined;
   try {
     named = settingsMap(key);
   } catch (error) {
@@ -196,10 +214,15 @@ export async function installedPlugins(): Promise<Inventory> {
 function chooseInstallPaths(rows: InstalledPlugin[]): InstalledPlugin[] {
   const paths = new Map<string, string[]>();
   for (const row of rows) {
-    if (row.id === "") continue;
+    if (row.id === "") {
+      continue;
+    }
     const recorded = paths.get(row.id);
-    if (recorded) recorded.push(row.installPath);
-    else paths.set(row.id, [row.installPath]);
+    if (recorded) {
+      recorded.push(row.installPath);
+    } else {
+      paths.set(row.id, [row.installPath]);
+    }
   }
 
   // Ordered by code unit, so the rows do not move with the ambient locale's
@@ -216,11 +239,19 @@ function chooseInstallPaths(rows: InstalledPlugin[]): InstalledPlugin[] {
 function bestPath(recorded: string[]): string {
   let best = "";
   for (const path of recorded) {
-    if (path === "") continue;
-    if (best === "") best = path;
-    if (!isDirectory(path)) continue;
+    if (path === "") {
+      continue;
+    }
+    if (best === "") {
+      best = path;
+    }
+    if (!isDirectory(path)) {
+      continue;
+    }
     best = path;
-    if (!existsSync(join(path, ".orphaned_at"))) break;
+    if (!existsSync(join(path, ".orphaned_at"))) {
+      break;
+    }
   }
   return best;
 }
@@ -237,7 +268,7 @@ export function declaredMarketplaces(): Declaration {
 // cannot be read yields an empty map, which leaves every marketplace to be
 // refreshed.
 export function declaredMarketplacePins(): Map<string, string> {
-  let named: Record<string, unknown> | undefined;
+  let named: JsonObject | undefined;
   try {
     named = settingsMap("extraKnownMarketplaces");
   } catch {
@@ -246,9 +277,11 @@ export function declaredMarketplacePins(): Map<string, string> {
 
   const pins = new Map<string, string>();
   for (const [name, entry] of Object.entries(named ?? {})) {
-    const source = isRecord(entry) ? entry.source : undefined;
-    const ref = isRecord(source) ? source.ref : undefined;
-    if (typeof ref === "string" && ref !== "") pins.set(name, ref);
+    const source = isJsonObject(entry) ? entry.source : undefined;
+    const ref = isJsonObject(source) ? source.ref : undefined;
+    if (typeof ref === "string" && ref !== "") {
+      pins.set(name, ref);
+    }
   }
   return pins;
 }
@@ -257,18 +290,22 @@ export function declaredMarketplacePins(): Map<string, string> {
 // here too, so it holds more than settings.json names.
 export function knownMarketplaces(): Registry {
   const registered = readRegistry();
-  if (!registered.ok) return registered;
+  if (!registered.ok) {
+    return registered;
+  }
   return { ok: true, names: Object.keys(registered.entries) };
 }
 
 type RegistryEntries =
-  | { ok: true; entries: Record<string, unknown> }
+  | { ok: true; entries: JsonObject }
   | { ok: false; reason: string };
 
 function readRegistry(): RegistryEntries {
   const path = join(claudePluginsDir(), "known_marketplaces.json");
   // Only absence reads as an empty registry; an unreadable file fails below.
-  if (!existsSync(path)) return { ok: true, entries: {} };
+  if (!existsSync(path)) {
+    return { ok: true, entries: {} };
+  }
 
   let captured: string;
   try {
@@ -283,8 +320,10 @@ function readRegistry(): RegistryEntries {
   } catch (error) {
     return { ok: false, reason: describe(error) };
   }
-  if (registered === null) return { ok: true, entries: {} };
-  if (!isRecord(registered)) {
+  if (registered === null) {
+    return { ok: true, entries: {} };
+  }
+  if (!isJsonObject(registered)) {
     return { ok: false, reason: "known_marketplaces.json does not hold an object" };
   }
   return { ok: true, entries: registered };
@@ -297,12 +336,16 @@ const LOCAL_SOURCES = new Set(["directory", "file"]);
 export function localMarketplaces(): Set<string> {
   const registered = readRegistry();
   const names = new Set<string>();
-  if (!registered.ok) return names;
+  if (!registered.ok) {
+    return names;
+  }
 
   for (const [name, entry] of Object.entries(registered.entries)) {
-    const source = isRecord(entry) ? entry.source : undefined;
-    const type = isRecord(source) ? source.source : undefined;
-    if (typeof type === "string" && LOCAL_SOURCES.has(type)) names.add(name);
+    const source = isJsonObject(entry) ? entry.source : undefined;
+    const type = isJsonObject(source) ? source.source : undefined;
+    if (typeof type === "string" && LOCAL_SOURCES.has(type)) {
+      names.add(name);
+    }
   }
   return names;
 }
@@ -312,7 +355,7 @@ export function localMarketplaces(): Set<string> {
 function marketplaceManifest(marketplace: string): string {
   const registered = readRegistry();
   const entry = registered.ok ? registered.entries[marketplace] : undefined;
-  const location = isRecord(entry) ? entry.installLocation : undefined;
+  const location = isJsonObject(entry) ? entry.installLocation : undefined;
 
   if (typeof location === "string" && location !== "") {
     return location.endsWith(".json")
@@ -334,7 +377,9 @@ export async function pluginMarketplaces(): Promise<MarketplaceUse> {
 
   const names = new Set<string>();
   for (const row of rows) {
-    if (row.id === "") continue;
+    if (row.id === "") {
+      continue;
+    }
     names.add(splitPluginId(row.id).marketplace);
   }
   return { ok: true, names };
@@ -344,18 +389,20 @@ export async function pluginMarketplaces(): Promise<MarketplaceUse> {
 // final separator. An id with no separator is read as both halves.
 export function splitPluginId(id: string): { name: string; marketplace: string } {
   const separator = id.lastIndexOf("@");
-  if (separator === -1) return { name: id, marketplace: id };
+  if (separator === -1) {
+    return { name: id, marketplace: id };
+  }
   return { name: id.slice(0, separator), marketplace: id.slice(separator + 1) };
 }
 
 // The plugins map out of a parsed installed_plugins.json. The array form is an
 // older shape of the file that is still in the wild.
-export function installedRecords(parsed: unknown): unknown {
+export function installedRecords(parsed: unknown): Json | undefined {
   if (Array.isArray(parsed)) {
-    const entry = parsed.find((item) => isRecord(item) && item.key === "plugins");
-    return isRecord(entry) ? entry.value : undefined;
+    const entry = parsed.find((item) => isJsonObject(item) && item.key === "plugins");
+    return isJsonObject(entry) ? entry.value : undefined;
   }
-  return isRecord(parsed) ? parsed.plugins : undefined;
+  return isJsonObject(parsed) ? parsed.plugins : undefined;
 }
 
 // The user-scope ids Claude Code installed as another plugin's dependency.
@@ -369,7 +416,9 @@ export function installedRecords(parsed: unknown): unknown {
 // uninstalled.
 export function autoInstalledPlugins(): Declaration {
   const path = join(claudePluginsDir(), "installed_plugins.json");
-  if (!isFile(path)) return { ok: true, ids: new Set() };
+  if (!isFile(path)) {
+    return { ok: true, ids: new Set() };
+  }
 
   let parsed: unknown;
   try {
@@ -378,7 +427,7 @@ export function autoInstalledPlugins(): Declaration {
     return { ok: false, reason: describe(error) };
   }
   const plugins = installedRecords(parsed);
-  if (!isRecord(plugins)) {
+  if (!isJsonObject(plugins)) {
     return { ok: false, reason: "installed_plugins.json does not hold a plugins object" };
   }
 
@@ -388,10 +437,12 @@ export function autoInstalledPlugins(): Declaration {
       return { ok: false, reason: `installed_plugins.json ${id} is not a list of records` };
     }
     for (const record of records) {
-      if (!isRecord(record) || (record.auto !== undefined && typeof record.auto !== "boolean")) {
+      if (!isJsonObject(record) || (record.auto !== undefined && typeof record.auto !== "boolean")) {
         return { ok: false, reason: `installed_plugins.json ${id} holds a record nothing reads` };
       }
-      if (record.scope === "user" && record.auto === true) ids.add(id);
+      if (record.scope === "user" && record.auto === true) {
+        ids.add(id);
+      }
     }
   }
   return { ok: true, ids };
@@ -401,7 +452,9 @@ export function pluginSource(id: string): SourceLookup {
   const { name, marketplace } = splitPluginId(id);
 
   const manifest = marketplaceManifest(marketplace);
-  if (!isFile(manifest)) return UNREADABLE;
+  if (!isFile(manifest)) {
+    return UNREADABLE;
+  }
 
   let parsed: unknown;
   try {
@@ -409,7 +462,9 @@ export function pluginSource(id: string): SourceLookup {
   } catch {
     return UNREADABLE;
   }
-  if (!isRecord(parsed)) return UNREADABLE;
+  if (!isJsonObject(parsed)) {
+    return UNREADABLE;
+  }
 
   const listed = parsed.plugins;
   if (listed !== undefined && listed !== null && listed !== false && !Array.isArray(listed)) {
@@ -417,26 +472,34 @@ export function pluginSource(id: string): SourceLookup {
   }
   const plugins: unknown[] = Array.isArray(listed) ? listed : [];
 
-  let entry: Record<string, unknown> | undefined;
+  let entry: JsonObject | undefined;
   for (const candidate of plugins) {
-    if (candidate === null) continue;
-    if (!isRecord(candidate)) return UNREADABLE;
+    if (candidate === null) {
+      continue;
+    }
+    if (!isJsonObject(candidate)) {
+      return UNREADABLE;
+    }
     if (candidate.name === name) {
       entry = candidate;
       break;
     }
   }
-  if (entry === undefined) return ABSENT;
+  if (entry === undefined) {
+    return ABSENT;
+  }
 
   // A plugin the manifest lists without a source is unreadable, never absent.
   // Collapsing the two would skip the plugin in every update and then tell you
   // to uninstall something the marketplace still carries.
   const source = entry.source;
-  if (source === undefined || source === null || source === false) return UNREADABLE;
+  if (source === undefined || source === null || source === false) {
+    return UNREADABLE;
+  }
   return { ok: true, source };
 }
 
-function parse(captured: string, what: string): unknown {
+function parse(captured: string, what: string): Json {
   try {
     return JSON.parse(captured.replace(BYTE_ORDER_MARK, ""));
   } catch (error) {
@@ -449,16 +512,15 @@ function parse(captured: string, what: string): unknown {
 // other than a string is a shape no caller can use, so it stops the inventory
 // rather than arriving stringified.
 function text(value: unknown, what: string): string {
-  if (value === undefined || value === null || value === false) return "";
+  if (value === undefined || value === null || value === false) {
+    return "";
+  }
   if (typeof value !== "string") {
     throw new Error(`claude plugin list reported ${what} that is not a string`);
   }
   return value;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isFile(path: string): boolean {
   try {

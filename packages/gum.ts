@@ -17,7 +17,9 @@ export interface ChooseOptions {
 }
 
 export async function log(level: Level, message: string): Promise<void> {
-  if ((await $`gum log --level ${level} ${message}`.nothrow()).exitCode !== 0) writeAll(2, `${level}: ${message}\n`);
+  if ((await $`gum log --level ${level} ${message}`.nothrow()).exitCode !== 0) {
+    writeAll(2, `${level}: ${message}\n`);
+  }
 }
 
 // The selected items, or none when the picker was dismissed. gum sizes its frame
@@ -37,7 +39,9 @@ export async function choose(items: string[], options: ChooseOptions = {}): Prom
 }
 
 function limitFlags(limit: ChooseOptions["limit"]): string[] {
-  if (limit === undefined) return [];
+  if (limit === undefined) {
+    return [];
+  }
   return limit === "none" ? ["--no-limit"] : [`--limit=${limit}`];
 }
 

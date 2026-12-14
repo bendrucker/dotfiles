@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { quote, repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { quote, repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import type { Review } from "./state";
 
 const script = join(repoRoot, "rex", "config", "review", "review");
@@ -20,7 +21,7 @@ const record = String.raw`{ t=$(mktemp); { for arg in "$@"; do printf '%s\0' "$a
 function readCalls(name: string): string[][] {
   return box
     .read(name)
-    .split("\x1e")
+    .split("\u001e")
     .slice(0, -1)
     .map((call) => call.split("\0").slice(0, -1));
 }
@@ -121,7 +122,11 @@ function statePath(name: string): string {
 
 function seed(state: Omit<Review, "mode" | "held"> & Partial<Pick<Review, "mode" | "held">>): void {
   box.write(statePath(`${state.id}.json`), JSON.stringify(state));
-  for (const block of [state.agent, state.review]) if (block) box.write(statePath(join("blocks", block)), state.id);
+  for (const block of [state.agent, state.review]) {
+    if (block) {
+      box.write(statePath(join("blocks", block)), state.id);
+    }
+  }
 }
 
 function saved(reviewId = id): Review {
@@ -174,7 +179,9 @@ async function execAsync(args: string[]): Promise<number> {
 async function until(check: () => boolean, timeoutMs = 5000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
-    if (Date.now() > deadline) throw new Error("timed out");
+    if (Date.now() > deadline) {
+      throw new Error("timed out");
+    }
     await Bun.sleep(10);
   }
 }
@@ -686,7 +693,9 @@ describe("rex/config/review quitting Hunk", () => {
 
     const [text] = pasted();
     expect(text).toContain(message);
-    if (absent !== undefined) expect(text).not.toContain(absent);
+    if (absent !== undefined) {
+      expect(text).not.toContain(absent);
+    }
     expect(apiCalls("block.close")).toHaveLength(1);
     expect(exists(`${id}.json`)).toBe(false);
   });

@@ -3,7 +3,8 @@
 
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { capture, nowSeconds, type Worktree, worktreeAgeSecs } from "#worktree/state";
+import { capture, nowSeconds, worktreeAgeSecs } from "#worktree/state";
+import type { Worktree } from "#worktree/state";
 
 // Seconds since the worktree's newest activity. Undefined when no time can be
 // read. A tree known to be clean skips `git status`, having no edits to date.
@@ -18,7 +19,9 @@ export async function idleSecs(
     worktree.clean === true ? undefined : await newestChange(worktree.path),
   ].filter((time): time is number => time !== undefined);
 
-  if (times.length === 0) return undefined;
+  if (times.length === 0) {
+    return undefined;
+  }
   return Math.max(0, now - Math.max(...times));
 }
 
@@ -40,7 +43,9 @@ export async function newestChange(path: string): Promise<number | undefined> {
   let newest: number | undefined;
   for (const changed of statusPaths(captured)) {
     const modified = changedSeconds(path, changed);
-    if (modified !== undefined && (newest === undefined || modified > newest)) newest = modified;
+    if (modified !== undefined && (newest === undefined || modified > newest)) {
+      newest = modified;
+    }
   }
   return newest;
 }
@@ -52,9 +57,13 @@ export function statusPaths(captured: string): string[] {
   const paths: string[] = [];
   for (let index = 0; index < fields.length; index += 1) {
     const entry = fields[index];
-    if (entry.length < 4) continue;
+    if (entry.length < 4) {
+      continue;
+    }
     paths.push(entry.slice(3));
-    if (/[RC]/.test(entry.slice(0, 2))) index += 1;
+    if (/[RC]/.test(entry.slice(0, 2))) {
+      index += 1;
+    }
   }
   return paths;
 }
@@ -65,7 +74,9 @@ function changedSeconds(root: string, changed: string): number | undefined {
   let relative = changed.replace(/\/$/, "");
   for (;;) {
     const modified = modifiedSeconds(join(root, relative));
-    if (modified !== undefined || relative === "") return modified;
+    if (modified !== undefined || relative === "") {
+      return modified;
+    }
     relative = relative.includes("/") ? relative.slice(0, relative.lastIndexOf("/")) : "";
   }
 }

@@ -53,8 +53,12 @@ export function parseMarker(text: string): Marker {
   // The last marker on the line, matching what a greedy leading `.*` picked out
   // for the sed this replaces.
   let last: RegExpExecArray | undefined;
-  for (let match = dated.exec(text); match !== null; match = dated.exec(text)) last = match;
-  if (last === undefined) return { date: "", reason: "" };
+  for (let match = dated.exec(text); match !== null; match = dated.exec(text)) {
+    last = match;
+  }
+  if (last === undefined) {
+    return { date: "", reason: "" };
+  }
 
   return { date: last[1] ?? "", reason: text.slice(last.index + last[0].length) };
 }
@@ -63,12 +67,16 @@ export function parseMarker(text: string): Marker {
 // 2026-02-31, so the day is measured against the length of that specific month.
 export function isRealDate(date: string): boolean {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (parts === null) return false;
+  if (parts === null) {
+    return false;
+  }
 
   const year = Number(parts[1]);
   const month = Number(parts[2]);
   const day = Number(parts[3]);
-  if (month < 1 || month > 12) return false;
+  if (month < 1 || month > 12) {
+    return false;
+  }
 
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const limit = month === 2 && leap ? 29 : (MONTH_LENGTHS[month - 1] ?? 0);
@@ -87,8 +95,12 @@ export function findings(matches: string[], date: string): Finding[] {
 
   for (const match of matches) {
     const [file, line, ...rest] = match.split(":");
-    if (file === undefined || file === "" || line === undefined) continue;
-    if (SKIPPED.has(file)) continue;
+    if (file === undefined || file === "" || line === undefined) {
+      continue;
+    }
+    if (SKIPPED.has(file)) {
+      continue;
+    }
 
     const marker = parseMarker(rest.join(":"));
     const location = `${file}:${line}`;
@@ -116,7 +128,9 @@ export function unmarked(migrations: string[], matches: string[]): Finding[] {
   const marked = new Set<string>();
   for (const match of matches) {
     const file = match.split(":")[0];
-    if (file !== undefined && file !== "") marked.add(file);
+    if (file !== undefined && file !== "") {
+      marked.add(file);
+    }
   }
 
   return migrations
@@ -130,13 +144,17 @@ export function report(found: Finding[]): string[] {
   const missing = found.filter((finding) => finding.kind === "unmarked");
   if (missing.length > 0) {
     lines.push(`ERROR: migration with no ${MARKER} marker saying when to delete it:`);
-    for (const finding of missing) lines.push(`  ${finding.location}`);
+    for (const finding of missing) {
+      lines.push(`  ${finding.location}`);
+    }
   }
 
   const malformed = found.filter((finding) => finding.kind === "malformed");
   if (malformed.length > 0) {
     lines.push(`ERROR: malformed ${MARKER} marker (expected ${MARKER} YYYY-MM-DD reason):`);
-    for (const finding of malformed) lines.push(`  ${finding.location}`);
+    for (const finding of malformed) {
+      lines.push(`  ${finding.location}`);
+    }
   }
 
   const expired = found.filter((finding) => finding.kind === "expired");
@@ -145,7 +163,9 @@ export function report(found: Finding[]): string[] {
     lines.push(`ERROR: ${expired.length} ${noun} past the expiry date.`);
     for (const finding of expired) {
       lines.push(`  ${finding.location}  ${MARKER} ${finding.date}`);
-      if (finding.reason !== "") lines.push(`    ${finding.reason}`);
+      if (finding.reason !== "") {
+        lines.push(`    ${finding.reason}`);
+      }
     }
     lines.push("  Remove it, or push the date out because the reason still holds.");
   }
@@ -161,7 +181,9 @@ function pad(part: number): string {
 // marker up to a day early west of Greenwich.
 export function today(): string {
   const override = process.env.LINT_EXPIRED_TODAY ?? "";
-  if (override !== "") return override;
+  if (override !== "") {
+    return override;
+  }
 
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -181,7 +203,9 @@ function migrationFiles(root: string): string[] | undefined {
     stdout: "pipe",
     stderr: "inherit",
   });
-  if (listed.exitCode !== 0) return undefined;
+  if (listed.exitCode !== 0) {
+    return undefined;
+  }
 
   return listed.stdout
     .toString()
@@ -227,10 +251,14 @@ function main(args: string[]): number {
     .split("\n")
     .filter((line) => line !== "");
   const lines = report([...unmarked(migrations, matches), ...findings(matches, today())]);
-  if (lines.length === 0) return 0;
+  if (lines.length === 0) {
+    return 0;
+  }
 
   process.stderr.write(`${lines.join("\n")}\n`);
   return 1;
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+if (import.meta.main) {
+  process.exit(main(process.argv.slice(2)));
+}

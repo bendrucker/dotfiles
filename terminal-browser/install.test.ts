@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { quote, repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { quote, repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const installer = join(repoRoot, "terminal-browser", "install.sh");
 
@@ -43,7 +44,9 @@ describe("terminal-browser/install.sh", () => {
       "app/terminal-browser",
       [`echo "$1" >> ${log}`, upgrade === "fails" ? '[ "$1" = upgrade ] && exit 1' : ":"].join("\n"),
     );
-    if (installed) box.stub("home-bin/terminal-browser", `exec ${quote(browser)} "$@"`);
+    if (installed) {
+      box.stub("home-bin/terminal-browser", `exec ${quote(browser)} "$@"`);
+    }
     box.stub(
       "curl",
       curl === "fails"
@@ -62,6 +65,8 @@ EOF`,
 
     expect(result.status).toBe(0);
     expect(box.read("calls").split("\n").filter(Boolean)).toEqual(calls);
-    if (warning) expect(result.stderr).toContain(warning);
+    if (warning) {
+      expect(result.stderr).toContain(warning);
+    }
   });
 });

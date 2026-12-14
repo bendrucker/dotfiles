@@ -33,7 +33,9 @@ function buildTemplate(build: (root: string) => void): Template {
 export function fixture(build: (root: string) => void): (dest: string) => void {
   let template: Template | undefined;
   afterAll(() => {
-    if (template) rmSync(template.root, { recursive: true, force: true });
+    if (template) {
+      rmSync(template.root, { recursive: true, force: true });
+    }
     template = undefined;
   });
   return (dest) => {

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
-import { run, sandbox, type Sandbox } from "#harness";
+import { run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(import.meta.dir, "watch-theme-change");
 

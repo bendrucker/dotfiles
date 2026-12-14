@@ -4,8 +4,11 @@
 import { dirname } from "node:path";
 import { z } from "zod";
 import { parseRemote } from "#forges";
-import { type Exec, messageOf, output } from "#rex-project/exec";
-import { canonical, type Location, type Project, type Repo, type Source } from "#rex-project/records";
+import { messageOf, output } from "#rex-project/exec";
+import type { Exec } from "#rex-project/exec";
+import { canonical } from "#rex-project/records";
+import type { Location, Project, Repo, Source } from "#rex-project/records";
+import type { Json } from "#json";
 
 export interface SectionError {
   target: string;
@@ -27,13 +30,16 @@ export async function gather<T, R>(
   const data: R[] = [];
   const errors: SectionError[] = [];
   for (const [index, result] of settled.entries()) {
-    if (result.status === "fulfilled") data.push(...result.value);
-    else errors.push({ target: label(targets[index]), message: messageOf(result.reason) });
+    if (result.status === "fulfilled") {
+      data.push(...result.value);
+    } else {
+      errors.push({ target: label(targets[index]), message: messageOf(result.reason) });
+    }
   }
   return { data, errors };
 }
 
-function json(text: string): unknown {
+function json(text: string): Json {
   return JSON.parse(text);
 }
 
@@ -44,7 +50,7 @@ export async function locate(exec: Exec, dir: string): Promise<Location> {
     const root = dirname(common.trim());
     const remote = await exec(["git", "-C", root, "remote", "get-url", "origin"]);
     const slug = remote.code === 0 ? parseRemote(remote.stdout)?.slug : undefined;
-    return { dir: at, root, ...(slug === undefined ? {} : { slug }) };
+    return { dir: at, root, ...(slug === undefined ? null : { slug }) };
   } catch {
     return { dir: at };
   }
@@ -54,7 +60,9 @@ export async function locate(exec: Exec, dir: string): Promise<Location> {
 export async function resolveRepos(exec: Exec, repos: readonly Repo[]): Promise<Repo[]> {
   return Promise.all(
     repos.map(async (repo) => {
-      if (repo.slug !== undefined || repo.path === undefined) return repo;
+      if (repo.slug !== undefined || repo.path === undefined) {
+        return repo;
+      }
       const remote = await exec(["git", "-C", repo.path, "remote", "get-url", "origin"]).catch(() => undefined);
       const parsed = remote?.code === 0 ? parseRemote(remote.stdout) : undefined;
       return parsed === undefined ? repo : { ...repo, slug: parsed.slug, host: parsed.host };
@@ -80,14 +88,16 @@ export async function liveSessions(exec: Exec): Promise<{ id: string; label: str
 
 export async function sessionTabs(exec: Exec, id: string): Promise<LiveSession["tabs"]> {
   const { windows } = WindowList.parse(json(await output(exec, ["rex", "window", "list", "-s", id, "--json"])));
-  return windows.map((w) => ({ id: w.window_id, ...(w.label === undefined ? {} : { label: w.label }) }));
+  return windows.map((w) => ({ id: w.window_id, ...(w.label === undefined ? null : { label: w.label }) }));
 }
 
 /** The live Rex session labeled with the project's name, or null when none is running. */
 export async function sessionSection(exec: Exec, project: Project): Promise<Section<LiveSession | null>> {
   try {
     const live = (await liveSessions(exec)).find((s) => s.label === project.name);
-    if (live === undefined) return { data: null, errors: [] };
+    if (live === undefined) {
+      return { data: null, errors: [] };
+    }
     return { data: { ...live, tabs: await sessionTabs(exec, live.id) }, errors: [] };
   } catch (error) {
     return { data: null, errors: [{ target: "rex", message: messageOf(error) }] };
@@ -112,7 +122,9 @@ export interface Worktree {
 
 export function worktreesSection(exec: Exec, repos: readonly Repo[]): Promise<Section<Worktree[]>> {
   return gather(repos, (repo) => repo.ref, async (repo) => {
-    if (repo.path === undefined) throw new Error("no local checkout");
+    if (repo.path === undefined) {
+      throw new Error("no local checkout");
+    }
     const out = await output(exec, ["wt", "-C", repo.path, "list", "--format=json", "--minimal"]);
     return WtList.parse(json(out)).items.flatMap((item) =>
       item.worktree == null
@@ -183,7 +195,9 @@ async function gitlabMrs(exec: Exec, repo: Repo, slug: string): Promise<Request[
 
 export function requestsSection(exec: Exec, repos: readonly Repo[]): Promise<Section<Request[]>> {
   return gather(repos, (repo) => repo.ref, (repo) => {
-    if (repo.slug === undefined) throw new Error("no GitHub or GitLab origin");
+    if (repo.slug === undefined) {
+      throw new Error("no GitHub or GitLab origin");
+    }
     return repo.host === "gitlab" ? gitlabMrs(exec, repo, repo.slug) : githubPrs(exec, repo, repo.slug);
   });
 }

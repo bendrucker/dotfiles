@@ -28,7 +28,8 @@
 
 import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { APPLICATIONS, type Platform } from "#migrations/migration";
+import { APPLICATIONS } from "#migrations/migration";
+import type { Platform } from "#migrations/migration";
 import { configHome, dataHome, defaultHome, devRoot, installedRoot, run, versionFile } from "#migrations/runner";
 
 // Everything this repo installs on is one of the two. Anything else has no

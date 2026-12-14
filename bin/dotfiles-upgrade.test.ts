@@ -243,7 +243,9 @@ beforeEach(() => {
   mkdirSync(join(home, "scripts"), { recursive: true });
   mkdirSync(state);
 
-  for (const utility of UTILITIES) symlinkSync(utility, join(stubs, basename(utility)));
+  for (const utility of UTILITIES) {
+    symlinkSync(utility, join(stubs, basename(utility)));
+  }
 
   stub("gum", GUM_STUB);
   // The only shared stub naming its sandbox, so the only one whose content is
@@ -865,7 +867,9 @@ describe("the run as a whole", () => {
   });
 
   test("names the revision the failure was taken at", () => {
-    if (GIT === null) throw new Error("git is required to build the sandbox checkout");
+    if (GIT === null) {
+      throw new Error("git is required to build the sandbox checkout");
+    }
     for (const args of [
       ["init", "--quiet"],
       ["-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "--allow-empty", "-m", "x"],

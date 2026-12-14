@@ -10,7 +10,8 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "#gum";
-import { type Context, exists, removeCask } from "#migrations/migration";
+import { exists, removeCask } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const platform = "darwin";
 
@@ -31,13 +32,17 @@ export async function up(context: Context): Promise<void> {
 // harmless until it is dealt with awake.
 async function removeApplication(context: Context, name: string): Promise<void> {
   const app = join(context.applications, name);
-  if (!exists(app)) return;
+  if (!exists(app)) {
+    return;
+  }
 
   try {
     rmSync(app, { recursive: true, force: true });
     await log("info", `removed ${app}`);
   } catch (error) {
-    if (!denied(error)) throw error;
+    if (!denied(error)) {
+      throw error;
+    }
     await log("warn", `${app} needs root to remove: sudo rm -rf ${quote(app)}`);
   }
 }
@@ -50,6 +55,8 @@ function quote(value: string): string {
 }
 
 function denied(error: unknown): boolean {
-  if (!(error instanceof Error) || !("code" in error)) return false;
+  if (!(error instanceof Error) || !("code" in error)) {
+    return false;
+  }
   return error.code === "EACCES" || error.code === "EPERM";
 }

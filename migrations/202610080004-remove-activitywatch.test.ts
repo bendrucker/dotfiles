@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
-import { type Context, exists } from "#migrations/migration";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 import { AGENTS, LINKS, up } from "./202610080004-remove-activitywatch";
 
 let box: Sandbox;
@@ -50,7 +52,9 @@ function support(...parts: string[]): string {
 
 describe("remove-activitywatch", () => {
   test("boots out and removes both agents", async () => {
-    for (const label of AGENTS) box.write(`home/Library/LaunchAgents/${label}.plist`, "");
+    for (const label of AGENTS) {
+      box.write(`home/Library/LaunchAgents/${label}.plist`, "");
+    }
 
     await withoutTools(() => up(context()));
 
@@ -70,7 +74,9 @@ describe("remove-activitywatch", () => {
 
     await withoutTools(() => up(context()));
 
-    for (const link of LINKS) expect(exists(support(link))).toBe(false);
+    for (const link of LINKS) {
+      expect(exists(support(link))).toBe(false);
+    }
     expect(exists(support("aw-server-rust", "sqlite.db"))).toBe(true);
   });
 

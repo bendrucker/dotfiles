@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Run, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 let box: Sandbox;
 

@@ -14,11 +14,13 @@
 
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { createExec, type Exec, messageOf } from "#rex-project/exec";
+import { createExec, messageOf } from "#rex-project/exec";
+import type { Exec } from "#rex-project/exec";
 import { defaultEnvironment, defaultRecordsFile, loadRecords } from "#rex-project/records";
 import { liveSessions, resolveRepos, sessionTabs } from "#rex-project/sections";
 import { COMMANDS, inspect } from "./inspect";
-import { entries, type Entry, type Live, rows } from "./rows";
+import { entries, rows } from "./rows";
+import type { Entry, Live } from "./rows";
 
 const USAGE = [
   "usage: projects list [--timeout MS] [--entries FILE]",
@@ -88,7 +90,9 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
   const records = await loadRecords(defaultRecordsFile(), defaultEnvironment());
-  for (const error of records.errors) warn(`warning: ${error}`);
+  for (const error of records.errors) {
+    warn(`warning: ${error}`);
+  }
   const exec = createExec(timeoutMs);
   const projects = await Promise.all(records.projects.map(async (p) => ({ ...p, repos: await resolveRepos(exec, p.repos) })));
   const list = entries(projects, await live(exec));
@@ -96,4 +100,6 @@ export async function main(argv: string[]): Promise<number> {
   return 0;
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+if (import.meta.main) {
+  process.exit(await main(process.argv.slice(2)));
+}

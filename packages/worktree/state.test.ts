@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { capture, defaultBranch, listWorktrees, prState, readWorktrees, remoteHost, UNKNOWN } from "./state.ts";
 
 let box: Sandbox;
@@ -79,7 +80,7 @@ describe("readWorktrees", () => {
     { name: "an undetermined conflict check", conflicted: null, expected: false },
     { name: "no conflict field", conflicted: undefined, expected: true },
   ])("reads a worktree with $name as clean: $expected", ({ conflicted, expected }) => {
-    const changes = { ...clean, ...(conflicted === undefined ? {} : { conflicted }) };
+    const changes = { ...clean, ...(conflicted === undefined ? null : { conflicted }) };
     const [row] = readWorktrees(envelope([{ branch: "topic", worktree: { path: "/wt", main: false, current: false, changes } }]));
     expect(row?.clean).toBe(expected);
   });

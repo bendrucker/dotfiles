@@ -102,14 +102,18 @@ export function jobs(): number {
 // comes out the same on every machine.
 export function discover(from: string[]): string[] {
   const found = new Set<string>();
-  for (const root of from) walk(root, 0, found);
+  for (const root of from) {
+    walk(root, 0, found);
+  }
   return [...found];
 }
 
 function walk(dir: string, depth: number, found: Set<string>): void {
   // Entries here sit one level below dir, so this is the last level that can
   // hold a .git within the depth limit.
-  if (depth >= MAX_DEPTH) return;
+  if (depth >= MAX_DEPTH) {
+    return;
+  }
 
   let entries;
   try {
@@ -122,12 +126,16 @@ function walk(dir: string, depth: number, found: Set<string>): void {
   for (const entry of [...entries].toSorted((left, right) => left.name.localeCompare(right.name))) {
     // A symlink reports false here, so a link into a repo is not a second copy
     // of it, and neither is one pointing back up its own tree.
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory()) {
+      continue;
+    }
     if (entry.name === ".git") {
       found.add(dir);
       continue;
     }
-    if (SKIPPED.has(entry.name)) continue;
+    if (SKIPPED.has(entry.name)) {
+      continue;
+    }
     walk(join(dir, entry.name), depth + 1, found);
   }
 }
@@ -156,7 +164,9 @@ export function rowsFor(result: Result): string[][] {
 // two numbers among other lines is not mistaken for one.
 export function countsIn(output: string): [number, number] | undefined {
   const matched = pruneFields(output);
-  if (matched === null) return undefined;
+  if (matched === null) {
+    return undefined;
+  }
   return [Number(matched[1]), Number(matched[2])];
 }
 
@@ -181,7 +191,9 @@ export function pruneTable(rows: string[][]): string[] {
     (left, right) => count(right, 1) - count(left, 1) || count(right, 2) - count(left, 2),
   );
   const header = ["REPO", "WORKTREES", "BRANCHES"];
-  if (rows.some((row) => row.length > 3)) header.push("ARCHIVED");
+  if (rows.some((row) => row.length > 3)) {
+    header.push("ARCHIVED");
+  }
   return alignColumns([header, ...sorted]);
 }
 
@@ -192,11 +204,15 @@ function count(row: string[], column: number): number {
 
 export function summarize(totals: Totals): string {
   const parts = [`${totals.scanned} scanned`, `${totals.active} with output`];
-  if (totals.failed > 0) parts.push(`${totals.failed} failed`);
+  if (totals.failed > 0) {
+    parts.push(`${totals.failed} failed`);
+  }
   if (totals.worktrees > 0 || totals.branches > 0) {
     parts.push(`${totals.worktrees} worktrees, ${totals.branches} branches`);
   }
-  if (totals.archived.length > 0) parts.push(`archived ${totals.archived.join(", ")}`);
+  if (totals.archived.length > 0) {
+    parts.push(`archived ${totals.archived.join(", ")}`);
+  }
   return parts.join(" · ");
 }
 
@@ -204,8 +220,12 @@ export function summarize(totals: Totals): string {
 // failed without saying anything, which leaves the summary to report the count.
 export function failureBlock(result: Result): string | undefined {
   const lines = result.stderr.split("\n");
-  while (lines.length > 0 && lines.at(-1) === "") lines.pop();
-  if (lines.length === 0) return undefined;
+  while (lines.length > 0 && lines.at(-1) === "") {
+    lines.pop();
+  }
+  if (lines.length === 0) {
+    return undefined;
+  }
   return [`${result.display}:`, ...lines.slice(-ERROR_LINES).map((line) => `  ${line}`)].join("\n");
 }
 
@@ -248,13 +268,17 @@ async function runRepo(repo: string, base: string, cmd: string[]): Promise<Resul
 // One line redrawn in place as results arrive. Off without a terminal, which is
 // how the nightly job runs: there the summary is the whole report.
 function progress(scanned: number, total: number, cmd: string[]): void {
-  if (!process.stderr.isTTY) return;
+  if (!process.stderr.isTTY) {
+    return;
+  }
   const label = `${frame(scanned)}  ${scanned}/${total}  wt ${cmd.join(" ")}`;
   process.stderr.write(`${ERASE_LINE}${label}`);
 }
 
 function clearProgress(): void {
-  if (process.stderr.isTTY) process.stderr.write(ERASE_LINE);
+  if (process.stderr.isTTY) {
+    process.stderr.write(ERASE_LINE);
+  }
 }
 
 async function report(results: Result[], cmd: string[]): Promise<number> {
@@ -278,12 +302,16 @@ async function report(results: Result[], cmd: string[]): Promise<number> {
       totals.failed += 1;
       failed.push(result.display);
       const block = failureBlock(result);
-      if (block !== undefined) blocks.push(block);
+      if (block !== undefined) {
+        blocks.push(block);
+      }
       continue;
     }
 
     const repoRows = rowsFor(result);
-    if (repoRows.length === 0) continue;
+    if (repoRows.length === 0) {
+      continue;
+    }
     totals.active += 1;
     rows.push(...repoRows);
 
@@ -311,8 +339,12 @@ async function report(results: Result[], cmd: string[]): Promise<number> {
 
   // The spacer separates the table from the summary for a reader. Raw output is
   // parsed field by field, so it gets rows and nothing else.
-  if (!raw) lines.push("");
-  if (lines.length > 0) writeAll(1, `${lines.join("\n")}\n`);
+  if (!raw) {
+    lines.push("");
+  }
+  if (lines.length > 0) {
+    writeAll(1, `${lines.join("\n")}\n`);
+  }
 
   await log("info", summarize(totals));
   if (failed.length > 0) {
@@ -320,7 +352,9 @@ async function report(results: Result[], cmd: string[]): Promise<number> {
     // Diagnostics go to stderr, alongside the gum summary they belong to. On
     // stdout this free-form text would land in a raw consumer's field parser as
     // rows that are not rows.
-    if (blocks.length > 0) writeAll(2, `${blocks.join("\n")}\n`);
+    if (blocks.length > 0) {
+      writeAll(2, `${blocks.join("\n")}\n`);
+    }
   }
 
   return failed.length === 0 ? 0 : 1;

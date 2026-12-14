@@ -11,21 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeStub } from "#harness";
-import {
-  auditRows,
-  capturedLog,
-  driftFingerprint,
-  driftTitle,
-  type Finding,
-  findingsTable,
-  investigation,
-  main,
-  type Orphan,
-  orphanTable,
-  parseFinding,
-  parseOrphan,
-  repoPath,
-} from "./worktree-prune";
+import { auditRows, capturedLog, driftFingerprint, driftTitle, findingsTable, investigation, main, orphanTable, parseFinding, parseOrphan, repoPath } from "./worktree-prune";
+import type { Finding, Orphan } from "./worktree-prune";
 
 const SCRIPT = join(import.meta.dir, "worktree-prune");
 const ESC = "\u001b";
@@ -268,8 +255,12 @@ function shQuote(value: string): string {
 
 function passBody(pass: Pass): string {
   const lines: string[] = [];
-  if (pass.stdout) lines.push(`printf '%s' ${shQuote(pass.stdout)}`);
-  if (pass.stderr) lines.push(`printf '%s' ${shQuote(pass.stderr)} >&2`);
+  if (pass.stdout) {
+    lines.push(`printf '%s' ${shQuote(pass.stdout)}`);
+  }
+  if (pass.stderr) {
+    lines.push(`printf '%s' ${shQuote(pass.stderr)} >&2`);
+  }
   lines.push(`exit ${pass.status ?? 0}`);
   return lines.join("\n");
 }
@@ -298,7 +289,9 @@ function stub(name: string, body: string): void {
 }
 
 function readLines(path: string): string[] {
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) {
+    return [];
+  }
   return readFileSync(path, "utf8").split("\n").filter(Boolean);
 }
 
@@ -332,7 +325,9 @@ function logLines(): string[] {
 
 function latch(job: string): string | undefined {
   const path = join(state, "dotfiles", `${job}.status`);
-  if (!existsSync(path)) return undefined;
+  if (!existsSync(path)) {
+    return undefined;
+  }
   return readFileSync(path, "utf8").replace(/\n+$/, "");
 }
 
@@ -377,7 +372,9 @@ beforeEach(() => {
   // the Today list.
   Bun.spawnSync({ cmd: ["open", "-g", "stub-probe"], env: process.env });
   const filed = readFileSync(todosFile, "utf8");
-  if (!filed.startsWith("stub-probe")) throw new Error(`open resolved to ${filed}`);
+  if (!filed.startsWith("stub-probe")) {
+    throw new Error(`open resolved to ${filed}`);
+  }
   rmSync(todosFile);
 });
 
@@ -393,8 +390,11 @@ afterEach(() => {
 });
 
 function restore(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
 }
 
 function spawnPrune(): { stdout: string; stderr: string; status: number } {
@@ -789,7 +789,9 @@ describe("drift", () => {
 describe("the revision", () => {
   function useRealGit(): void {
     const git = Bun.which("git", { PATH: environment.PATH });
-    if (!git) throw new Error("git is not on PATH");
+    if (!git) {
+      throw new Error("git is not on PATH");
+    }
     symlinkSync(git, join(stubs, "git"));
   }
 

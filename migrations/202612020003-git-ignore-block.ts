@@ -7,9 +7,12 @@
 
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { type Context, ownedLink } from "#migrations/migration";
+import { ownedLink } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export async function up(context: Context): Promise<void> {
   const link = join(context.config, "git", "ignore");
-  if (ownedLink(context, link)) rmSync(link);
+  if (ownedLink(context, link)) {
+    rmSync(link);
+  }
 }

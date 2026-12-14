@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Kind } from "./kinds.ts";
-import { installLines, localRelease, type Release, type Source } from "./release.ts";
+import { installLines, localRelease } from "./release.ts";
+import type { Release, Source } from "./release.ts";
 
 export const MISE: Source = {
   tool: "mise",

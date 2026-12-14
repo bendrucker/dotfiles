@@ -3,21 +3,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { alignColumns } from "#worktree/table";
-import { holdsWorktrees, parseDuration, type Worktree } from "#worktree/state";
-import {
-  type Candidate,
-  ARM_IDLE,
-  checklist,
-  classifyArm,
-  classifySurvivor,
-  type Decision,
-  isArm,
-  type Options,
-  parseOptions,
-  plural,
-  type Report,
-  type SurvivorState,
-} from "./wt-prune";
+import { holdsWorktrees, parseDuration } from "#worktree/state";
+import type { Worktree } from "#worktree/state";
+import { ARM_IDLE, checklist, classifyArm, classifySurvivor, isArm, parseOptions, plural } from "./wt-prune";
+import type { Candidate, Decision, Options, Report, SurvivorState } from "./wt-prune";
+import type { JsonObject } from "#json";
 
 // `step prune` reports nothing integrated, so every survivor reaches the forge
 // pass. `remove` only logs, so a dry run that wrongly removed leaves a trace.
@@ -141,7 +131,9 @@ function writeStub(path: string, script: string): void {
 
 function git(args: string[], env: Record<string, string> = {}): void {
   const run = Bun.spawnSync({ cmd: ["git", ...args], env: { ...process.env, ...env }, stdin: "ignore" });
-  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+  if (run.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+  }
 }
 
 const OLD = "2020-01-01T00:00:00Z";
@@ -195,7 +187,7 @@ function prStateIs(state: string): void {
   writeFileSync(process.env.PR_STATE_FILE as string, state);
 }
 
-function listing(entries: Record<string, unknown>[]): void {
+function listing(entries: JsonObject[]): void {
   writeFileSync(process.env.WT_LIST_JSON as string, JSON.stringify({ schema: 2, items: entries }));
 }
 
@@ -228,7 +220,7 @@ function worktree({
       current,
       changes: { staged: false, modified: dirty, untracked: false, renamed: false, deleted: false },
     },
-    ...(upstream === null ? {} : { upstream: { remote: "origin", ...upstream } }),
+    ...(upstream === null ? null : { upstream: { remote: "origin", ...upstream } }),
     display: state === undefined ? {} : { state },
   };
 }
@@ -411,7 +403,7 @@ describe("classifySurvivor decision matrix", () => {
 });
 
 describe("classifyArm", () => {
-  const DAY = 86400;
+  const DAY = 86_400;
   test.each<{ name: string; idle: number | undefined; expected: Decision }>([
     { name: "2 days idle", idle: 2 * DAY, expected: { action: "keep", reason: "arm in use" } },
     { name: "4 days idle", idle: 4 * DAY, expected: { action: "remove", reason: "archived arm", mode: "archive" } },
@@ -472,7 +464,7 @@ describe("holdsWorktrees", () => {
 
 describe("parseDuration", () => {
   test("converts 2w to seconds", () => {
-    expect(parseDuration("2w")).toBe(1209600);
+    expect(parseDuration("2w")).toBe(1_209_600);
   });
 
   test("reads every unit it accepts", () => {
@@ -481,7 +473,7 @@ describe("parseDuration", () => {
       parseDuration("3d"),
       parseDuration("1mo"),
       parseDuration("1y"),
-    ]).toEqual([7200, 259200, 2592000, 31536000]);
+    ]).toEqual([7200, 259_200, 2_592_000, 31_536_000]);
   });
 
   test("refuses a spec it does not understand, so callers can stop", () => {
@@ -496,20 +488,20 @@ describe("option parsing", () => {
     const parsed = parseOptions(["--before"]);
     expect(parsed).toEqual({
       ok: true,
-      options: { dryRun: false, interactive: false, minAge: "1d", before: 2592000, archiveAfter: 1209600 },
+      options: { dryRun: false, interactive: false, minAge: "1d", before: 2_592_000, archiveAfter: 1_209_600 },
     });
   });
 
   test("--before keeps the flag behind it", () => {
     const parsed = parseOptions(["--before", "--dry-run"]);
-    expect(parsed.ok && parsed.options).toMatchObject({ dryRun: true, before: 2592000 });
+    expect(parsed.ok && parsed.options).toMatchObject({ dryRun: true, before: 2_592_000 });
   });
 
   test("--before takes a duration in either form", () => {
     expect(parseOptions(["--before", "2w"]).ok && parseOptions(["--before", "2w"]).options.before)
-      .toBe(1209600);
+      .toBe(1_209_600);
     expect(parseOptions(["--before=2w"]).ok && parseOptions(["--before=2w"]).options.before)
-      .toBe(1209600);
+      .toBe(1_209_600);
   });
 
   test("a duration it cannot read is refused rather than rounded to a default", () => {
@@ -518,8 +510,8 @@ describe("option parsing", () => {
   });
 
   test.each<{ name: string; args: string[]; archiveAfter: number | undefined }>([
-    { name: "defaults to two weeks under --before", args: ["--before"], archiveAfter: 1209600 },
-    { name: "takes a duration of its own", args: ["--before", "--archive-after=3d"], archiveAfter: 259200 },
+    { name: "defaults to two weeks under --before", args: ["--before"], archiveAfter: 1_209_600 },
+    { name: "takes a duration of its own", args: ["--before", "--archive-after=3d"], archiveAfter: 259_200 },
     { name: "is off without --before", args: ["--archive-after=3d"], archiveAfter: undefined },
   ])("--archive-after $name", ({ args, archiveAfter }) => {
     const parsed = parseOptions(args);
@@ -813,8 +805,11 @@ describe("prune (black box)", () => {
 
     expect(prune(args).status).toBe(0);
     const gitfile = readFileSync(join(path, ".git"), "utf8");
-    if (repaired) expect(gitfile).toContain(join(repo, ".git", "worktrees", "feature-x"));
-    else expect(gitfile).toBe(stale);
+    if (repaired) {
+      expect(gitfile).toContain(join(repo, ".git", "worktrees", "feature-x"));
+    } else {
+      expect(gitfile).toBe(stale);
+    }
   });
 
   test("removes a merged worktree nested inside another merged one, then the holder", () => {
@@ -867,8 +862,12 @@ describe("interactive checklist", () => {
   }
 
   async function pick(candidates: Candidate[], choice?: string, confirmRc?: string): Promise<Report> {
-    if (choice !== undefined) process.env.GUM_CHOOSE = choice;
-    if (confirmRc !== undefined) process.env.GUM_CONFIRM_RC = confirmRc;
+    if (choice !== undefined) {
+      process.env.GUM_CHOOSE = choice;
+    }
+    if (confirmRc !== undefined) {
+      process.env.GUM_CONFIRM_RC = confirmRc;
+    }
     const report: Report = { worktrees: 0, branches: 0, reasons: [], archived: [] };
     await checklist(candidates, options, report);
     return report;

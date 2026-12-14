@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { sandbox, type Sandbox } from "#harness";
-import { extension, spans, type HunkAPI, type Status } from "./hunk-extension";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import { extension, spans } from "./hunk-extension";
+import type { HunkAPI, Status } from "./hunk-extension";
 
 let box: Sandbox;
 
@@ -30,6 +32,7 @@ function fakeHunk(env: Record<string, string | undefined> = {}) {
     notify: (message: string, type = "info") => notices.push(`${type}: ${message}`),
   };
   // The maps are untyped. The cast covers the API's per-event overloads.
+  // oxlint-disable-next-line quality/no-chained-type-assertions
   const api = {
     on: (event: string, handler: Handler) => handlers.set(event, handler),
     registerCommand: (command: { id: string; key: string }, run: (ctx: unknown) => void) =>
@@ -38,7 +41,9 @@ function fakeHunk(env: Record<string, string | undefined> = {}) {
   extension(api, {
     env: { REX_REVIEW_ID: "review-1", REX_REVIEW_PID: "4242", REX_REVIEW_STATUS: box.path("status.json"), ...env },
     kill: (pid, signal) => {
-      if (pid !== 4242) throw new Error("ESRCH");
+      if (pid !== 4242) {
+        throw new Error("ESRCH");
+      }
       signals.push(signal);
     },
     refreshMs: 10,
@@ -91,7 +96,9 @@ describe("rex/config/review hunk extension", () => {
     { name: "another review's status", status: makeStatus({ id: "review-0" }) },
     { name: "a gone run", status: makeStatus(), pid: "1" },
   ])("ctrl+g warns with $name", ({ status, pid }) => {
-    if (status !== undefined) writeStatus(status);
+    if (status !== undefined) {
+      writeStatus(status);
+    }
     const hunk = fakeHunk(pid === undefined ? {} : { REX_REVIEW_PID: pid });
 
     hunk.run("hold");

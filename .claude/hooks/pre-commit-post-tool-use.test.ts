@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { run, type Run, sandbox, type Sandbox } from "#harness";
+import { run, sandbox } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 const HOOK = join(import.meta.dir, "pre-commit-post-tool-use");
 
@@ -51,7 +52,9 @@ describe("pre-commit-post-tool-use", () => {
     { name: "a payload that is not JSON", input: "not json", config: true },
     { name: "a project with no pre-commit config", input: { tool_input: { file_path: "notes.md" } }, config: false },
   ])("runs nothing for $name", ({ input, config }) => {
-    if (!config) rmSync(box.path(".pre-commit-config.yaml"));
+    if (!config) {
+      rmSync(box.path(".pre-commit-config.yaml"));
+    }
 
     const outcome = edit(input);
 

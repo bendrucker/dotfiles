@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { must, quote, repoRoot, run, sandbox, shell, stubGum, type Run, type Sandbox } from "#harness";
+import { must, quote, repoRoot, run, sandbox, shell, stubGum } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 const spinLib = join(repoRoot, "scripts", "shell", "spin.sh");
 const gitSyncLib = join(repoRoot, "scripts", "shell", "git-sync.sh");

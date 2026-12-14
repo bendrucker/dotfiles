@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { run as spawn, sandbox, type Sandbox, stubGum } from "#harness";
+import { run as spawn, sandbox, stubGum } from "#harness";
+import type { Sandbox } from "#harness";
 
 const SCRIPT = join(import.meta.dir, "dotfiles-migrate");
 

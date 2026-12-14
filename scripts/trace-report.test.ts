@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(repoRoot, "scripts", "trace-report");
 
@@ -8,7 +9,7 @@ let box: Sandbox;
 
 beforeEach(() => {
   box = sandbox("trace-report-cli");
-  const t0 = 1791479525n * 1_000_000_000n;
+  const t0 = 1_791_479_525n * 1_000_000_000n;
   const at = (seconds: number) => t0 + BigInt(seconds) * 1_000_000_000n;
   box.write(
     "trace/events.tsv",

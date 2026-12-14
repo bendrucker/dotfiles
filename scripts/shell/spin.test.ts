@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { quote, repoRoot, run, sandbox, shell, type Sandbox } from "#harness";
+import { quote, repoRoot, run, sandbox, shell } from "#harness";
+import type { Sandbox } from "#harness";
 
 const lib = join(repoRoot, "scripts", "shell", "spin.sh");
 
-const esc = "\x1b";
+const esc = "\u001b";
 
 function spinCall(args: string[], options: Parameters<typeof shell>[1] = {}) {
   return shell(`. ${quote(lib)}\nspin "$@"`, { args, ...options });

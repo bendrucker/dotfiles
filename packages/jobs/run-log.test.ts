@@ -13,8 +13,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (state === undefined) delete process.env.XDG_STATE_HOME;
-  else process.env.XDG_STATE_HOME = state;
+  if (state === undefined) {
+    delete process.env.XDG_STATE_HOME;
+  } else {
+    process.env.XDG_STATE_HOME = state;
+  }
   rmSync(sandbox, { recursive: true, force: true });
 });
 

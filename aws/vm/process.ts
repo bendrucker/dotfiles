@@ -24,7 +24,9 @@ export function spawn(cmd: string[], env?: Record<string, string | undefined>): 
 
 export function which(name: string, hint: string): string {
   const found = Bun.which(name);
-  if (!found) throw new Error(`${name} is not on PATH. ${hint}`);
+  if (!found) {
+    throw new Error(`${name} is not on PATH. ${hint}`);
+  }
   return found;
 }
 
@@ -36,8 +38,12 @@ export function until<T>(what: string, check: () => T | undefined): T {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   for (;;) {
     const value = check();
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (value !== undefined) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`);
+    }
     sleep(POLL_MS);
   }
 }

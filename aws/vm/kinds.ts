@@ -66,8 +66,12 @@ function toKind(name: string, fields: z.infer<typeof KindFields>): Kind {
     maxTtl: parseDuration(fields.max_ttl),
     tools: fields.tools,
   };
-  if (entry.defaultTtl > entry.maxTtl) throw new Error(`kind ${name}: default_ttl exceeds max_ttl`);
-  if (fields.disk_gb !== undefined) entry.diskGb = fields.disk_gb;
+  if (entry.defaultTtl > entry.maxTtl) {
+    throw new Error(`kind ${name}: default_ttl exceeds max_ttl`);
+  }
+  if (fields.disk_gb !== undefined) {
+    entry.diskGb = fields.disk_gb;
+  }
   if (fields.tailnet) {
     const { tag, role, client_id_parameter, audience_parameter } = fields.tailnet;
     entry.tailnet = { tag, role, clientIdParameter: client_id_parameter, audienceParameter: audience_parameter };
@@ -97,15 +101,21 @@ export function loadKinds(paths = [SHIPPED_KINDS_PATH, localKindsPath()]): Kinds
   for (const path of paths.filter((candidate) => existsSync(candidate))) {
     const file = readKinds(path);
     fallback = file.default ?? fallback;
-    for (const [name, fields] of Object.entries(file.kinds)) byName.set(name, toKind(name, fields));
+    for (const [name, fields] of Object.entries(file.kinds)) {
+      byName.set(name, toKind(name, fields));
+    }
   }
-  if (!fallback || !byName.has(fallback)) throw new Error(`no default kind is defined (looked in ${paths.join(", ")})`);
+  if (!fallback || !byName.has(fallback)) {
+    throw new Error(`no default kind is defined (looked in ${paths.join(", ")})`);
+  }
   return { default: fallback, byName };
 }
 
 export function kind(kinds: Kinds, name: string): Kind {
   const found = kinds.byName.get(name);
-  if (!found) throw new UsageError(`no kind named ${name}; defined: ${[...kinds.byName.keys()].join(", ")}`);
+  if (!found) {
+    throw new UsageError(`no kind named ${name}; defined: ${[...kinds.byName.keys()].join(", ")}`);
+  }
   return found;
 }
 
@@ -114,7 +124,9 @@ export function accounts(kinds: Kinds): Kind[] {
   const seen = new Map<string, Kind>();
   for (const entry of kinds.byName.values()) {
     const key = `${entry.profile}@${entry.region}`;
-    if (!seen.has(key)) seen.set(key, entry);
+    if (!seen.has(key)) {
+      seen.set(key, entry);
+    }
   }
   return [...seen.values()];
 }

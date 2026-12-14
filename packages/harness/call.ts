@@ -37,7 +37,9 @@ export async function call<T>(
       .nothrow()
       .quiet();
     const output = child.stdout.toString();
-    if (child.exitCode !== 0) throw new Error(`${name} exited ${child.exitCode}:\n${output}`);
+    if (child.exitCode !== 0) {
+      throw new Error(`${name} exited ${child.exitCode}:\n${output}`);
+    }
     return { value: JSON.parse(readFileSync(result, "utf8")), output };
   } finally {
     rmSync(scratch, { recursive: true, force: true });

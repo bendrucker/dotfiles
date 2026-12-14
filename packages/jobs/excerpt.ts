@@ -18,7 +18,9 @@ export function tailLines(text: string, count: number): string {
   const lines = text.split("\n");
   // The newline a log ends with terminates its last line rather than opening
   // another one.
-  if (lines.at(-1) === "") lines.pop();
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
   return lines.slice(-count).join("\n");
 }
 

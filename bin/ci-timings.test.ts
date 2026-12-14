@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { run, sandbox, type Sandbox } from "#harness";
+import { run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const SCRIPT = join(import.meta.dir, "ci-timings");
 

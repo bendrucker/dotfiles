@@ -70,13 +70,19 @@ export function claudeRepoHome(): string {
 // reformat: an app rewrote the file and changed nothing in it.
 export async function revertCosmeticJsonChanges(repoDir: string): Promise<void> {
   for (const file of lines((await gitQuiet(["diff", "HEAD", "--name-only"], repoDir)).stdout)) {
-    if (!file.endsWith(".json")) continue;
+    if (!file.endsWith(".json")) {
+      continue;
+    }
     const path = join(repoDir, file);
-    if (!isFile(path)) continue;
+    if (!isFile(path)) {
+      continue;
+    }
 
     const working = await sortedFile(path);
     const head = await sortedBlob(repoDir, file);
-    if (working === undefined || head === undefined) continue;
+    if (working === undefined || head === undefined) {
+      continue;
+    }
 
     if (working === head) {
       await log("info", `Reverting cosmetic reorder in ${file}`);
@@ -89,14 +95,20 @@ export async function revertCosmeticJsonChanges(repoDir: string): Promise<void> 
 // them goes back to HEAD.
 export async function revertInstallerEntries(repoDir: string): Promise<void> {
   const path = join(repoDir, SETTINGS);
-  if (!isFile(path)) return;
+  if (!isFile(path)) {
+    return;
+  }
 
   const head = await gitQuiet(["show", `HEAD:${SETTINGS}`], repoDir);
   const working = readText(path);
-  if (head.status !== 0 || working === head.stdout) return;
+  if (head.status !== 0 || working === head.stdout) {
+    return;
+  }
 
   const stripped = withoutInstallerEntries(working);
-  if (stripped === undefined || !Bun.deepEquals(stripped, withoutInstallerEntries(head.stdout))) return;
+  if (stripped === undefined || !Bun.deepEquals(stripped, withoutInstallerEntries(head.stdout))) {
+    return;
+  }
 
   await log("info", `Reverting installer-owned entries in ${SETTINGS}`);
   await $`git -C ${repoDir} checkout HEAD -- ${SETTINGS}`.nothrow();
@@ -105,7 +117,9 @@ export async function revertInstallerEntries(repoDir: string): Promise<void> {
 export async function syncRepo(repoDir: string): Promise<boolean> {
   await log("info", "Syncing Claude repository...");
 
-  if (!isDirectory(repoDir)) return false;
+  if (!isDirectory(repoDir)) {
+    return false;
+  }
 
   // Before the gate, so a tree dirtied only by a reformat is clean by the time it looks. A dirty tracked file stalls the sync
   // behind it every night.
@@ -113,11 +127,17 @@ export async function syncRepo(repoDir: string): Promise<boolean> {
   await revertInstallerEntries(repoDir);
   await revertCosmeticJsonChanges(repoDir);
 
-  if (!(await reviewDirty(repoDir, TITLE))) return false;
+  if (!(await reviewDirty(repoDir, TITLE))) {
+    return false;
+  }
 
   const pulled = await syncNotify(repoDir, TITLE);
-  if (pulled.status === "failed") return false;
-  if (pulled.status === "updated") await log("info", `Repository updated to ${pulled.rev}`);
+  if (pulled.status === "failed") {
+    return false;
+  }
+  if (pulled.status === "updated") {
+    await log("info", `Repository updated to ${pulled.rev}`);
+  }
   return true;
 }
 
@@ -143,7 +163,9 @@ export async function updateMarketplaces(env: Env): Promise<boolean> {
     failed = (await claude(["plugin", "marketplace", "update"], env)) !== 0;
   } else {
     for (const name of refresh) {
-      if ((await claude(["plugin", "marketplace", "update", name], env)) !== 0) failed = true;
+      if ((await claude(["plugin", "marketplace", "update", name], env)) !== 0) {
+        failed = true;
+      }
     }
   }
 
@@ -160,12 +182,16 @@ export async function updateMarketplaces(env: Env): Promise<boolean> {
 // everything, the built-in directory included.
 async function marketplacesOffPin(): Promise<string[] | undefined> {
   const known = knownMarketplaces();
-  if (!known.ok) return undefined;
+  if (!known.ok) {
+    return undefined;
+  }
 
   const pins = declaredMarketplacePins();
   const refresh: string[] = [];
   for (const name of known.names) {
-    if (!(await onPin(name, pins.get(name)))) refresh.push(name);
+    if (!(await onPin(name, pins.get(name)))) {
+      refresh.push(name);
+    }
   }
   return refresh.length === known.names.length ? undefined : refresh;
 }
@@ -173,7 +199,9 @@ async function marketplacesOffPin(): Promise<string[] | undefined> {
 // Only a tag or a full commit counts, since a branch pin moves upstream. A
 // declaration bumped to a new tag doesn't resolve in the clone yet.
 async function onPin(name: string, ref: string | undefined): Promise<boolean> {
-  if (ref === undefined) return false;
+  if (ref === undefined) {
+    return false;
+  }
 
   const clone = join(claudePluginsDir(), "marketplaces", name);
   const pinned = /^[0-9a-f]{40}$/i.test(ref) ? ref : `refs/tags/${ref}`;
@@ -233,7 +261,9 @@ export async function prunePlugins(env: Env): Promise<boolean> {
 
   let failed = 0;
   for (const plugin of installed.plugins) {
-    if (plugin.id === "" || declared.ids.has(plugin.id) || auto.ids.has(plugin.id)) continue;
+    if (plugin.id === "" || declared.ids.has(plugin.id) || auto.ids.has(plugin.id)) {
+      continue;
+    }
 
     await log("info", `Uninstalling ${plugin.id} (no longer declared)...`);
     // One id per call: the CLI takes a single plugin and ignores anything after
@@ -298,7 +328,9 @@ export async function pruneMarketplaces(env: Env): Promise<boolean> {
 
   let failed = 0;
   for (const name of known.names) {
-    if (name === "" || declared.ids.has(name) || used.names.has(name)) continue;
+    if (name === "" || declared.ids.has(name) || used.names.has(name)) {
+      continue;
+    }
 
     await log("info", `Removing ${name} (no longer declared)...`);
     if ((await claude(["plugin", "marketplace", "remove", name], env)) !== 0) {
@@ -331,7 +363,9 @@ export async function updatePlugins(env: Env): Promise<boolean> {
   let failed = 0;
   let loadedInPlace = 0;
   for (const plugin of inventory.plugins) {
-    if (plugin.id === "") continue;
+    if (plugin.id === "") {
+      continue;
+    }
 
     const source = pluginSource(plugin.id);
     // A marketplace that no longer offers the plugin has nothing to update it
@@ -345,7 +379,9 @@ export async function updatePlugins(env: Env): Promise<boolean> {
     if (plugin.installPath === "" || !isDirectory(plugin.installPath)) {
       // Installing an id the marketplace cannot vouch for is a guess that fails
       // every night.
-      if (!source.ok) continue;
+      if (!source.ok) {
+        continue;
+      }
 
       await log("info", `Installing ${plugin.id} (not yet installed)...`);
       if ((await claude(["plugin", "install", plugin.id], env)) !== 0) {
@@ -372,7 +408,9 @@ export async function updatePlugins(env: Env): Promise<boolean> {
     }
   }
 
-  if (loadedInPlace > 0) await log("info", `${loadedInPlace} plugin(s) load in place from a local marketplace`);
+  if (loadedInPlace > 0) {
+    await log("info", `${loadedInPlace} plugin(s) load in place from a local marketplace`);
+  }
   if (failed > 0) {
     await log("warn", `${failed} plugin(s) failed to update`);
     return false;
@@ -392,7 +430,9 @@ async function updatePlugin(id: string, env: Env): Promise<boolean> {
   for (let attempt = 1; attempt <= UPDATE_ATTEMPTS; attempt += 1) {
     // Named, because a plugin also installed for a project leaves the CLI to
     // guess which install is meant.
-    if ((await claude(["plugin", "update", "--scope", "user", id], env)) === 0) return true;
+    if ((await claude(["plugin", "update", "--scope", "user", id], env)) === 0) {
+      return true;
+    }
     if (attempt < UPDATE_ATTEMPTS) {
       await log("info", `Retrying ${id} (attempt ${attempt + 1}/${UPDATE_ATTEMPTS})...`);
       await Bun.sleep(RETRY_PAUSE_MS);
@@ -413,7 +453,9 @@ async function claude(args: string[], env: Env): Promise<number> {
 // dirties the clone for the sync gate.
 export async function installAgentHooks(env: Env): Promise<boolean> {
   const rex = rexCommand(env);
-  if (rex === undefined) return true;
+  if (rex === undefined) {
+    return true;
+  }
 
   await log("info", "Installing rex claude integration...");
   const setup = await $`${rex} skill setup --agent claude --autostart=false < /dev/null`.env(env).nothrow();
@@ -427,7 +469,9 @@ export async function installAgentHooks(env: Env): Promise<boolean> {
 // atuin owns its claude-code hooks and writes them through the settings link.
 // The next run's gate reverts them, and this puts the installed release's back.
 export async function installAtuinHooks(env: Env): Promise<boolean> {
-  if (Bun.which("atuin", { PATH: env.PATH }) === null) return true;
+  if (Bun.which("atuin", { PATH: env.PATH }) === null) {
+    return true;
+  }
 
   await log("info", "Installing atuin claude hooks...");
   const setup = await $`atuin setup --only --agent-history --agents claude-code --no-import < /dev/null`.env(env).nothrow();
@@ -441,7 +485,9 @@ export async function installAtuinHooks(env: Env): Promise<boolean> {
 // rex is on PATH only inside Rex terminals, so the nightly finds it in the app bundle.
 function rexCommand(env: Env): string | undefined {
   const onPath = Bun.which("rex", { PATH: env.PATH });
-  if (onPath !== null) return onPath;
+  if (onPath !== null) {
+    return onPath;
+  }
 
   const bundled = join(
     env.HOME || homedir(),
@@ -520,7 +566,9 @@ export async function sync(repoDir: string, options: SyncOptions = {}): Promise<
   // Whether or not the gate let the pull through, so a refused sync still leaves
   // Claude reading the repo.
   const linked = !isDirectory(repoDir) || (await relinkClaudeHome(repoDir));
-  if (!synced) return 1;
+  if (!synced) {
+    return 1;
+  }
 
   // Claude Code clones marketplaces and plugins from `git@github.com:` and
   // re-clones them on every update, so those remotes are not ours to rewrite.
@@ -542,23 +590,35 @@ export async function sync(repoDir: string, options: SyncOptions = {}): Promise<
   let status = linked && installed && hooked ? 0 : 1;
   // After the sync, so the pull that removes a stale script from the clone runs
   // against a clean tree and the installer puts the current one back.
-  if (!(await installAgentHooks(env))) status = 1;
+  if (!(await installAgentHooks(env))) {
+    status = 1;
+  }
 
   // Before the update pass, so a payload on its way out is not refreshed first.
-  if (!(await prunePlugins(env))) status = 1;
+  if (!(await prunePlugins(env))) {
+    status = 1;
+  }
 
   // After the plugin prune so a marketplace losing its last plugin goes with it,
   // before the update so a clone on its way out is not fetched first.
-  if (!(await pruneMarketplaces(env))) status = 1;
+  if (!(await pruneMarketplaces(env))) {
+    status = 1;
+  }
 
-  if (!(await updateMarketplaces(env))) status = 1;
+  if (!(await updateMarketplaces(env))) {
+    status = 1;
+  }
 
-  if (!(await updatePlugins(env))) status = 1;
+  if (!(await updatePlugins(env))) {
+    status = 1;
+  }
   return status;
 }
 
 async function body(args: string[]): Promise<number> {
-  if ((await sync(claudeRepoHome(), { interactive: !args.includes("--full") })) !== 0) return 1;
+  if ((await sync(claudeRepoHome(), { interactive: !args.includes("--full") })) !== 0) {
+    return 1;
+  }
 
   reportSuccess(SYNC_JOB);
   await log("info", "Claude sync completed successfully");
@@ -599,7 +659,9 @@ export function deniedMessage(denied: string[]): string {
 // shell wrapped it in. The child keeps the terminal on stdin, so the sync gate
 // can still prompt.
 export async function main(args: string[]): Promise<number> {
-  if (args[0] === BODY) return body(args.slice(1));
+  if (args[0] === BODY) {
+    return body(args.slice(1));
+  }
 
   const denied = deniedWrites(claudeRepoHome());
   if (denied.length > 0) {
@@ -607,7 +669,9 @@ export async function main(args: string[]): Promise<number> {
     writeAll(2, `${message}\n`);
     // A session that ran it sandboxed reads the message and runs it again. The
     // to-do is for the unattended run nobody is watching.
-    if (process.env.CLAUDECODE) return 1;
+    if (process.env.CLAUDECODE) {
+      return 1;
+    }
     await reportSyncFailure(message, claudeRepoHome());
     return 1;
   }
@@ -615,7 +679,9 @@ export async function main(args: string[]): Promise<number> {
   report(TITLE, { state: "working" });
   const run = await $`${process.execPath} ${import.meta.path} ${BODY} ${args} 2>&1`.nothrow();
   report(TITLE, { state: run.exitCode === 0 ? "done" : "error" });
-  if (run.exitCode === 0) return 0;
+  if (run.exitCode === 0) {
+    return 0;
+  }
 
   await reportSyncFailure(stripNewlines(run.stdout.toString()), claudeRepoHome());
   return 1;
@@ -627,7 +693,9 @@ async function sortedFile(path: string): Promise<string | undefined> {
 
 async function sortedBlob(repoDir: string, file: string): Promise<string | undefined> {
   const blob = await gitQuiet(["show", `HEAD:${file}`], repoDir);
-  if (blob.status !== 0) return undefined;
+  if (blob.status !== 0) {
+    return undefined;
+  }
   return await canonicalJson(blob.stdout);
 }
 

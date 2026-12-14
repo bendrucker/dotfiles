@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { writeAll } from "#pipe";
+import type { JsonObject } from "#json";
 
 const USAGE = [
   "Usage: ci-timings fetch [--days N] OWNER/REPO...",
@@ -39,15 +40,17 @@ select repo, job, step, count(*) as n,
 from steps where conclusion = 'success'
 group by all having seconds[2] >= 10 order by seconds[2] desc limit 25;`;
 
-async function gh(path: string, jq: string): Promise<Record<string, unknown>[]> {
+async function gh(path: string, jq: string): Promise<JsonObject[]> {
   const result = await $`gh api --paginate ${path} --jq ${jq} < /dev/null`.nothrow().quiet();
   writeAll(2, result.stderr.toString());
-  if (result.exitCode !== 0) throw new Error(`gh api ${path} failed`);
+  if (result.exitCode !== 0) {
+    throw new Error(`gh api ${path} failed`);
+  }
   const out = result.stdout.toString();
   return out.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
-async function fetchJobs(repo: string, from: string): Promise<Record<string, unknown>[]> {
+async function fetchJobs(repo: string, from: string): Promise<JsonObject[]> {
   const runs = await gh(`repos/${repo}/actions/runs?per_page=100&status=completed&created=>=${from}`, ".workflow_runs[]");
   const jobs = [];
   // Eight runs at a time keeps gh's process count and the API's rate in check.
@@ -69,7 +72,9 @@ async function duckdb(db: string, sql: string, stdin?: string): Promise<void> {
   const result = input
     ? await $`duckdb -box ${db} -c ${sql} < ${input}`.nothrow()
     : await $`duckdb -box ${db} -c ${sql} < /dev/null`.nothrow();
-  if (result.exitCode !== 0) throw new Error("duckdb failed");
+  if (result.exitCode !== 0) {
+    throw new Error("duckdb failed");
+  }
 }
 
 export async function main(argv: string[]): Promise<number> {

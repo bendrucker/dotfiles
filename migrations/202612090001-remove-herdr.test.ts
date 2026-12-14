@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { sandbox, type Sandbox } from "#harness";
-import { type Context, exists } from "#migrations/migration";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 import { up } from "./202612090001-remove-herdr";
 
 let box: Sandbox;
@@ -37,12 +39,16 @@ const LOCK = ["home", ".config", "nvim", "nvim-pack-lock.json"];
 
 function seed(): void {
   box.mkdir("home", ".local", "bin");
-  for (const name of ["herdr", "herdr-core"]) box.write(`home/.local/bin/${name}`, "");
+  for (const name of ["herdr", "herdr-core"]) {
+    box.write(`home/.local/bin/${name}`, "");
+  }
   symlinkSync(box.path("home", ".local", "bin", "herdr-core"), box.path("home", ".local", "bin", "hc"));
   box.mkdir("home", "Applications", "Herdr.app");
   box.mkdir("home", ".config", "herdr", "plugins");
   box.mkdir("home", ".config", "herdr-app");
-  for (const dir of ["herdr", "herdr-core", "herdr-nvim"]) box.mkdir("home", ".local", "state", dir);
+  for (const dir of ["herdr", "herdr-core", "herdr-nvim"]) {
+    box.mkdir("home", ".local", "state", dir);
+  }
   box.mkdir("home", ".local", "share", "nvim", "site", "pack", "core", "opt", "herdr-nvim");
   box.mkdir("home", ".config", "nvim");
   writeFileSync(box.path(...LOCK), JSON.stringify({ plugins: { "herdr-nvim": { rev: "a" }, "lualine.nvim": { rev: "b" } } }));

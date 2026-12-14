@@ -32,7 +32,9 @@ describe("buildTree", () => {
     const root = makeSpan("root", 0, 10);
     const tree = buildTree([root, makeSpan("a", 1, 2, root), makeSpan("b", 3, 4, root)]);
     expect(tree.traceId).toMatch(/^[0-9a-f]{32}$/);
-    for (const node of tree.nodes) expect(node.id).toMatch(/^[0-9a-f]{16}$/);
+    for (const node of tree.nodes) {
+      expect(node.id).toMatch(/^[0-9a-f]{16}$/);
+    }
     expect(new Set(tree.nodes.map((node) => node.id)).size).toBe(3);
   });
 

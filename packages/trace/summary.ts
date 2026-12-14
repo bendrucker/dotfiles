@@ -13,8 +13,12 @@ const GANTT_SHARE = 0.05;
 
 export function formatDuration(us: number): string {
   const seconds = us / 1e6;
-  if (seconds < 10) return `${seconds.toFixed(2)}s`;
-  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  if (seconds < 10) {
+    return `${seconds.toFixed(2)}s`;
+  }
+  if (seconds < 60) {
+    return `${seconds.toFixed(1)}s`;
+  }
   const whole = Math.round(seconds);
   return `${Math.floor(whole / 60)}m ${whole % 60}s`;
 }
@@ -31,7 +35,9 @@ function bounds(tree: Tree): { origin: number; total: number } {
 
 function sectionOf(node: Node): Node {
   let current = node;
-  while (current.parent?.parent) current = current.parent;
+  while (current.parent?.parent) {
+    current = current.parent;
+  }
   return current;
 }
 
@@ -49,7 +55,9 @@ export function gantt(tree: Tree): string {
 
   const sections = new Map<Node, string[]>();
   for (const [index, node] of tree.nodes.entries()) {
-    if (!keep.has(node)) continue;
+    if (!keep.has(node)) {
+      continue;
+    }
     const start = Math.round((node.span.start - origin) / 1000);
     const end = Math.max(start + 1, Math.round((node.span.end - origin) / 1000));
     const tag = node.span.error ? "crit, " : "";
@@ -80,12 +88,18 @@ export function topTable(tree: Tree, count: number): string {
 export function indentedTree(tree: Tree, minSeconds: number): { text: string; hidden: number } {
   const lines: string[] = [];
   const visit = (node: Node) => {
-    if (duration(node.span) < minSeconds * 1e6) return;
+    if (duration(node.span) < minSeconds * 1e6) {
+      return;
+    }
     const mark = node.span.error ? "  ✗" : "";
     lines.push(`${"  ".repeat(node.depth)}${node.span.name}  ${formatDuration(duration(node.span))}${mark}`);
-    for (const child of node.children) visit(child);
+    for (const child of node.children) {
+      visit(child);
+    }
   };
-  for (const root of tree.roots) visit(root);
+  for (const root of tree.roots) {
+    visit(root);
+  }
   return { text: lines.join("\n"), hidden: tree.nodes.length - lines.length };
 }
 

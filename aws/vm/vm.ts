@@ -4,12 +4,15 @@
 
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { aws, EXPIRES_TAG, type Instance, instances, InstanceInformation, KIND_TAG, Launched, NAME_TAG, rootVolume, runCommand, toInstance } from "./aws.ts";
+import { aws, EXPIRES_TAG, instances, InstanceInformation, KIND_TAG, Launched, NAME_TAG, rootVolume, runCommand, toInstance } from "./aws.ts";
+import type { Instance } from "./aws.ts";
 import { formatMinutes, isoSeconds, parseDuration } from "./duration.ts";
 import { guestTools, miseRelease, toolLines, TOOLS_LOG, TOOLS_STATUS } from "./guest.ts";
-import { accounts, kind as kindNamed, type Kind, type Kinds, loadKinds, localKindsPath, SHIPPED_KINDS_PATH } from "./kinds.ts";
+import { accounts, kind as kindNamed, loadKinds, localKindsPath, SHIPPED_KINDS_PATH } from "./kinds.ts";
+import type { Kind, Kinds } from "./kinds.ts";
 import { errorMessage, log, until, UsageError } from "./process.ts";
-import { checkInclude, hostAlias, localFiles, localNames, publicKeys, readRecord, sshEntry, stateDir, type Tools, tools } from "./ssh.ts";
+import { checkInclude, hostAlias, localFiles, localNames, publicKeys, readRecord, sshEntry, stateDir, tools } from "./ssh.ts";
+import type { Tools } from "./ssh.ts";
 import { rejoinTailnet, tailnetAddress, tailnetKey, upCommand } from "./tailscale.ts";
 
 function usage(): string {
@@ -90,7 +93,9 @@ export function userData(expiresAt: Date, keys: string, { tailnet, guest }: Extr
     lines.push("curl -fsSL https://tailscale.com/install.sh | sh", upCommand(tailnet.authKey, tailnet.hostname, tailnet.tag));
   }
   // Last, since it takes longest and the VM is usable without it.
-  if (guest) lines.push(...toolLines(guest.mise, guest.tools));
+  if (guest) {
+    lines.push(...toolLines(guest.mise, guest.tools));
+  }
   return [...lines, ""].join("\n");
 }
 
@@ -110,7 +115,9 @@ function locate(name: string, kinds: Kinds): Located | undefined {
   }
   for (const account of accounts(kinds)) {
     const [vm] = reachable(account, (target) => instances(target, name)) ?? [];
-    if (vm) return { kind: kinds.byName.get(vm.kind) ?? account, vm: { ...vm, kind: vm.kind || account.name } };
+    if (vm) {
+      return { kind: kinds.byName.get(vm.kind) ?? account, vm: { ...vm, kind: vm.kind || account.name } };
+    }
   }
   return undefined;
 }
@@ -127,9 +134,13 @@ function reachable(account: Kind, query: (account: Kind) => Instance[]): Instanc
 
 function instance(name: string, states: string[]): { kind: Kind; vm: Instance } {
   const found = locate(name, loadKinds());
-  if (!found?.vm) throw new Error(`no VM named ${name}`);
+  if (!found?.vm) {
+    throw new Error(`no VM named ${name}`);
+  }
   const { kind, vm } = found;
-  if (!states.includes(vm.state)) throw new UsageError(`${name} is ${displayState(vm.state)}, not ${states.map(displayState).join(" or ")}`);
+  if (!states.includes(vm.state)) {
+    throw new UsageError(`${name} is ${displayState(vm.state)}, not ${states.map(displayState).join(" or ")}`);
+  }
   return { kind, vm };
 }
 
@@ -149,14 +160,18 @@ function parseFlags(command: string, args: string[], flags: string[]): Map<strin
   const values = new Map<string, string>();
   for (let index = 0; index < args.length; index++) {
     const [flag, inline] = args[index].split(/=(.*)/s, 2);
-    if (!flags.includes(flag)) throw new UsageError(`unknown ${command} option: ${args[index]}`);
+    if (!flags.includes(flag)) {
+      throw new UsageError(`unknown ${command} option: ${args[index]}`);
+    }
     values.set(flag, inline ?? args[++index] ?? "");
   }
   return values;
 }
 
 function parseDisk(text: string): number {
-  if (!/^[1-9]\d*$/.test(text)) throw new UsageError(`disk size is whole GiB, like 200: ${text}`);
+  if (!/^[1-9]\d*$/.test(text)) {
+    throw new UsageError(`disk size is whole GiB, like 200: ${text}`);
+  }
   return Number(text);
 }
 
@@ -217,7 +232,9 @@ function waitReady(kind: Kind, instanceId: string, { guest }: Extras): void {
     ...(guest ? [`cat ${TOOLS_STATUS}`] : []),
   ];
   const status = runCommand(kind, instanceId, `cloud-init status --wait >/dev/null; ${installed.join(" && ")}`).trim();
-  if (guest && status !== "0") log(`mise could not install every tool (exit ${status}); see ${TOOLS_LOG} on the VM`);
+  if (guest && status !== "0") {
+    log(`mise could not install every tool (exit ${status}); see ${TOOLS_LOG} on the VM`);
+  }
 }
 
 async function launch(args: string[]): Promise<number> {
@@ -226,7 +243,9 @@ async function launch(args: string[]): Promise<number> {
   const { kind, name } = options;
   const resolved = tools(kind);
   // Names are unique across kinds, since the SSH alias is.
-  if (existsSync(localFiles(name).config) || locate(name, kinds)) throw new UsageError(`a VM named ${name} already exists`);
+  if (existsSync(localFiles(name).config) || locate(name, kinds)) {
+    throw new UsageError(`a VM named ${name} already exists`);
+  }
 
   const expiresAt = new Date(Date.now() + options.ttlMinutes * 60 * 1000);
   const [authKey, mise] = await Promise.all([tailnetKey(kind, name), miseRelease()]);
@@ -253,7 +272,9 @@ async function launch(args: string[]): Promise<number> {
     writeEntry(name, kind, launched.id, address, resolved);
     waitReady(kind, launched.id, extras);
     address = authKey ? tailnetAddress(kind, launched.id) : undefined;
-    if (address) writeEntry(name, kind, launched.id, address, resolved);
+    if (address) {
+      writeEntry(name, kind, launched.id, address, resolved);
+    }
   } catch (error) {
     log(`launch failed, so destroying ${name}`);
     try {
@@ -296,7 +317,9 @@ function report(vm: Pick<Instance, "id" | "name" | "kind" | "type">, expiresAt: 
 
 function requireEntry(name: string): void {
   validateName(name);
-  if (!existsSync(localFiles(name).config)) throw new Error(`no SSH entry for ${name}; was it launched from this machine?`);
+  if (!existsSync(localFiles(name).config)) {
+    throw new Error(`no SSH entry for ${name}; was it launched from this machine?`);
+  }
 }
 
 function interactive(cmd: string[]): number {
@@ -305,14 +328,18 @@ function interactive(cmd: string[]): number {
 
 function connect(args: string[]): number {
   const [name, ...command] = args;
-  if (!name) throw new UsageError("connect needs a VM name");
+  if (!name) {
+    throw new UsageError("connect needs a VM name");
+  }
   requireEntry(name);
   return interactive(["ssh", hostAlias(name), ...command]);
 }
 
 function copy(args: string[]): number {
   const [name, source, destination = "", ...rest] = args;
-  if (!name || !source || rest.length > 0) throw new UsageError("copy needs a VM name, a source, and at most one destination");
+  if (!name || !source || rest.length > 0) {
+    throw new UsageError("copy needs a VM name, a source, and at most one destination");
+  }
   requireEntry(name);
   return interactive(["rsync", "-az", "--exclude", "node_modules", source, `${hostAlias(name)}:${destination}`]);
 }
@@ -323,7 +350,7 @@ export function extendedExpiry(vm: { launchedAt: Date; expiresAt?: Date }, minut
   const next = new Date(from + minutes * 60 * 1000);
   const limit = new Date(vm.launchedAt.getTime() + maxTtl * 60 * 1000);
   if (next > limit) {
-    const room = (limit.getTime() - from) / 60000;
+    const room = (limit.getTime() - from) / 60_000;
     throw new UsageError(
       `extending by ${formatMinutes(minutes)} passes the ${formatMinutes(maxTtl)} limit at ${isoSeconds(limit)}; at most ${formatMinutes(room)} remains`,
     );
@@ -333,7 +360,9 @@ export function extendedExpiry(vm: { launchedAt: Date; expiresAt?: Date }, minut
 
 function extend(args: string[]): number {
   const [name, duration] = args;
-  if (!name || !duration) throw new UsageError("extend needs a VM name and a duration");
+  if (!name || !duration) {
+    throw new UsageError("extend needs a VM name and a duration");
+  }
   const minutes = parseDuration(duration);
   const { kind, vm } = instance(name, ["pending", "running"]);
   const expiresAt = extendedExpiry(vm, minutes, kind.maxTtl, new Date());
@@ -347,7 +376,9 @@ function extend(args: string[]): number {
 
 function pause(args: string[]): number {
   const [name, ...rest] = args;
-  if (!name || rest.length > 0) throw new UsageError("pause needs a VM name");
+  if (!name || rest.length > 0) {
+    throw new UsageError("pause needs a VM name");
+  }
   const { kind, vm } = instance(name, ["pending", "running"]);
   aws(kind, ["ec2", "stop-instances", "--instance-ids", vm.id], z.unknown());
   console.log(`${name} paused; resume ${name} starts it again`);
@@ -358,7 +389,9 @@ function pause(args: string[]): number {
 // expiry that stopped it. User data ran on first boot only.
 async function resume(args: string[]): Promise<number> {
   const [name, ...rest] = args;
-  if (!name) throw new UsageError("resume needs a VM name");
+  if (!name) {
+    throw new UsageError("resume needs a VM name");
+  }
   const ttl = parseFlags("resume", rest, ["--ttl"]).get("--ttl");
   const { kind, vm } = instance(name, ["stopping", "stopped"]);
   const ttlMinutes = parseTtl(ttl, kind);
@@ -400,7 +433,7 @@ export function rows(vms: Instance[], local: { name: string; kind: string }[], n
     type: vm.type,
     state: displayState(vm.state),
     expiresAt: vm.expiresAt && vm.state !== "stopped" ? isoSeconds(vm.expiresAt) : "",
-    remaining: vm.expiresAt && vm.state !== "stopped" ? formatMinutes((vm.expiresAt.getTime() - now.getTime()) / 60000) : "",
+    remaining: vm.expiresAt && vm.state !== "stopped" ? formatMinutes((vm.expiresAt.getTime() - now.getTime()) / 60_000) : "",
   }));
   const gone = local
     .filter(({ name }) => !vms.some((vm) => vm.name === name))
@@ -415,7 +448,9 @@ function liveInstances(kinds: Kinds): { vms: Instance[]; complete: boolean } {
 
 function list(args: string[]): number {
   const unknown = args.find((arg) => arg !== "--json");
-  if (unknown) throw new UsageError(`unknown list option: ${unknown}`);
+  if (unknown) {
+    throw new UsageError(`unknown list option: ${unknown}`);
+  }
   const local = localNames().map((name) => ({ name, kind: readRecord(name)?.kind ?? "" }));
   const { vms, complete } = liveInstances(loadKinds());
   const table = rows(vms, local, new Date());
@@ -425,7 +460,9 @@ function list(args: string[]): number {
     console.log(JSON.stringify(table, null, 2));
     return status;
   }
-  if (table.length === 0) return status;
+  if (table.length === 0) {
+    return status;
+  }
   const header: Row = { name: "NAME", kind: "KIND", instance: "INSTANCE", type: "TYPE", state: "STATE", expiresAt: "EXPIRES", remaining: "REMAINING" };
   const columns = Object.keys(header) as (keyof Row)[];
   const widths = columns.map((column) => Math.max(...[header, ...table].map((row) => row[column].length)));
@@ -437,10 +474,14 @@ function list(args: string[]): number {
 
 function destroy(args: string[]): number {
   const [name] = args;
-  if (!name) throw new UsageError("destroy needs a VM name");
+  if (!name) {
+    throw new UsageError("destroy needs a VM name");
+  }
   const found = locate(name, loadKinds());
   const files = localFiles(name);
-  if (!found?.vm && !existsSync(files.config)) throw new Error(`no VM named ${name}`);
+  if (!found?.vm && !existsSync(files.config)) {
+    throw new Error(`no VM named ${name}`);
+  }
   const vm = found?.vm;
   if (found && vm) {
     aws(found.kind, ["ec2", "terminate-instances", "--instance-ids", vm.id], z.unknown());
@@ -485,11 +526,15 @@ export async function main(argv: string[]): Promise<number> {
   }
   const handler = COMMANDS[command];
   try {
-    if (!handler) throw new UsageError(`unknown command: ${command}`);
+    if (!handler) {
+      throw new UsageError(`unknown command: ${command}`);
+    }
     return await handler(args);
   } catch (error) {
     log(errorMessage(error));
-    if (error instanceof UsageError) process.stderr.write(`\n${usage()}\n`);
+    if (error instanceof UsageError) {
+      process.stderr.write(`\n${usage()}\n`);
+    }
     return error instanceof UsageError ? 2 : 1;
   }
 }

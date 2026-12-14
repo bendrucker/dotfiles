@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { must, repoRoot, run, sandbox, stubGum, type Sandbox } from "#harness";
+import { must, repoRoot, run, sandbox, stubGum } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(repoRoot, "scripts", "brew-taps-https");
 

@@ -44,9 +44,15 @@ type Outcome = z.infer<typeof Outcome>;
 // minutes would rerun the same failing install, and the 3am job retries it with
 // its own report.
 export function plan(local: string, remote: string, last: State | null): "skip" | "hold" | "converge" {
-  if (remote === "") return "skip";
-  if (remote === local && last?.converged === local) return "skip";
-  if (last?.outcome === "failed" && last.remote === remote) return "hold";
+  if (remote === "") {
+    return "skip";
+  }
+  if (remote === local && last?.converged === local) {
+    return "skip";
+  }
+  if (last?.outcome === "failed" && last.remote === remote) {
+    return "hold";
+  }
   return "converge";
 }
 
@@ -72,7 +78,9 @@ async function remoteHead(home: string, branch: string): Promise<string> {
     .env({ ...process.env, ...(await httpsEnv()) })
     .nothrow()
     .quiet();
-  if (listed.exitCode !== 0) return "";
+  if (listed.exitCode !== 0) {
+    return "";
+  }
   return listed.stdout.toString().split(/\s/)[0] ?? "";
 }
 
@@ -142,8 +150,11 @@ export async function run(): Promise<number> {
   }
 
   const status = await converge(home, remote);
-  if (status === 0) record("converged", (await gitQuiet(["rev-parse", "HEAD"], home)).stdout.trim());
-  else record("failed");
+  if (status === 0) {
+    record("converged", (await gitQuiet(["rev-parse", "HEAD"], home)).stdout.trim());
+  } else {
+    record("failed");
+  }
   return status;
 }
 

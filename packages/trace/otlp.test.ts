@@ -4,11 +4,11 @@ import type { Span } from "#trace/span";
 import { buildTree } from "#trace/tree";
 
 describe("toOtlp", () => {
-  const root: Span = { name: "bootstrap", start: 1791479525635050, end: 1791479529635050, error: true, source: "shell", pid: 7, status: 1 };
+  const root: Span = { name: "bootstrap", start: 1_791_479_525_635_050, end: 1_791_479_529_635_050, error: true, source: "shell", pid: 7, status: 1 };
   const child: Span = {
     name: "pour gum",
-    start: 1791479526000000,
-    end: 1791479527000000,
+    start: 1_791_479_526_000_000,
+    end: 1_791_479_527_000_000,
     error: false,
     source: "homebrew",
     parent: root,

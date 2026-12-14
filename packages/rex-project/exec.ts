@@ -37,7 +37,9 @@ export async function withTimeout<T>(promise: Promise<T>, ms: number, label: str
 export function createExec(timeoutMs: number): Exec {
   return async (argv) => {
     const [tool] = argv;
-    if (tool === undefined || Bun.which(tool) === null) throw new ToolMissingError(tool ?? "");
+    if (tool === undefined || Bun.which(tool) === null) {
+      throw new ToolMissingError(tool ?? "");
+    }
     const proc = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     const done = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     const [stdout, stderr, code] = await withTimeout(done, timeoutMs, argv.slice(0, 3).join(" "), () => proc.kill("SIGKILL"));

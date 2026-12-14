@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
-import { type Context, exists, isEmpty, ownedLink, removeCask, removeFormula, removeTree } from "#migrations/migration";
+import { exists, isEmpty, ownedLink, removeCask, removeFormula, removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 let box: Sandbox;
 let home: string;
