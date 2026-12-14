@@ -31,7 +31,7 @@ jobs:
       bootstrap: ${{ steps.decide.outputs.bootstrap }}
       skill-tests: ${{ steps.decide.outputs.skill-tests }}
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
       with:
         # The merge commit's first parent, for the diff below.
         fetch-depth: 2
@@ -70,7 +70,7 @@ jobs:
     env:
       BOOTSTRAP_PASS: ${{ matrix.pass }}
     steps: &bootstrap-steps
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
       with:
         submodules: true
         # The merge commit's first parent, for the Brewfile diff below.
@@ -118,7 +118,7 @@ jobs:
     - name: Restore mise installs
       id: mise
       if: ${{ github.event_name != 'schedule' }}
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         # The installs are native binaries, so a runner of another architecture
         # under the same OS label must not restore them. Matches by prefix only,
@@ -141,7 +141,7 @@ jobs:
     - name: Restore Homebrew packages
       id: homebrew
       if: ${{ github.event_name != 'schedule' }}
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         # runner.os does not distinguish Ubuntu releases, and the cached prefix
         # holds brew itself, so a v3 cache would restore 22.04's brew and glibc.
@@ -243,7 +243,7 @@ jobs:
         cat "$TRACE/summary.md" >> "$GITHUB_STEP_SUMMARY"
     - name: Upload bootstrap trace
       if: ${{ always() && steps.bootstrap.outcome != 'skipped' }}
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: bootstrap-trace-${{ runner.os }}-${{ env.BOOTSTRAP_PASS }}
         path: ${{ runner.temp }}/trace
@@ -272,7 +272,7 @@ jobs:
     - name: Restore neovim plugins and parsers
       id: nvim
       if: ${{ github.event_name != 'schedule' }}
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         key: ${{ steps.nvim-key.outputs.key }}
         path: ~/.local/share/nvim
@@ -327,7 +327,7 @@ jobs:
         echo "key=mise-$RUNNER_OS-$RUNNER_ARCH-${{ hashFiles('**/mise.toml') }}-$hash" >> "$GITHUB_OUTPUT"
     - name: Save mise installs
       if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.mise.outputs.cache-matched-key != steps.mise-installed.outputs.key }}
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@v6.1.0
       with:
         key: ${{ steps.mise-installed.outputs.key }}
         path: |
@@ -351,7 +351,7 @@ jobs:
         sudo ln -s /opt/homebrew-cached /opt/homebrew
     - name: Save Homebrew packages
       if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.homebrew.outputs.cache-matched-key != steps.homebrew-versions.outputs.key }}
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@v6.1.0
       with:
         key: ${{ steps.homebrew-versions.outputs.key }}
         path: |
@@ -359,7 +359,7 @@ jobs:
           /home/linuxbrew/.linuxbrew
     - name: Save neovim plugins and parsers
       if: ${{ env.BOOTSTRAP_PASS == 'fresh' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.nvim.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@v6.1.0
       with:
         key: ${{ steps.nvim-key.outputs.key }}
         path: ~/.local/share/nvim
@@ -386,7 +386,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - name: Set up tools as on a bare VM
         env:
           VM_SETUP_DIR: ${{ github.workspace }}
@@ -402,7 +402,7 @@ jobs:
     name: bun tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: jdx/mise-action@v5.6.0
       # The tests that drive shell scripts stub what those scripts call, but
       # the interpreters and the tools a script legitimately uses are real.
@@ -428,7 +428,7 @@ jobs:
       # to start the slowest files first. Only main saves one, so a PR starts
       # from main's newest. Entries cannot be overwritten, hence one per commit.
       - name: Restore test timings
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: tmp/test-timings.json
           key: bun-test-timings-${{ github.sha }}
@@ -436,7 +436,7 @@ jobs:
       - run: bun run test
       - name: Save test timings
         if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: tmp/test-timings.json
           key: bun-test-timings-${{ github.sha }}
@@ -450,7 +450,7 @@ jobs:
     env: &skill-tests-env
       MISE_GLOBAL_CONFIG_FILE: ${{ github.workspace }}/system/mise.toml
     steps: &skill-tests-steps
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # The skill under test queries shell history through duckdb, and builds
       # its own fixture database the same way.
       - uses: jdx/mise-action@v5.6.0
@@ -474,7 +474,7 @@ jobs:
     env:
       MISE_GLOBAL_CONFIG_FILE: ${{ github.workspace }}/system/mise.toml
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           # lint:secrets reads history, which a shallow checkout omits.
           fetch-depth: 0
@@ -486,7 +486,7 @@ jobs:
       # The prek pinned in system/mise.toml rather than prek-action's own, so a
       # Renovate bump to it runs here before it reaches a machine.
       - name: Cache hook environments
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/prek
           key: prek-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
