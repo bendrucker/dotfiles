@@ -83,7 +83,7 @@ The third-party marketplaces still come from GitHub, and Claude Code copies thei
 
 `claude-sync --full` runs nightly. It syncs the Claude config repo, installs its dependencies, reinstalls the Rex integration, uninstalls the plugins the synced `settings.json` no longer declares, refreshes every marketplace, then updates every plugin installed at user scope, disabled ones included. `claude plugin enable` does not update, so a plugin skipped while disabled would come back stale months later. The install is skipped where Rex is absent. A relative-path plugin from a marketplace registered from a local path is skipped by the update pass, and installed only when it has no install record. An entry there that names a repo of its own is copied and updated like any other.
 
-`session-index-compact` runs weekly from launchd, Sundays at 4:30. It runs the session index's `refresh.ts --compact` from the clone, which applies a `raw` rewrite an interactive refresh deferred and compacts the database. A failure files a to-do.
+`session-index-refresh` runs every 4 hours from launchd and refreshes the session index from the clone, so the lake publish finds a current index. The `session-index-compact` agent runs the same script with `--compact` on Sundays at 4:30, which applies a `raw` rewrite an interactive refresh deferred and compacts the database. A failure of either files a to-do.
 
 `agent-prune` runs nightly from launchd at 3:45, ahead of the 4:00 worktree prune. It runs `claude-prune-agents --force`, which removes finished background agents whose PRs have all left the open state. The worktree prune can then usually remove their worktrees the same night. A failure files a to-do.
 

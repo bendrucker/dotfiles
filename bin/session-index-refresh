@@ -1,0 +1,49 @@
+#!/usr/bin/env bun
+//
+// Refreshes the session index from launchd, so the lake's publish job always
+// finds a current index. With --compact it also applies a raw rewrite an
+// interactive refresh deferred and copies the database into a fresh file.
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { $ } from "bun";
+import { reportFailure, reportSuccess } from "#jobs/report";
+import { claudeRepoHome, repoRevision } from "./claude-sync";
+
+const REFRESH = join("plugins", "observability", "skills", "session", "scripts", "refresh.ts");
+
+export async function main(argv = process.argv.slice(2)): Promise<number> {
+  const { values } = parseArgs({ args: argv, options: { compact: { type: "boolean", default: false } } });
+  const flag = values.compact ? "--compact" : "--refresh";
+  const job = values.compact ? "session-index-compact" : "session-index-refresh";
+  const repoDir = claudeRepoHome();
+  const script = join(repoDir, REFRESH);
+  if (!existsSync(script)) {
+    return 0;
+  }
+
+  const run = await $`${process.execPath} ${script} ${flag} < /dev/null`.cwd(repoDir).nothrow().quiet();
+  const output = `${run.stdout.toString()}${run.stderr.toString()}`;
+  process.stdout.write(output);
+
+  if (run.exitCode !== 0) {
+    await reportFailure({
+      job,
+      title: values.compact ? "Session index compaction failed" : "Session index refresh failed",
+      command: `${REFRESH} ${flag}`,
+      output,
+      revision: await repoRevision(repoDir),
+      extraMeta: "",
+      outputHeading: "Output",
+      fingerprint: "",
+    });
+    return 1;
+  }
+  reportSuccess(job);
+  return 0;
+}
+
+if (import.meta.main) {
+  process.exit(await main());
+}
