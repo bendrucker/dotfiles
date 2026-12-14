@@ -11,11 +11,15 @@ import { removeFormula } from "#migrations/migration";
 // running on a machine whose Brewfile.local depends on it.
 export async function up(): Promise<void> {
   const brew = Bun.which("brew", { PATH: process.env.PATH });
-  if (brew === null) return;
+  if (brew === null) {
+    return;
+  }
 
   const env = { ...process.env, HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_ENV_HINTS: "1" };
   const users = await $`cat /dev/null | ${brew} uses --installed openssl@3 2> ${Bun.stderr}`.env(env).nothrow().quiet();
-  if (users.exitCode !== 0 || users.stdout.toString().trim() !== "") return;
+  if (users.exitCode !== 0 || users.stdout.toString().trim() !== "") {
+    return;
+  }
 
   await removeFormula("openssl@3");
 }

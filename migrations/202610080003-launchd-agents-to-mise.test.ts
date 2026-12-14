@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
-import { type Context, exists } from "#migrations/migration";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 import { RETIRED, up } from "./202610080003-launchd-agents-to-mise";
 
 let box: Sandbox;
@@ -40,11 +42,15 @@ function plist(label: string): string {
 
 describe("launchd-agents-to-mise", () => {
   test("boots out and removes every retired agent", async () => {
-    for (const label of RETIRED) box.write(`home/Library/LaunchAgents/${label}.plist`, "");
+    for (const label of RETIRED) {
+      box.write(`home/Library/LaunchAgents/${label}.plist`, "");
+    }
 
     await up(context());
 
-    for (const label of RETIRED) expect(exists(plist(label))).toBe(false);
+    for (const label of RETIRED) {
+      expect(exists(plist(label))).toBe(false);
+    }
     const bootouts = recorded(box).filter((call) => call[0] === "launchctl");
     expect(bootouts.map((call) => call[1])).toEqual(RETIRED.map(() => "bootout"));
   });

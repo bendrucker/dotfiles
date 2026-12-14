@@ -26,7 +26,9 @@ type Env = Record<string, string | undefined>;
 
 function findRex(env: Env): string | undefined {
   const onPath = Bun.which("rex", { PATH: env.PATH ?? "" });
-  if (onPath !== null) return onPath;
+  if (onPath !== null) {
+    return onPath;
+  }
   const bundled = `${env.HOME}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`;
   return existsSync(bundled) ? bundled : undefined;
 }
@@ -41,7 +43,9 @@ function parseJson<T>(schema: z.ZodType<T>, text: string): T | undefined {
 
 export async function apply(env: Env = process.env): Promise<number> {
   const rex = findRex(env);
-  if (rex === undefined) return 0;
+  if (rex === undefined) {
+    return 0;
+  }
 
   const settings = Settings.parse(JSON.parse(readFileSync(join(import.meta.dir, "settings.json"), "utf8")));
 
@@ -58,7 +62,9 @@ export async function apply(env: Env = process.env): Promise<number> {
     return 0;
   }
 
-  for (const app of apps) await applyTo(rex, env, app.client_id, app.info?.label ?? app.client_id, settings);
+  for (const app of apps) {
+    await applyTo(rex, env, app.client_id, app.info?.label ?? app.client_id, settings);
+  }
   return 0;
 }
 
@@ -80,7 +86,9 @@ async function applyTo(rex: string, env: Env, client: string, label: string, set
 
     const args = JSON.stringify({ value });
     const result = await $`${rex} --autostart=false -C ${client} do ${action} --args ${args} --timeout 10s`.env(env).nothrow().quiet();
-    if (result.exitCode === 0) continue;
+    if (result.exitCode === 0) {
+      continue;
+    }
 
     const error = Bun.stripANSI(result.stderr.toString()).trim();
     // The app rejects a value it can't take, such as a theme this Mac hasn't imported.
@@ -94,4 +102,6 @@ async function applyTo(rex: string, env: Env, client: string, label: string, set
   }
 }
 
-if (import.meta.main) process.exit(await apply());
+if (import.meta.main) {
+  process.exit(await apply());
+}

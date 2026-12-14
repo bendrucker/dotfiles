@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const support = join(repoRoot, "neovim", "support");
 

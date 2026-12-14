@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { utimesSync } from "node:fs";
 import { join } from "node:path";
-import { run, type Run, sandbox, type Sandbox } from "#harness";
+import { run, sandbox } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 const HOOK = join(import.meta.dir, "pre-commit-stop");
 const SESSION = "session-1";

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, readdirSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
 
 const script = join(repoRoot, "scripts", "vm-setup");
@@ -22,7 +23,9 @@ beforeEach(() => {
   chmodSync(box.write("installs/prek/bin/prek", ""), 0o755);
   box.mkdir("installs", "prek", "bin", "share");
   out = box.mkdir("out");
-  for (const cmd of ["rsync", "bwrap", "socat"]) box.stub(`packages/${cmd}`, "");
+  for (const cmd of ["rsync", "bwrap", "socat"]) {
+    box.stub(`packages/${cmd}`, "");
+  }
   recordingStub(box, "apt-get");
 });
 
@@ -41,7 +44,9 @@ function systemWithout(...names: string[]): string {
   const linked = new Set(names);
   for (const dir of ["/usr/bin", "/bin"]) {
     for (const entry of readdirSync(dir)) {
-      if (linked.has(entry)) continue;
+      if (linked.has(entry)) {
+        continue;
+      }
       linked.add(entry);
       symlinkSync(join(dir, entry), join(system, entry));
     }

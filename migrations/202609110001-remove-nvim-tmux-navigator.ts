@@ -13,7 +13,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "#gum";
-import { type Context, removeTree } from "#migrations/migration";
+import { removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
+import { isJsonObject } from "#json";
+import type { Json, JsonObject } from "#json";
 
 const PLUGIN = "vim-tmux-navigator";
 
@@ -27,10 +30,14 @@ export async function up(context: Context): Promise<void> {
 // one only by this entry comes back byte-identical to it.
 async function removeLockEntry(context: Context, path: string): Promise<void> {
   const lock = readLock(path);
-  if (lock === undefined) return;
+  if (lock === undefined) {
+    return;
+  }
 
   const plugins = lock.plugins;
-  if (!isObject(plugins) || !(PLUGIN in plugins)) return;
+  if (!isJsonObject(plugins) || !(PLUGIN in plugins)) {
+    return;
+  }
 
   delete plugins[PLUGIN];
   await log("info", `removing ${PLUGIN} from ${path}`);
@@ -39,22 +46,23 @@ async function removeLockEntry(context: Context, path: string): Promise<void> {
 
 // A lockfile that does not parse is left for nvim to repair. Rewriting it from
 // what little we could read would drop the revisions it exists to pin.
-function readLock(path: string): Record<string, unknown> | undefined {
+function readLock(path: string): JsonObject | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return undefined;
   }
-  return isObject(parsed) ? parsed : undefined;
+  return isJsonObject(parsed) ? parsed : undefined;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
-function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (!isObject(value)) return value;
+function sortKeys(value: Json): Json {
+  if (Array.isArray(value)) {
+    return value.map(sortKeys);
+  }
+  if (!isJsonObject(value)) {
+    return value;
+  }
   return Object.fromEntries(Object.keys(value).toSorted().map((key) => [key, sortKeys(value[key])]));
 }

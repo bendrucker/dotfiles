@@ -8,8 +8,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@bendrucker/oxlint-config": "0.1.2",
-    "oxlint": "1.97.0"
+    "@bendrucker/oxlint-config": "0.1.3",
+    "oxlint": "1.98.0"
   },
   "imports": {
     "#harness": "./packages/harness/index.ts",
@@ -17,13 +17,16 @@
     "#gum": "./packages/gum.ts",
     "#history-secrets": "./packages/history-secrets.ts",
     "#jobs/*": "./packages/jobs/*.ts",
+    "#json": "./packages/json.ts",
     "#migrations/*": "./packages/migrations/*.ts",
     "#worktree/*": "./packages/worktree/*.ts",
     "#pipe": "./packages/pipe.ts",
     "#plugins": "./packages/plugins.ts",
     "#program-status": "./packages/program-status.ts",
     "#trace/*": "./packages/trace/*.ts",
+    "#columns": "./packages/columns.ts",
     "#forges": "./packages/forges.ts",
+    "#spinner": "./packages/spinner.ts",
     "#rex-project/*": "./packages/rex-project/*.ts",
     "#rex-claude/*": "./packages/rex-claude/*.ts"
   }

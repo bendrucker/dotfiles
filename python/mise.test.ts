@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { quote, repoRoot, sandbox, shell, type Sandbox } from "#harness";
+import { quote, repoRoot, sandbox, shell } from "#harness";
+import type { Sandbox } from "#harness";
 
 const config = join(repoRoot, "python", "mise.toml");
 
@@ -46,7 +47,9 @@ function uvIn(dir: string, deleted: boolean): string {
       MISE_OFFLINE: "1",
     },
   });
-  if (result.status !== 0) throw new Error(`mise current uv exited ${result.status}: ${result.stderr}`);
+  if (result.status !== 0) {
+    throw new Error(`mise current uv exited ${result.status}: ${result.stderr}`);
+  }
   return result.stdout.trim();
 }
 
@@ -66,6 +69,8 @@ test.each<{ name: string; pyproject?: string[]; deleted?: boolean; expected: str
   // template's `split` failed on it.
   { name: "falls back in a deleted working directory", deleted: true, expected: uvDefault() },
 ])("uv $name", ({ pyproject, deleted = false, expected }) => {
-  if (pyproject) box.write("project/pyproject.toml", `${pyproject.join("\n")}\n`);
+  if (pyproject) {
+    box.write("project/pyproject.toml", `${pyproject.join("\n")}\n`);
+  }
   expect(uvIn(box.mkdir("project", "src"), deleted)).toBe(expected);
 });

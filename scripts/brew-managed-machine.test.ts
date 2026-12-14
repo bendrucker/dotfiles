@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(repoRoot, "scripts", "brew-managed-machine");
 
@@ -46,7 +47,9 @@ describe("brew-managed-machine", () => {
     },
   ])("$name", ({ files, status }) => {
     const dir = box.mkdir("managed");
-    for (const file of files) box.write(`managed/${file}`, "");
+    for (const file of files) {
+      box.write(`managed/${file}`, "");
+    }
 
     expect(managed(dir).status).toBe(status);
   });
@@ -78,7 +81,9 @@ describe("brew-managed-machine", () => {
     // root lists a directory whatever its mode, so a test runner that is root
     // sees the ordinary managed answer instead.
     expect(result.status).toBe(0);
-    if (!listable) expect(result.stderr).toContain("cannot list");
+    if (!listable) {
+      expect(result.stderr).toContain("cannot list");
+    }
   });
 
   test("its default path is the one the Brewfile tests", () => {

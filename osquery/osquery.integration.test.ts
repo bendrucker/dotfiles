@@ -86,7 +86,9 @@ describe("osquery", () => {
       try {
         const logged = await waitFor(() => {
           const log = join(state, "osqueryd.snapshots.log");
-          if (!existsSync(log)) return undefined;
+          if (!existsSync(log)) {
+            return undefined;
+          }
           const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
           return lines.map((line) => JSON.parse(line)).find((entry) => entry.name === first);
         }, timeoutMs);

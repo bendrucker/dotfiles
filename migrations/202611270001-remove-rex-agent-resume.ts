@@ -4,7 +4,8 @@
 // EXPIRES: 2027-05-27 every machine has run scripts/install since the removal
 
 import { join } from "node:path";
-import { type Context, removeTree } from "#migrations/migration";
+import { removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const platform = "darwin";
 

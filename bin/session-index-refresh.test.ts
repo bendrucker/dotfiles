@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { run, sandbox, stubGum, type Sandbox } from "#harness";
+import { run, sandbox, stubGum } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(import.meta.dir, "session-index-refresh");
 const REFRESH = "repo/plugins/observability/skills/session/scripts/refresh.ts";

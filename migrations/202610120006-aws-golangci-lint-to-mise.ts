@@ -10,5 +10,7 @@ import { removeFormula } from "#migrations/migration";
 export const FORMULAE = ["awscli", "golangci-lint"];
 
 export async function up(): Promise<void> {
-  for (const name of FORMULAE) await removeFormula(name);
+  for (const name of FORMULAE) {
+    await removeFormula(name);
+  }
 }

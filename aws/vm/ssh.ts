@@ -24,7 +24,9 @@ export interface Tools {
 // Session Manager plugin. Both go in by absolute path.
 export function proxyCommand(toolPaths: Tools): string {
   const env = [`PATH=${dirname(toolPaths.plugin)}:/usr/bin:/bin`];
-  if (toolPaths.configFile) env.push(`AWS_CONFIG_FILE=${toolPaths.configFile}`);
+  if (toolPaths.configFile) {
+    env.push(`AWS_CONFIG_FILE=${toolPaths.configFile}`);
+  }
   const proxy = [
     "/usr/bin/env",
     ...env,
@@ -105,12 +107,16 @@ const Record = z.object({ kind: z.string() });
 // Which kind a VM launched as, so later commands reach the right account.
 export function readRecord(name: string): z.infer<typeof Record> | undefined {
   const path = localFiles(name).record;
-  if (!existsSync(path)) return undefined;
+  if (!existsSync(path)) {
+    return undefined;
+  }
   return Record.parse(JSON.parse(readFileSync(path, "utf8")));
 }
 
 export function localNames(): string[] {
-  if (!existsSync(stateDir())) return [];
+  if (!existsSync(stateDir())) {
+    return [];
+  }
   return readdirSync(stateDir())
     .filter((file) => file.endsWith(".conf"))
     .map((file) => file.slice(0, -".conf".length))
@@ -121,7 +127,9 @@ export function publicKeys(): string {
   const agent = /^identityagent (.+)$/m.exec(spawn(["ssh", "-G", "localhost"]).stdout)?.[1];
   const env = agent && agent !== "none" && agent !== "SSH_AUTH_SOCK" ? { SSH_AUTH_SOCK: agent.replace(/^~/, homedir()) } : undefined;
   const result = spawn(["ssh-add", "-L"], env);
-  if (result.status !== 0 || !result.stdout.trim()) throw new Error("the SSH agent offered no public keys (ssh-add -L)");
+  if (result.status !== 0 || !result.stdout.trim()) {
+    throw new Error("the SSH agent offered no public keys (ssh-add -L)");
+  }
   return result.stdout;
 }
 
@@ -138,9 +146,13 @@ export function checkInclude(name: string, instanceId: string): void {
 // pins.
 function sessionManagerPlugin(): string {
   const found = which("session-manager-plugin", "Install it with: mise install");
-  if (!found.includes("/mise/shims/")) return found;
+  if (!found.includes("/mise/shims/")) {
+    return found;
+  }
   const resolved = spawn(["mise", "-C", join(import.meta.dir, ".."), "which", "session-manager-plugin"]);
-  if (resolved.status !== 0) throw new Error(`mise cannot resolve session-manager-plugin: ${resolved.stderr.trim()}\nInstall it with: mise install`);
+  if (resolved.status !== 0) {
+    throw new Error(`mise cannot resolve session-manager-plugin: ${resolved.stderr.trim()}\nInstall it with: mise install`);
+  }
   return resolved.stdout.trim();
 }
 

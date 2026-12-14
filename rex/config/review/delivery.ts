@@ -1,4 +1,5 @@
-import { AGENT_AUTHOR, type Comment } from "./reviewer";
+import { AGENT_AUTHOR } from "./reviewer";
+import type { Comment } from "./reviewer";
 
 // State saved before versions were tracked has none, and takes one without an edit.
 export interface Delivered {
@@ -16,7 +17,9 @@ function root(comment: Comment, byId: Map<string, Comment>): string {
   while (current.parentId !== undefined && !seen.has(current.id)) {
     seen.add(current.id);
     const parent = byId.get(current.parentId);
-    if (parent === undefined) return current.parentId;
+    if (parent === undefined) {
+      return current.parentId;
+    }
     current = parent;
   }
   return current.id;
@@ -25,10 +28,14 @@ function root(comment: Comment, byId: Map<string, Comment>): string {
 // The agent's reply a threaded note answers: its parent, or else the latest
 // agent reply in its thread before it.
 function context(comment: Comment, comments: Comment[]): string | undefined {
-  if (comment.parentId === undefined) return undefined;
+  if (comment.parentId === undefined) {
+    return undefined;
+  }
   const byId = new Map(comments.map((c) => [c.id, c]));
   const parent = byId.get(comment.parentId);
-  if (parent?.author === AGENT_AUTHOR) return parent.body;
+  if (parent?.author === AGENT_AUTHOR) {
+    return parent.body;
+  }
   const thread = root(comment, byId);
   const before = comments.slice(0, comments.indexOf(comment));
   return before.findLast((c) => c.author === AGENT_AUTHOR && root(c, byId) === thread)?.body;
@@ -48,15 +55,22 @@ export function reconcile(
   const next: Delivered[] = [];
 
   for (const d of delivered) {
-    if (present.has(d.id)) continue;
-    if (complete) events.push({ kind: "retracted", id: d.id });
-    else next.push(d);
+    if (present.has(d.id)) {
+      continue;
+    }
+    if (complete) {
+      events.push({ kind: "retracted", id: d.id });
+    } else {
+      next.push(d);
+    }
   }
   for (const comment of mine) {
     const before = previous.get(comment.id);
-    if (before === undefined) events.push({ kind: "comment", comment, context: context(comment, comments) });
-    else if (before.version !== undefined && comment.version !== undefined && before.version !== comment.version)
+    if (before === undefined) {
+      events.push({ kind: "comment", comment, context: context(comment, comments) });
+    } else if (before.version !== undefined && comment.version !== undefined && before.version !== comment.version) {
       events.push({ kind: "edited", comment, context: context(comment, comments) });
+    }
     next.push(comment.version === undefined ? { id: comment.id } : { id: comment.id, version: comment.version });
   }
   return { events, delivered: next };

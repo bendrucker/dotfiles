@@ -90,7 +90,9 @@ beforeEach(() => {
   cwd = join(sandbox, "cwd");
   first = join(sandbox, "one");
   second = join(sandbox, "two");
-  for (const dir of [cwd, first, second]) mkdirSync(dir);
+  for (const dir of [cwd, first, second]) {
+    mkdirSync(dir);
+  }
 
   const stubs = join(sandbox, "stub");
   mkdirSync(stubs);

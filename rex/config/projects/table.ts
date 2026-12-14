@@ -13,11 +13,17 @@ function plural(count: number, noun: string): string {
 }
 
 export function truncate(text: string, width: number): string {
-  if (Bun.stringWidth(text) <= width) return text;
-  if (width <= 1) return "…".slice(0, width);
+  if (Bun.stringWidth(text) <= width) {
+    return text;
+  }
+  if (width <= 1) {
+    return "…".slice(0, width);
+  }
   let out = "";
   for (const char of text) {
-    if (Bun.stringWidth(out + char) > width - 1) break;
+    if (Bun.stringWidth(out + char) > width - 1) {
+      break;
+    }
     out += char;
   }
   return `${out}…`;
@@ -32,7 +38,11 @@ export function columns(rows: readonly string[][], width: number, flex: number):
   const count = Math.max(0, ...rows.map((r) => r.length));
   const widths = Array.from({ length: count }, (_, i) => Math.max(0, ...rows.map((r) => Bun.stringWidth(r[i] ?? ""))));
   let fixed = GAP.length * (count - 1) + INDENT.length;
-  for (const [i, w] of widths.entries()) if (i !== flex) fixed += w;
+  for (const [i, w] of widths.entries()) {
+    if (i !== flex) {
+      fixed += w;
+    }
+  }
   widths[flex] = Math.max(8, Math.min(widths[flex] ?? 0, width - fixed));
   return rows.map((row) => {
     const cells = row.map((cell, i) => (i === flex ? truncate(cell, widths[i]) : cell));
@@ -42,8 +52,12 @@ export function columns(rows: readonly string[][], width: number, flex: number):
 }
 
 function section(title: string, rows: string[][] | undefined, width: number, flex: number, count = rows?.length): string[] {
-  if (rows === undefined) return [];
-  if (rows.length === 0) return [`${title}: none`, ""];
+  if (rows === undefined) {
+    return [];
+  }
+  if (rows.length === 0) {
+    return [`${title}: none`, ""];
+  }
   return [`${title} (${count})`, ...columns(rows, width, flex), ""];
 }
 
@@ -115,6 +129,8 @@ export function renderTable(details: Details, width: number, home: string = home
     ...section("Other agents", agentRows(details), width, 0),
     ...errorLines(details),
   ];
-  while (lines.at(-1) === "") lines.pop();
+  while (lines.at(-1) === "") {
+    lines.pop();
+  }
   return `${lines.join("\n")}\n`;
 }

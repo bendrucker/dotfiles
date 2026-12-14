@@ -63,7 +63,9 @@ export function spans(status: Status): StatusSpan[] {
     ? [{ text: status.pending > 0 ? `held (${status.pending} waiting)` : "held", tone: "removed" }]
     : [{ text: "live", tone: "added" }];
   out.push({ text: ` · ${status.open} open · ${status.answered} answered`, tone: "muted" });
-  if (status.agent === "working") out.push({ text: " · Claude: working", tone: "accent" });
+  if (status.agent === "working") {
+    out.push({ text: " · Claude: working", tone: "accent" });
+  }
   return out;
 }
 
@@ -77,7 +79,9 @@ export function extension(hunk: HunkAPI, { env, kill, refreshMs }: Options): voi
   const id = env.REX_REVIEW_ID;
   const pid = Number(env.REX_REVIEW_PID);
   const path = env.REX_REVIEW_STATUS;
-  if (id === undefined || path === undefined || !Number.isInteger(pid)) return;
+  if (id === undefined || path === undefined || !Number.isInteger(pid)) {
+    return;
+  }
 
   let statusLine: StatusLine | undefined;
   let shown = "";
@@ -97,7 +101,9 @@ export function extension(hunk: HunkAPI, { env, kill, refreshMs }: Options): voi
     const status = read();
     const next = status === undefined ? [] : spans(status);
     const key = JSON.stringify(next);
-    if (statusLine === undefined || key === shown) return;
+    if (statusLine === undefined || key === shown) {
+      return;
+    }
     statusLine.set({ id: "review", spans: next });
     shown = key;
   };
@@ -113,7 +119,9 @@ export function extension(hunk: HunkAPI, { env, kill, refreshMs }: Options): voi
 
   // Retained controls can go inert after a reload. Each event hands over fresh ones.
   const adopt = (ctx: Context): void => {
-    if (ctx.statusLine !== statusLine) shown = "";
+    if (ctx.statusLine !== statusLine) {
+      shown = "";
+    }
     statusLine = ctx.statusLine;
     refresh();
   };
@@ -128,7 +136,9 @@ export function extension(hunk: HunkAPI, { env, kill, refreshMs }: Options): voi
 
   // `run` reads the notes back from `comment list`. This is only the wake-up.
   hunk.on("note_changed", ({ note }, ctx) => {
-    if (note.source !== "user") return;
+    if (note.source !== "user") {
+      return;
+    }
     signal("SIGUSR1");
     adopt(ctx);
   });

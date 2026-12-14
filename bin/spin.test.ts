@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, stubGum, type Run, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox, stubGum } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 // bin/spin is the command form of scripts/shell/spin.sh, for the TypeScript
 // callers that cannot source it. These cover what the wrapper adds: that the

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { quote, repoRoot, sandbox, shell, type Sandbox } from "#harness";
+import { quote, repoRoot, sandbox, shell } from "#harness";
+import type { Sandbox } from "#harness";
 
 const lib = join(repoRoot, "scripts", "shell", "symlinks.sh");
 

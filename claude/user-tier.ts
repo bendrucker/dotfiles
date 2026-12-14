@@ -11,7 +11,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { localSettings, writeSettingsFile } from "./local-settings";
-import { isObject, type Json, mergeSettings } from "./merge-settings";
+import { isObject, mergeSettings } from "./merge-settings";
+import type { Json } from "./merge-settings";
 
 const PROFILE = "com.anthropic.claudecode.plist";
 
@@ -34,7 +35,9 @@ export function writeUserTierSettings(repoDir: string, home: string, env: Record
 
 function readJson(path: string): Json {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isObject(value)) throw new Error(`${path} is not a JSON object`);
+  if (!isObject(value)) {
+    throw new Error(`${path} is not a JSON object`);
+  }
   return value;
 }
 

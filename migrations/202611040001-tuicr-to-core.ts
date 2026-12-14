@@ -16,10 +16,14 @@ const env = { ...process.env, HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_ENV_HINT
 // Only the install receipt records which tap a keg came from.
 export async function up(): Promise<void> {
   const brew = Bun.which("brew", { PATH: process.env.PATH });
-  if (brew === null) return;
+  if (brew === null) {
+    return;
+  }
 
   const cellar = (await $`${brew} --cellar < /dev/null`.env(env).nothrow().quiet()).stdout.toString().trim();
-  if (!cellar || !fromTap(join(cellar, "tuicr"))) return;
+  if (!cellar || !fromTap(join(cellar, "tuicr"))) {
+    return;
+  }
 
   await log("info", `replacing ${TAP}/tuicr with homebrew/core's`);
   for (const args of [["uninstall", "--formula", "tuicr"], ["install", "--formula", "tuicr"]]) {

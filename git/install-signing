@@ -32,7 +32,9 @@ const comment = `${values.name.replaceAll(" ", "-")}@`;
 const line = output(["ssh-add", "-L"], { SSH_AUTH_SOCK: socket })
   ?.split("\n")
   .find((entry) => entry.split(" ")[2]?.startsWith(comment));
-if (!line) process.exit(0);
+if (!line) {
+  process.exit(0);
+}
 
 const publicKey = line.split(" ").slice(0, 2).join(" ");
 const signingKey = `key::${publicKey}`;
@@ -54,7 +56,9 @@ if (email && !allowed.includes(publicKey)) {
   appendFileSync(allowedSigners, `${separator}${email} ${publicKey}\n`);
 }
 
-if (previous === signingKey) process.exit(0);
+if (previous === signingKey) {
+  process.exit(0);
+}
 
 // A new key goes to GitHub once, when it is first configured, so a missing
 // scope reports here instead of on every install after.

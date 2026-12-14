@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
 import { TAP, up } from "./202611040001-tuicr-to-core";
 
@@ -51,7 +52,9 @@ describe("tuicr-to-core", () => {
     { name: "no tuicr at all", tap: undefined },
   ])("leaves $name alone", async ({ tap }) => {
     stubBrew();
-    if (tap !== undefined) receipt(tap);
+    if (tap !== undefined) {
+      receipt(tap);
+    }
     await up();
     expect(brewCalls()).toEqual([["--cellar"]]);
   });

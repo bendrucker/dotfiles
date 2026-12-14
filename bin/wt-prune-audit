@@ -32,17 +32,8 @@
 // by the pruner, and reported here so the pin does not go unseen.
 
 import { writeAll } from "#pipe";
-import {
-  defaultBranch,
-  holdsWorktrees,
-  listWorktrees,
-  minAge,
-  parseDuration,
-  prState,
-  remoteHost,
-  type Worktree,
-  worktreeAgeSecs,
-} from "#worktree/state";
+import { defaultBranch, holdsWorktrees, listWorktrees, minAge, parseDuration, prState, remoteHost, worktreeAgeSecs } from "#worktree/state";
+import type { Worktree } from "#worktree/state";
 
 // What `wt list` says when it has already resolved the work into the default
 // branch. "empty" is a clean worktree carrying no commits of its own. Its dirty
@@ -50,7 +41,7 @@ import {
 const INTEGRATED = new Set(["empty", "integrated"]);
 
 // One nightly run, added to the pruner's own age floor.
-const RUN_INTERVAL = 86400;
+const RUN_INTERVAL = 86_400;
 
 export interface Outcome {
   status: number;
@@ -71,7 +62,9 @@ export interface Finding {
 export function graceSeconds(): number | undefined {
   // An empty override is no override, matching how minAge reads its own.
   const override = process.env.WT_PRUNE_DRIFT_GRACE ?? "";
-  if (override !== "") return parseDuration(override);
+  if (override !== "") {
+    return parseDuration(override);
+  }
 
   const floor = parseDuration(minAge());
   return floor === undefined ? undefined : floor + RUN_INTERVAL;
@@ -131,7 +124,9 @@ export async function audit(): Promise<Outcome> {
   // gating so most repos in a fan-out cost nothing.
   const worktrees = (await listWorktrees()) ?? [];
   const candidates = worktrees.filter(isCandidate);
-  if (candidates.length === 0) return { status: 0, stdout: "", stderr: "" };
+  if (candidates.length === 0) {
+    return { status: 0, stdout: "", stderr: "" };
+  }
 
   const host = await remoteHost();
   const defaultName = await defaultBranch();
@@ -141,7 +136,9 @@ export async function audit(): Promise<Outcome> {
     // A worktree holding the default branch reads as integrated because the
     // branch is the integration target. Nothing the pruner does can clear it,
     // so reporting it files the same to-do every night forever.
-    if (defaultName !== "" && worktree.branch === defaultName) continue;
+    if (defaultName !== "" && worktree.branch === defaultName) {
+      continue;
+    }
 
     const reason = await classify({
       mainState: worktree.mainState,
@@ -167,7 +164,11 @@ export async function audit(): Promise<Outcome> {
 
 if (import.meta.main) {
   const outcome = await audit();
-  if (outcome.stdout !== "") writeAll(1, outcome.stdout);
-  if (outcome.stderr !== "") writeAll(2, outcome.stderr);
+  if (outcome.stdout !== "") {
+    writeAll(1, outcome.stdout);
+  }
+  if (outcome.stderr !== "") {
+    writeAll(2, outcome.stderr);
+  }
   process.exit(outcome.status);
 }

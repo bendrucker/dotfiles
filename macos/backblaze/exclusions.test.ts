@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ignoresModes, run, sandbox, type Run, type Sandbox } from "#harness";
+import { ignoresModes, run, sandbox } from "#harness";
+import type { Run, Sandbox } from "#harness";
 import { block, merge, rulesFrom } from "./exclusions.ts";
 
 const script = join(import.meta.dir, "exclusions.ts");

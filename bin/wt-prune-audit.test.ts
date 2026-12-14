@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classify, type Facts, graceSeconds } from "./wt-prune-audit";
+import { classify, graceSeconds } from "./wt-prune-audit";
+import type { Facts } from "./wt-prune-audit";
+import type { JsonObject } from "#json";
 
 // `list` feeds the canned survivor set the audit re-derives from, and `config
 // state default-branch get` names the branch wt would refuse to remove. `step`
@@ -110,7 +112,9 @@ function writeStub(path: string, script: string): void {
 
 function git(args: string[]): void {
   const run = Bun.spawnSync({ cmd: ["git", ...args], env: process.env, stdin: "ignore" });
-  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+  if (run.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+  }
 }
 
 // The PATH edit above is the whole isolation these cases have. A stub that did
@@ -150,7 +154,7 @@ function prStateIs(state: string): void {
   writeFileSync(process.env.PR_STATE_FILE as string, state);
 }
 
-function listing(entries: Record<string, unknown>[]): void {
+function listing(entries: JsonObject[]): void {
   writeFileSync(process.env.WT_LIST_JSON as string, JSON.stringify({ schema: 2, items: entries }));
 }
 
@@ -175,7 +179,7 @@ function worktree({ branch, path, main = false, current = false, state, upstream
       current,
       changes: { staged: false, modified: false, untracked: false, renamed: false, deleted: false },
     },
-    ...(upstream === null ? {} : { upstream: { remote: "origin", ...upstream } }),
+    ...(upstream === null ? null : { upstream: { remote: "origin", ...upstream } }),
     display: state === undefined ? {} : { state },
   };
 }
@@ -335,7 +339,7 @@ describe("the executable", () => {
 describe("classify", () => {
   const facts = (fields: Partial<Facts>): Facts => ({
     mainState: "diverged",
-    grace: 172800,
+    grace: 172_800,
     age: async () => 0,
     forge: async () => "",
     ...fields,
@@ -344,12 +348,12 @@ describe("classify", () => {
   const cases: [string, Facts, string | undefined][] = [
     [
       "integrated and past grace",
-      facts({ mainState: "integrated", age: async () => 172800 }),
+      facts({ mainState: "integrated", age: async () => 172_800 }),
       "integrated (integrated)",
     ],
     // "empty" names the same landed state and travels into the reason, so the
     // to-do says which of the two `wt list` reported.
-    ["no commits of its own and past grace", facts({ mainState: "empty", age: async () => 999999 }), "integrated (empty)"],
+    ["no commits of its own and past grace", facts({ mainState: "empty", age: async () => 999_999 }), "integrated (empty)"],
     ["integrated and inside grace", facts({ mainState: "integrated", age: async () => 5 }), undefined],
     // An age no clock could resolve reads as old enough, so a filesystem that
     // records no birth time cannot hide drift.
@@ -380,7 +384,7 @@ describe("classify", () => {
   // survivor, which is what makes a fleet-wide sweep over clean repos cheap.
   test("does not consult the forge once the integration rule answers", async () => {
     let asked = 0;
-    await classify(facts({ mainState: "integrated", age: async () => 999999, forge: async () => (asked++, "MERGED") }));
+    await classify(facts({ mainState: "integrated", age: async () => 999_999, forge: async () => (asked++, "MERGED") }));
     expect(asked).toBe(0);
   });
 
@@ -397,12 +401,12 @@ describe("graceSeconds", () => {
   // The pruner's own guard plus one nightly run, so a worktree counts as drift
   // only once a run that could have removed it has come and gone.
   test("defaults to the prune age floor plus a run interval", () => {
-    expect(graceSeconds()).toBe(86400 + 86400);
+    expect(graceSeconds()).toBe(86_400 + 86_400);
   });
 
   test("follows the floor the pruner was configured with", () => {
     process.env.WT_PRUNE_MIN_AGE = "1w";
-    expect(graceSeconds()).toBe(604800 + 86400);
+    expect(graceSeconds()).toBe(604_800 + 86_400);
   });
 
   test("takes the override verbatim, with no run interval added", () => {
@@ -412,7 +416,7 @@ describe("graceSeconds", () => {
 
   test("ignores an empty override", () => {
     process.env.WT_PRUNE_DRIFT_GRACE = "";
-    expect(graceSeconds()).toBe(86400 + 86400);
+    expect(graceSeconds()).toBe(86_400 + 86_400);
   });
 
   test.each([

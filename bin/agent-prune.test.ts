@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { run, sandbox, stubGum, type Sandbox, writeStub } from "#harness";
+import { run, sandbox, stubGum, writeStub } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(import.meta.dir, "agent-prune");
 

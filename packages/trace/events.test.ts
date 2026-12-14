@@ -60,7 +60,7 @@ describe("parseEvents", () => {
 
   test("keeps nanosecond input exact to the microsecond", () => {
     const [span] = parseEvents(["B\t1791479525635050058\t1\t0\tx", "E\t1791479525640052080\t1\t0\t"].join("\n"));
-    expect(span?.start).toBe(1791479525635050);
-    expect(span?.end).toBe(1791479525640052);
+    expect(span?.start).toBe(1_791_479_525_635_050);
+    expect(span?.end).toBe(1_791_479_525_640_052);
   });
 });

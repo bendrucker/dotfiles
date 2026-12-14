@@ -1,6 +1,6 @@
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+import type { Json } from "#json";
 
-export type { Json };
+export type { Json } from "#json";
 
 // Objects merge by key, lists union, and anything else takes the later value,
 // the way Claude Code combines a key set at two levels.
@@ -11,7 +11,9 @@ export function mergeSettings(base: Json, over: Json): Json {
   }
   if (isObject(base) && isObject(over)) {
     const merged = { ...base };
-    for (const [key, value] of Object.entries(over)) merged[key] = key in base ? mergeSettings(base[key], value) : value;
+    for (const [key, value] of Object.entries(over)) {
+      merged[key] = key in base ? mergeSettings(base[key], value) : value;
+    }
     return merged;
   }
   return over;

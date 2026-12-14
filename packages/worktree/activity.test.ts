@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { must, sandbox, type Sandbox } from "#harness";
+import { must, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { idleSecs, newestChange, statusPaths } from "./activity.ts";
 import { nowSeconds } from "./state.ts";
 
-const DAY = 86400;
+const DAY = 86_400;
 
 let box: Sandbox;
 let repo: string;

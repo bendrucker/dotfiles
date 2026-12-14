@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { JsonObject } from "#json";
 
 export const TITLE = "Plannotator Inbox";
 export const BOUNDS = [0.58, 0.04, 0.4, 0.92];
@@ -29,7 +30,7 @@ export type Pane =
 
 export interface Call {
   method: string;
-  args: Record<string, unknown>;
+  args: JsonObject;
 }
 
 export function locate(view: View, blocks: Blocks): Pane | undefined {
@@ -61,12 +62,16 @@ export function plan(view: View, pane: Pane | undefined, script: string): Call[]
     return [{ method: "session.new_layer", args: { session_id, window_id: active, bounds: BOUNDS, focus: true, layout } }];
   }
   if (pane.placement === "placed" && pane.window_id === active) {
-    if (!pane.floating) return [{ method: "session.detach_block", args: { session_id, block_id: pane.block_id } }];
+    if (!pane.floating) {
+      return [{ method: "session.detach_block", args: { session_id, block_id: pane.block_id } }];
+    }
     const state = pane.minimized ? { state: "normal", focus: true } : { state: "minimized" };
     return [{ method: "session.set_layer_state", args: { session_id, layer_id: pane.layer_id, ...state } }];
   }
   const anchor = view.windows?.find((w) => w.window_id === active)?.focused_block_id;
-  if (!anchor) throw new Error("no focused pane in the active tab to bring the Inbox to");
+  if (!anchor) {
+    throw new Error("no focused pane in the active tab to bring the Inbox to");
+  }
   const block_id = pane.block_id;
   return [
     { method: "session.move_block", args: { session_id, block_id, anchor_block_id: anchor } },

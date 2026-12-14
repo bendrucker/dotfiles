@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { makeAgent, makePane } from "./fixtures";
-import { type Agent, type Pane, showsAgent, type Status, statusOf } from "./sessions";
+import { showsAgent, statusOf } from "./sessions";
+import type { Agent, Pane, Status } from "./sessions";
 
 describe("showsAgent", () => {
   test.each<{ name: string; pane: Partial<Pane>; agent: Partial<Agent>; shows: boolean }>([

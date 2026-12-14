@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { ignoresModes, repoRoot, run, sandbox, type Run, type Sandbox } from "#harness";
+import { ignoresModes, repoRoot, run, sandbox } from "#harness";
+import type { Run, Sandbox } from "#harness";
 import { formatMinutes, isoSeconds, parseDuration } from "../vm/duration.ts";
 import { guestTools, MISE, toolLines } from "../vm/guest.ts";
-import { type Kind, type Kinds, loadKinds } from "../vm/kinds.ts";
+import { loadKinds } from "../vm/kinds.ts";
+import type { Kind, Kinds } from "../vm/kinds.ts";
 import { installLines } from "../vm/release.ts";
 import { sshEntry } from "../vm/ssh.ts";
 import { extendedExpiry, parseLaunch, rows, shutdownCommand, userData } from "../vm/vm.ts";
@@ -98,7 +100,9 @@ describe("durations", () => {
   });
 
   test("refuses anything else", () => {
-    for (const text of ["", "0m", "90", "1d", "h"]) expect(() => parseDuration(text)).toThrow();
+    for (const text of ["", "0m", "90", "1d", "h"]) {
+      expect(() => parseDuration(text)).toThrow();
+    }
   });
 
   test("formats back", () => {
@@ -324,8 +328,11 @@ describe("ssh entry", () => {
         "
       `);
     } finally {
-      if (saved === undefined) delete process.env.XDG_STATE_HOME;
-      else process.env.XDG_STATE_HOME = saved;
+      if (saved === undefined) {
+        delete process.env.XDG_STATE_HOME;
+      } else {
+        process.env.XDG_STATE_HOME = saved;
+      }
     }
   });
 
@@ -473,10 +480,14 @@ beforeAll(() => {
       tailscaleRequests.push({ path, body, authorization });
       if (path === "/api/v2/oauth/token-exchange") {
         const form = new URLSearchParams(body);
-        if (form.get("client_id") !== "client-fake" || form.get("jwt") !== "jwt-fake") return new Response("bad token", { status: 401 });
+        if (form.get("client_id") !== "client-fake" || form.get("jwt") !== "jwt-fake") {
+          return new Response("bad token", { status: 401 });
+        }
         return Response.json({ access_token: "exchanged" });
       }
-      if (path !== "/api/v2/tailnet/-/keys" || authorization !== "Bearer exchanged") return new Response("unauthorized", { status: 401 });
+      if (path !== "/api/v2/tailnet/-/keys" || authorization !== "Bearer exchanged") {
+        return new Response("unauthorized", { status: 401 });
+      }
       return Response.json({ key: "tskey-auth-minted" });
     },
   });

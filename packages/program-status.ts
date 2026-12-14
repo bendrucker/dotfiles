@@ -18,8 +18,10 @@ export function encode(title: string, status: Status): string {
     "app=dotfiles",
     `title=${base64(title)}`,
   ];
-  if (status.state === "blocked") pairs.push(`kind=${status.kind}`, `msg=${base64(status.msg)}`);
-  return `\x1b]7501;${pairs.join(":")}\x1b\\`;
+  if (status.state === "blocked") {
+    pairs.push(`kind=${status.kind}`, `msg=${base64(status.msg)}`);
+  }
+  return `\u001b]7501;${pairs.join(":")}\u001b\\`;
 }
 
 // Writes to the controlling terminal, because a job's stdout and stderr can be

@@ -70,7 +70,9 @@ export function awsAs<T>(credentials: Credentials, region: string, args: string[
     AWS_PROFILE: undefined,
     AWS_DEFAULT_PROFILE: undefined,
   });
-  if (result.status !== 0) throw new Error(`aws ${args.slice(0, 2).join(" ")} failed: ${result.stderr.trim()}`);
+  if (result.status !== 0) {
+    throw new Error(`aws ${args.slice(0, 2).join(" ")} failed: ${result.stderr.trim()}`);
+  }
   return parseOutput(args, result.stdout, schema);
 }
 
@@ -130,12 +132,16 @@ const Images = z.object({ Images: z.array(z.object({ RootDeviceName: z.string() 
 const SSM_IMAGE = "resolve:ssm:";
 
 function rootDeviceName(account: Account, template: string, imageId: string | undefined): string {
-  if (!imageId) throw new Error(`launch template ${template} sets no image to find its root device from`);
+  if (!imageId) {
+    throw new Error(`launch template ${template} sets no image to find its root device from`);
+  }
   const id = imageId.startsWith(SSM_IMAGE)
     ? aws(account, ["ssm", "get-parameter", "--name", imageId.slice(SSM_IMAGE.length)], Parameter).Parameter.Value
     : imageId;
   const [image] = aws(account, ["ec2", "describe-images", "--image-ids", id], Images).Images;
-  if (!image) throw new Error(`image ${id} from launch template ${template} was not found`);
+  if (!image) {
+    throw new Error(`image ${id} from launch template ${template} was not found`);
+  }
   return image.RootDeviceName;
 }
 
@@ -147,7 +153,9 @@ export function rootVolume(account: Account, template: string, sizeGb: number): 
   const [version] = aws(account, args, TemplateVersions).LaunchTemplateVersions;
   const root = rootDeviceName(account, template, version?.LaunchTemplateData.ImageId);
   const mapping = version?.LaunchTemplateData.BlockDeviceMappings.find((candidate) => candidate.DeviceName === root && candidate.Ebs);
-  if (!mapping) throw new Error(`launch template ${template} maps no EBS volume at its image's root device ${root}`);
+  if (!mapping) {
+    throw new Error(`launch template ${template} maps no EBS volume at its image's root device ${root}`);
+  }
   return [{ DeviceName: mapping.DeviceName, Ebs: { ...mapping.Ebs, VolumeSize: sizeGb } }];
 }
 
@@ -168,11 +176,15 @@ export function runCommand(account: Account, instanceId: string, command: string
     const invocation = awsSpawn(account, args);
     if (invocation.status !== 0) {
       // The invocation is not queryable for a moment after send-command returns.
-      if (invocation.stderr.includes("InvocationDoesNotExist")) return undefined;
+      if (invocation.stderr.includes("InvocationDoesNotExist")) {
+        return undefined;
+      }
       throw new Error(`aws ssm get-command-invocation failed: ${invocation.stderr.trim()}`);
     }
     const answer = parseOutput(args, invocation.stdout, Invocation);
-    if (["Pending", "InProgress", "Delayed"].includes(answer.Status)) return undefined;
+    if (["Pending", "InProgress", "Delayed"].includes(answer.Status)) {
+      return undefined;
+    }
     if (answer.Status !== "Success") {
       throw new Error(`\`${command}\` on ${instanceId} ended ${answer.Status}: ${answer.StandardErrorContent}`);
     }

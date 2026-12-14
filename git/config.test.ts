@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { quote, repoRoot, sandbox, shell, type Sandbox } from "#harness";
+import { quote, repoRoot, sandbox, shell } from "#harness";
+import type { Sandbox } from "#harness";
 
 const config = join(repoRoot, "git", "config");
 

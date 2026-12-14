@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(repoRoot, "scripts", "install-cask-variants");
 
@@ -36,7 +37,9 @@ beforeEach(() => {
   box.stub("nojq/brew", brewBody);
   for (const tool of ["sh", "dirname", "cut", "sed", "grep", "cat"]) {
     const real = Bun.which(tool);
-    if (real === null) throw new Error(`${tool} is not on PATH`);
+    if (real === null) {
+      throw new Error(`${tool} is not on PATH`);
+    }
     symlinkSync(real, join(nojq, tool));
   }
 });

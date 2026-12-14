@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Project } from "#rex-project/records";
-import { type Entry, entries, type Live, rows, startDir } from "./rows";
+import { entries, rows, startDir } from "./rows";
+import type { Entry, Live } from "./rows";
 
 function makeProject(overrides: Partial<Project> = {}): Project {
   return { name: "Platform", repos: [], sources: [], ...overrides };

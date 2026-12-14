@@ -26,7 +26,8 @@ import { dirname, join } from "node:path";
 import { SKIP_ESCALATION } from "#jobs/sync-gate";
 import { writeAll } from "#pipe";
 import { logExcerpt, stripCsi } from "#jobs/excerpt";
-import { type Finding, reportFailure, reportFindings, reportSuccess } from "#jobs/report";
+import { reportFailure, reportFindings, reportSuccess } from "#jobs/report";
+import type { Finding } from "#jobs/report";
 import { stateDir } from "#jobs/state";
 import { byCodeUnit } from "#jobs/json";
 import { UNREADABLE, VERDICTS } from "../credentials/bin/credential-audit";
@@ -99,7 +100,9 @@ export function credentialFindings(output: string): { standing: Finding[]; held:
 // The revision the to-do names. Falls back to a literal where DOTFILES_HOME is
 // not a checkout, which is a state a fresh machine passes through.
 export async function currentRevision(dotfilesHome: string): Promise<string> {
-  if (Bun.which("git", { PATH: process.env.PATH }) === null) return "unknown";
+  if (Bun.which("git", { PATH: process.env.PATH }) === null) {
+    return "unknown";
+  }
   const rev = await $`git -C ${dotfilesHome} rev-parse --short HEAD < /dev/null`.nothrow().quiet();
   const short = rev.stdout.toString().trim();
   return rev.exitCode === 0 && short !== "" ? short : "unknown";
@@ -174,9 +177,13 @@ async function runCapturingStdout(cmd: string[]): Promise<Step> {
 // way.
 export function syncFingerprint(output: string): string {
   for (const line of stripCsi(output).split("\n")) {
-    if (!line.startsWith(WARN)) continue;
+    if (!line.startsWith(WARN)) {
+      continue;
+    }
     const message = line.slice(WARN.length).trim();
-    if (SKIP_ESCALATION.test(message)) return `sync ${message}`;
+    if (SKIP_ESCALATION.test(message)) {
+      return `sync ${message}`;
+    }
   }
   // No escalation line means the sync broke on something other than the gate,
   // and the empty string hands the cause to the generic derivation. Answering
@@ -318,14 +325,18 @@ const O_EXLOCK = 0x20;
 // leftover file holds nothing. A lock that cannot be taken lets the run go
 // ahead, since missing a night costs more than the rare overlap.
 export function acquireLock(): string | null {
-  if (process.platform !== "darwin") return null;
+  if (process.platform !== "darwin") {
+    return null;
+  }
   const path = lockFile();
   let fd: number;
   try {
     mkdirSync(dirname(path), { recursive: true });
     fd = openSync(path, fsConstants.O_CREAT | fsConstants.O_RDWR | fsConstants.O_NONBLOCK | O_EXLOCK, 0o644);
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "EAGAIN")) return null;
+    if (!(error instanceof Error && "code" in error && error.code === "EAGAIN")) {
+      return null;
+    }
     try {
       return readFileSync(path, "utf8").trim() || "unknown";
     } catch {
@@ -344,7 +355,9 @@ async function retire(): Promise<number> {
 }
 
 export async function run(): Promise<number> {
-  if (process.env.XPC_SERVICE_NAME === RETIRED_LABEL) return retire();
+  if (process.env.XPC_SERVICE_NAME === RETIRED_LABEL) {
+    return retire();
+  }
 
   const holder = acquireLock();
   if (holder !== null) {
@@ -354,7 +367,8 @@ export async function run(): Promise<number> {
   return upgrade(process.env.DOTFILES_HOME || join(process.env.HOME || homedir(), ".dotfiles"));
 }
 
-async function upgrade(home: string): Promise<number> {
+// The exit status a failed sync carries to the end of the run, or 0.
+async function syncCheckout(home: string): Promise<number> {
   const sync = await runTeed([
     SPIN,
     "--show-output",
@@ -375,10 +389,9 @@ async function upgrade(home: string): Promise<number> {
   // scripts/install symlinks and runs no installer from, so the mismatch shows
   // up as a stale theme rather than a half-applied upgrade, and dotfiles-sync
   // retries the update on every run until it takes.
-  let syncFailure = 0;
   if (sync.status !== 0) {
     await log("error", "sync failed");
-    syncFailure = await reportStepFailure({
+    const failure = await reportStepFailure({
       job: SYNC_JOB,
       home,
       fingerprint: syncFingerprint(sync.output),
@@ -387,10 +400,14 @@ async function upgrade(home: string): Promise<number> {
       output: sync.output,
     });
     await log("warn", "Installing from the checkout as it stands");
-  } else {
-    reportSuccess(SYNC_JOB);
+    return failure;
   }
+  reportSuccess(SYNC_JOB);
+  return 0;
+}
 
+async function upgrade(home: string): Promise<number> {
+  const syncFailure = await syncCheckout(home);
   const heldBack = await holdBackRootCasks(home);
 
   await log("info", "Running install");
@@ -418,7 +435,9 @@ async function upgrade(home: string): Promise<number> {
   const updates = await $`${SPIN} --show-output --show-error --title ${"Running topic updates"} -- mise run --continue-on-error ${"*:update"}`
     .cwd("/")
     .nothrow();
-  if (updates.exitCode !== 0) await log("warn", "some topic updates had issues");
+  if (updates.exitCode !== 0) {
+    await log("warn", "some topic updates had issues");
+  }
 
   // Undeclared packages are reported and left installed. Nothing here removes
   // them: the install above already succeeded, a package no Brewfile names breaks
@@ -430,13 +449,17 @@ async function upgrade(home: string): Promise<number> {
   } else if (drift.output !== "") {
     await log("warn", "undeclared packages installed");
     const filed = await reportDrift(home, drift.output);
-    if (filed !== 0) return filed;
+    if (filed !== 0) {
+      return filed;
+    }
   } else {
     reportSuccess(DRIFT_JOB);
   }
 
   const shadowed = await checkShimShadows(home);
-  if (shadowed !== 0) return shadowed;
+  if (shadowed !== 0) {
+    return shadowed;
+  }
 
   // After the install, which ran credentials/install.sh and tightened every
   // mode it could. What is left is what a chmod cannot fix.
@@ -448,12 +471,16 @@ async function upgrade(home: string): Promise<number> {
   } else if (credentials.output !== "") {
     await log("warn", "credentials in plaintext");
     const filed = await reportCredentials(home, credentials.output);
-    if (filed !== 0) return filed;
+    if (filed !== 0) {
+      return filed;
+    }
   } else {
     reportSuccess(CREDENTIALS_JOB);
   }
 
-  if (heldBack !== 0) return heldBack;
+  if (heldBack !== 0) {
+    return heldBack;
+  }
 
   reportSuccess(JOB);
   if (syncFailure !== 0) {

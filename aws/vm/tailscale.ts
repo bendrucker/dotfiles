@@ -33,7 +33,9 @@ async function exchangeToken(api: string, clientId: string, jwt: string): Promis
     method: "POST",
     body: new URLSearchParams({ client_id: clientId, jwt }),
   });
-  if (!response.ok) throw new Error(`Tailscale token exchange failed: ${response.status} ${await response.text()}`);
+  if (!response.ok) {
+    throw new Error(`Tailscale token exchange failed: ${response.status} ${await response.text()}`);
+  }
   return AccessToken.parse(await response.json()).access_token;
 }
 
@@ -47,14 +49,18 @@ export async function mintAuthKey(token: string, tag: string, description: strin
       description,
     }),
   });
-  if (!response.ok) throw new Error(`Tailscale auth key request failed: ${response.status} ${await response.text()}`);
+  if (!response.ok) {
+    throw new Error(`Tailscale auth key request failed: ${response.status} ${await response.text()}`);
+  }
   return z.object({ key: z.string() }).parse(await response.json()).key;
 }
 
 // A kind with no tailnet, a missing parameter, or any failure on the way to a
 // key launches an SSM-only VM.
 export async function tailnetKey(kind: Kind, name: string): Promise<string | undefined> {
-  if (!kind.tailnet) return undefined;
+  if (!kind.tailnet) {
+    return undefined;
+  }
   const { tailnet } = kind;
   const api = process.env.VM_TAILSCALE_API || "https://api.tailscale.com";
   try {
@@ -83,10 +89,14 @@ export function upCommand(authKey: string, hostname: string, tag: string): strin
 export async function rejoinTailnet(kind: Kind, instanceId: string, name: string): Promise<string | undefined> {
   const probe = "if ! command -v tailscale >/dev/null; then echo absent; elif tailscale status >/dev/null 2>&1; then echo up; else echo down; fi";
   const status = runCommand(kind, instanceId, probe).trim();
-  if (status === "absent") return undefined;
+  if (status === "absent") {
+    return undefined;
+  }
   if (status !== "up") {
     const authKey = await tailnetKey(kind, name);
-    if (!authKey || !kind.tailnet) return undefined;
+    if (!authKey || !kind.tailnet) {
+      return undefined;
+    }
     runCommand(kind, instanceId, upCommand(authKey, hostAlias(name), kind.tailnet.tag));
   }
   return tailnetAddress(kind, instanceId);

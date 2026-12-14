@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { sandbox, type Sandbox } from "#harness";
-import { decideBranch, EXPIRY, pruneBranches, readBranches, type BranchReport, type Decision } from "#worktree/branches";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import { decideBranch, EXPIRY, pruneBranches, readBranches } from "#worktree/branches";
+import type { BranchReport, Decision } from "#worktree/branches";
 
 let box: Sandbox;
 let repo: string;
@@ -26,7 +28,9 @@ beforeEach(() => {
   remote = box.mkdir("remote.git");
   fileCount = 0;
 
-  for (const [key, value] of Object.entries(IDENTITY)) process.env[key] = value;
+  for (const [key, value] of Object.entries(IDENTITY)) {
+    process.env[key] = value;
+  }
   delete process.env.WT_PRUNE_MIN_AGE;
 
   git(["init", "-q", "--bare"], remote);
@@ -41,7 +45,9 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(cwd);
-  for (const key of Object.keys(IDENTITY)) delete process.env[key];
+  for (const key of Object.keys(IDENTITY)) {
+    delete process.env[key];
+  }
   delete process.env.WT_PRUNE_MIN_AGE;
   box.remove();
 });
@@ -53,7 +59,9 @@ function git(args: string[], dir = repo, extraEnv: Record<string, string> = {}):
     env: { ...process.env, ...extraEnv },
     stdin: "ignore",
   });
-  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+  if (run.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+  }
   return run.stdout.toString().replace(/\n+$/, "");
 }
 
@@ -234,8 +242,8 @@ describe("archive expiry", () => {
   }
 
   test.each<[string, number, boolean]>([
-    ["an archive ref past 90 days expires", EXPIRY + 86400, true],
-    ["an archive ref within 90 days is left alone", 86400, false],
+    ["an archive ref past 90 days expires", EXPIRY + 86_400, true],
+    ["an archive ref within 90 days is left alone", 86_400, false],
   ])("%s", async (_name, age, expires) => {
     archiveWithReflogAt("archived", Math.floor(Date.now() / 1000) - age);
 
@@ -251,7 +259,7 @@ describe("archive expiry", () => {
   test("leaves a worktree snapshot to its own retention", async () => {
     const ref = "refs/archive/wt/topic/20261030";
     const snapshot = git(["commit-tree", `${tip("main")}^{tree}`, "-m", "wt archive: topic /x"]);
-    const past = Math.floor(Date.now() / 1000) - EXPIRY - 86400;
+    const past = Math.floor(Date.now() / 1000) - EXPIRY - 86_400;
     git(["update-ref", "--create-reflog", ref, snapshot], repo, {
       GIT_COMMITTER_DATE: new Date(past * 1000).toISOString(),
     });
@@ -264,7 +272,7 @@ describe("archive expiry", () => {
   });
 
   test("re-archiving a tip an expired archive already holds restarts its clock", async () => {
-    const past = Math.floor(Date.now() / 1000) - EXPIRY - 86400;
+    const past = Math.floor(Date.now() / 1000) - EXPIRY - 86_400;
     aged(["checkout", "-q", "-b", "refreshed", "main"]);
     commit("local work", OLD);
     const branchTip = tip();

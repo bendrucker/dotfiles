@@ -68,12 +68,16 @@ async function reachable(iso: Isolated): Promise<boolean> {
 
 export async function startIsolated(worktree: string): Promise<Isolated> {
   const iso = isolatedFor(worktree);
-  if (await reachable(iso)) throw new Error(`an isolated server is already running at ${iso.endpoint}; stop it first`);
+  if (await reachable(iso)) {
+    throw new Error(`an isolated server is already running at ${iso.endpoint}; stop it first`);
+  }
   rmSync(iso.dir, { recursive: true, force: true });
   mkdirSync(join(iso.dir, "state"), { recursive: true });
   writeFileSync(iso.wrapper, wrapperLua(iso.config));
   const check = Bun.spawn(["rex", "--autostart=false", "config", "check", iso.wrapper], { stdout: "ignore", stderr: "inherit" });
-  if ((await check.exited) !== 0) throw new Error(`${iso.config} has errors; the server would start with no actions`);
+  if ((await check.exited) !== 0) {
+    throw new Error(`${iso.config} has errors; the server would start with no actions`);
+  }
   const log = openSync(join(iso.dir, "server.log"), "w");
   const proc = Bun.spawn(serverArgs(iso), {
     env: serverEnv(iso, process.env),
@@ -83,8 +87,12 @@ export async function startIsolated(worktree: string): Promise<Isolated> {
   });
   proc.unref();
   for (let attempt = 0; attempt < 50; attempt++) {
-    if (await reachable(iso)) return iso;
-    if (proc.exitCode !== null) break;
+    if (await reachable(iso)) {
+      return iso;
+    }
+    if (proc.exitCode !== null) {
+      break;
+    }
     await Bun.sleep(100);
   }
   throw new Error(`the isolated server didn't start; see ${join(iso.dir, "server.log")}`);
@@ -94,7 +102,9 @@ export async function stopIsolated(worktree: string): Promise<void> {
   const iso = isolatedFor(worktree);
   if (await reachable(iso)) {
     const proc = Bun.spawn([...clientArgs(iso), "server", "stop"], { stdout: "ignore", stderr: "inherit" });
-    if ((await proc.exited) !== 0) throw new Error(`rex server stop failed for ${iso.endpoint}`);
+    if ((await proc.exited) !== 0) {
+      throw new Error(`rex server stop failed for ${iso.endpoint}`);
+    }
   }
   rmSync(iso.dir, { recursive: true, force: true });
 }

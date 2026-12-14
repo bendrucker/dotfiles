@@ -14,13 +14,17 @@
 // agent's own summary text. Removal is `claude rm`, which owns the worktree and
 // refuses when there are unpushed commits.
 
-import { readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { $ } from "bun";
 import { choose, log } from "#gum";
-import { type Host, mrRows, gitlabState, parseRemote, type Repo, slugHost, summaryMrRefs } from "#forges";
+import { mrRows, gitlabState, parseRemote, slugHost, summaryMrRefs } from "#forges";
+import type { Host, Repo } from "#forges";
 import { writeAll } from "#pipe";
+import { isJsonObject } from "#json";
+import { withSpinner } from "#spinner";
+import { columnize } from "#columns";
 
 const USAGE = [
   "Usage: claude-prune-agents [-f|--force] [-n|--dry-run]",
@@ -94,7 +98,9 @@ const CENTRAL_WORKTREE = /^(.+)\/\.worktrees\/((?:[^/.][^/]*\/)+[^/.][^/]*)\/([^
 
 export function splitWorktreePath(path: string): Worktree | undefined {
   const central = CENTRAL_WORKTREE.exec(path);
-  if (central) return { root: central[1], branch: central[3], slug: central[2] };
+  if (central) {
+    return { root: central[1], branch: central[3], slug: central[2] };
+  }
   const match = WORKTREE.exec(path);
   return match ? { root: match[1], branch: match[2] } : undefined;
 }
@@ -104,31 +110,47 @@ export function splitWorktreePath(path: string): Worktree | undefined {
 // exercised in isolation. The caller acts on the answer but does not re-derive
 // it.
 export function classifyAgent(states: string[]): Decision {
-  if (states.length === 0) return { action: "skip", reason: "no PRs" };
+  if (states.length === 0) {
+    return { action: "skip", reason: "no PRs" };
+  }
 
-  if (states.includes("OPEN")) return { action: "keep", reason: "open PR" };
+  if (states.includes("OPEN")) {
+    return { action: "keep", reason: "open PR" };
+  }
 
   // ERROR is a lookup that failed rather than a state the forge reported. The PR
   // behind it may well be open, so it blocks removal like an open one.
-  if (states.includes("ERROR")) return { action: "keep", reason: "PR lookup failed" };
+  if (states.includes("ERROR")) {
+    return { action: "keep", reason: "PR lookup failed" };
+  }
 
   // Closed-unmerged does not block: only an open PR means work is still in
   // flight. Both terminal states are named so a mixed set explains itself.
   const reasons: string[] = [];
-  if (states.includes("MERGED")) reasons.push("merged");
-  if (states.includes("CLOSED")) reasons.push("closed");
+  if (states.includes("MERGED")) {
+    reasons.push("merged");
+  }
+  if (states.includes("CLOSED")) {
+    reasons.push("closed");
+  }
 
   // Every state was something this script does not recognize. Keep rather than
   // remove, so an unmodeled state can never delete an agent.
-  if (reasons.length === 0) return { action: "keep", reason: "unknown PR state" };
+  if (reasons.length === 0) {
+    return { action: "keep", reason: "unknown PR state" };
+  }
 
   return { action: "stale", reason: reasons.join(", ") };
 }
 
 export function formatAge(secs: number): string {
-  if (secs < 3600) return `${Math.trunc(secs / 60)}m`;
-  if (secs < 86400) return `${Math.trunc(secs / 3600)}h`;
-  return `${Math.trunc(secs / 86400)}d`;
+  if (secs < 3600) {
+    return `${Math.trunc(secs / 60)}m`;
+  }
+  if (secs < 86_400) {
+    return `${Math.trunc(secs / 3600)}h`;
+  }
+  return `${Math.trunc(secs / 86_400)}d`;
 }
 
 export interface PrRef {
@@ -151,14 +173,22 @@ export function summaryPrRefs(summary: string, slug: string, host: Host = "githu
 
 function summaryGithubRefs(summary: string, slug: string): PrRef[] {
   const refs: PrRef[] = [];
-  for (const match of summary.matchAll(PR_URL)) refs.push({ slug: match[1], number: match[2] });
-  if (slug === "") return refs;
-  for (const match of summary.matchAll(BARE_REF)) refs.push({ slug, number: match[1] });
+  for (const match of summary.matchAll(PR_URL)) {
+    refs.push({ slug: match[1], number: match[2] });
+  }
+  if (slug === "") {
+    return refs;
+  }
+  for (const match of summary.matchAll(BARE_REF)) {
+    refs.push({ slug, number: match[1] });
+  }
   return refs;
 }
 
 export function prDisplay(prs: Pr[], sigil = "#"): string {
-  if (prs.length === 0) return "-";
+  if (prs.length === 0) {
+    return "-";
+  }
   return prs
     .map((pr) =>
       pr.state === "ERROR" ? "lookup failed" : `${sigil}${pr.number} ${pr.state.toLowerCase()}`,
@@ -166,44 +196,10 @@ export function prDisplay(prs: Pr[], sigil = "#"): string {
     .join(", ");
 }
 
-// `column -t -s $'\t'`, except that an empty cell stays a blank column rather
-// than shifting the rest of the row left, which is what BSD column does when it
-// collapses adjacent delimiters. An agent with no name has an empty cell.
-export function columnize(rows: string[][]): string[] {
-  const escaped = rows.map((row) => row.map(escapeCell));
-  const widths: number[] = [];
-  for (const row of escaped) {
-    for (const [index, cell] of row.entries()) widths[index] = Math.max(widths[index] ?? 0, cell.length);
-  }
-  return escaped.map((row) =>
-    row
-      .map((cell, index) => (index === row.length - 1 ? cell : cell.padEnd(widths[index] + 2)))
-      .join("")
-      .replace(/ +$/, ""),
-  );
-}
-
-// One row is one line, and an agent names itself. jq's @tsv, which built these
-// rows for the shell, escaped an embedded newline or tab rather than emitting
-// it. Without that a name holding a newline splits its row across two lines: the
-// dry-run table misaligns, and on the interactive path gum offers two entries,
-// neither of which matches the label the selection is read back against, so the
-// agent is silently never removed.
-function escapeCell(cell: string): string {
-  return cell
-    .replaceAll('\\', String.raw`\\`)
-    .replaceAll('\n', String.raw`\n`)
-    .replaceAll('\r', String.raw`\r`)
-    .replaceAll('	', String.raw`\t`);
-}
-
 export function plural(n: number, noun: string): string {
   return n === 1 ? `${n} ${noun}` : `${n} ${noun}s`;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -213,8 +209,12 @@ function asString(value: unknown): string {
 // epoch-sized age rather than an error. Reproduced so a state file this program
 // cannot read still produces a row.
 function asMilliseconds(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && /^-?[0-9]+$/.test(value)) return Number(value);
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === "string" && /^-?[0-9]+$/.test(value)) {
+    return Number(value);
+  }
   return 0;
 }
 
@@ -228,14 +228,22 @@ export function parseAgents(text: string): Candidate[] | undefined {
   } catch {
     return undefined;
   }
-  if (!Array.isArray(payload)) return undefined;
+  if (!Array.isArray(payload)) {
+    return undefined;
+  }
 
   const candidates: Candidate[] = [];
   for (const agent of payload) {
-    if (!isRecord(agent)) continue;
-    if (agent.kind !== "background" || agent.state !== "done") continue;
+    if (!isJsonObject(agent)) {
+      continue;
+    }
+    if (agent.kind !== "background" || agent.state !== "done") {
+      continue;
+    }
     const id = asString(agent.id);
-    if (id === "") continue;
+    if (id === "") {
+      continue;
+    }
     candidates.push({
       id,
       cwd: asString(agent.cwd),
@@ -261,13 +269,15 @@ export function parseAgentState(text: string): AgentState {
   } catch {
     return { worktreePath: "", summary: "" };
   }
-  if (!isRecord(payload)) return { worktreePath: "", summary: "" };
+  if (!isJsonObject(payload)) {
+    return { worktreePath: "", summary: "" };
+  }
 
   const output = payload.output;
-  if (output !== undefined && output !== null && !isRecord(output)) {
+  if (output !== undefined && output !== null && !isJsonObject(output)) {
     return { worktreePath: asString(payload.worktreePath), summary: "" };
   }
-  const result = isRecord(output) ? asString(output.result) : "";
+  const result = isJsonObject(output) ? asString(output.result) : "";
   return {
     worktreePath: asString(payload.worktreePath),
     summary: `${asString(payload.detail)} ${result}`,
@@ -314,9 +324,13 @@ export function ghForge(): Forge {
   return {
     host: "github",
     async slug(root: string): Promise<string> {
-      if (root === "" || !isDirectory(root)) return "";
+      if (root === "" || !isDirectory(root)) {
+        return "";
+      }
       const cached = slugs.get(root);
-      if (cached !== undefined) return cached;
+      if (cached !== undefined) {
+        return cached;
+      }
       const view = await lookup(
         ["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"],
         root,
@@ -354,8 +368,12 @@ export function ghForge(): Forge {
 function remoteLookup(): (dir: string) => Promise<Repo | undefined> {
   const remotes = new Map<string, Repo | undefined>();
   return async (dir) => {
-    if (dir === "" || !isDirectory(dir)) return undefined;
-    if (remotes.has(dir)) return remotes.get(dir);
+    if (dir === "" || !isDirectory(dir)) {
+      return undefined;
+    }
+    if (remotes.has(dir)) {
+      return remotes.get(dir);
+    }
     const origin = await lookup(["git", "-C", dir, "remote", "get-url", "origin"]);
     const repo = origin.status === 0 ? parseRemote(origin.stdout) : undefined;
     remotes.set(dir, repo);
@@ -379,10 +397,12 @@ export function glabForge(remote = remoteLookup()): Forge {
     },
     async refState(slug: string, number: string): Promise<string> {
       const view = await lookup(["glab", "mr", "view", number, "--repo", slug, "--output", "json"]);
-      if (view.status !== 0) return "";
+      if (view.status !== 0) {
+        return "";
+      }
       try {
         const payload: unknown = JSON.parse(view.stdout);
-        return isRecord(payload) ? gitlabState(payload.state) : "";
+        return isJsonObject(payload) ? gitlabState(payload.state) : "";
       } catch {
         return "";
       }
@@ -407,7 +427,9 @@ async function locateRepo(all: Forges, worktree: Worktree | undefined, root: str
   let host: Host | undefined;
   for (const dir of dirs) {
     host = (await all.remote(dir))?.host;
-    if (host) break;
+    if (host) {
+      break;
+    }
   }
   host ??= worktree?.slug ? slugHost(worktree.slug) : "github";
   const slug = worktree?.slug ?? (await all[host].slug(root));
@@ -431,7 +453,9 @@ export async function agentPrs(forge: Forge, slug: string, branch: string, summa
     } else {
       for (const line of lines(listing.stdout)) {
         const [number, state] = line.split("\t");
-        if (!number) continue;
+        if (!number) {
+          continue;
+        }
         seen.add(`${slug}#${number}`);
         prs.push({ number, state: state ?? "" });
       }
@@ -440,10 +464,14 @@ export async function agentPrs(forge: Forge, slug: string, branch: string, summa
 
   for (const ref of summaryPrRefs(summary, slug, forge.host)) {
     const key = `${ref.slug}#${ref.number}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     const state = await forge.refState(ref.slug, ref.number);
-    if (state === "") continue;
+    if (state === "") {
+      continue;
+    }
     prs.push({ number: ref.number, state });
   }
 
@@ -489,7 +517,9 @@ export async function classifyCandidate(all: Forges, agent: Candidate, now: numb
 
 export function decisionTable(rows: Row[]): string {
   const table = [["ID", "NAME", "AGE", "PRS", "DECISION", "REASON"]];
-  for (const row of rows) table.push([row.id, row.name, row.age, row.prs, row.action, row.reason]);
+  for (const row of rows) {
+    table.push([row.id, row.name, row.age, row.prs, row.action, row.reason]);
+  }
   return columnize(table)
     .map((line) => `${line}\n`)
     .join("");
@@ -503,67 +533,21 @@ export function summaryLine(
   failed: number,
 ): string {
   const notes: string[] = [];
-  if (kept) notes.push(`${kept} kept`);
-  if (skipped) notes.push(`${skipped} skipped: no PRs`);
-  if (failed) notes.push(`${failed} failed`);
+  if (kept) {
+    notes.push(`${kept} kept`);
+  }
+  if (skipped) {
+    notes.push(`${skipped} skipped: no PRs`);
+  }
+  if (failed) {
+    notes.push(`${failed} failed`);
+  }
   const summary = `${plural(counted, "agent")} ${verb}`;
   return notes.length === 0 ? summary : `${summary} (${notes.join(", ")})`;
 }
 
 function haveGum(): boolean {
   return Bun.which("gum", { PATH: process.env.PATH }) !== null;
-}
-
-const BIN = dirname(realpathSync(import.meta.path));
-
-// A handful of gh calls per agent, so show progress. spin needs a command to
-// wrap and the scan runs in this process, so it wraps a poll on a sentinel this
-// process removes when the scan is done. The spinner is gated on a terminal and
-// on gum being installed, because gum 2 writes its frames to stderr regardless
-// and an unattended run would capture them as control characters.
-//
-// The poll watches this process as well as the sentinel. A `finally` unwinds a
-// throw but not a SIGKILL, and on the sentinel alone that leaves an sh and the
-// spinner wrapped around it repainting a terminal whose owner is gone. The shell
-// polled `kill -0` on the scan's pid and stopped the moment it died, however it
-// died.
-function startSpinner(title: string, sentinel: string): Promise<number> | undefined {
-  try {
-    writeFileSync(sentinel, "");
-    return Bun.spawn({
-      cmd: [
-        join(BIN, "spin"),
-        "--title",
-        title,
-        "--",
-        "/bin/sh",
-        "-c",
-        'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 0.2; done',
-        "sh",
-        sentinel,
-        String(process.pid),
-      ],
-      env: process.env,
-      stdin: "ignore",
-      stdout: "inherit",
-      stderr: "inherit",
-    }).exited;
-  } catch {
-    return undefined;
-  }
-}
-
-async function withSpinner<T>(title: string, scan: () => Promise<T>): Promise<T> {
-  const sentinel = join(tmpdir(), `claude-prune-agents.${process.pid}.spin`);
-  const spinner = startSpinner(title, sentinel);
-  try {
-    return await scan();
-  } finally {
-    // Progress is the only thing at stake, so a spinner that never started
-    // leaves the scan to run without one.
-    rmSync(sentinel, { force: true });
-    await spinner;
-  }
 }
 
 // The stale set as a preselected checklist: enter accepts the batch, individual
@@ -578,7 +562,9 @@ async function chooseStale(rows: Row[]): Promise<string[]> {
   const ids: string[] = [];
   for (const line of chosen) {
     const id = idByLabel.get(line);
-    if (id !== undefined) ids.push(id);
+    if (id !== undefined) {
+      ids.push(id);
+    }
   }
   return ids;
 }
@@ -608,8 +594,11 @@ async function removeAgents(ids: string[]): Promise<Removal> {
     // The warning belongs on stderr whether or not gum is installed. Calling gum
     // unconditionally answers a failed removal with `command not found` on a
     // machine that has none.
-    if (gum) await log("warn", warning);
-    else removal.warnings.push(warning);
+    if (gum) {
+      await log("warn", warning);
+    } else {
+      removal.warnings.push(warning);
+    }
   }
   return removal;
 }
@@ -653,7 +642,9 @@ export async function run(
   terminal = process.stderr.isTTY === true,
 ): Promise<Outcome> {
   const parsed = parseArguments(args);
-  if (parsed.kind === "help") return { status: 0, stdout: `${USAGE}\n`, stderr: "" };
+  if (parsed.kind === "help") {
+    return { status: 0, stdout: `${USAGE}\n`, stderr: "" };
+  }
   if (parsed.kind === "unknown") {
     return {
       status: 1,
@@ -666,7 +657,9 @@ export async function run(
   const listing = (await lookup(["claude", "agents", "--json", "--all"])).stdout.replace(/\n+$/, "");
   // A claude that is missing, broken, or unauthenticated produces empty output,
   // which is indistinguishable here from a machine with no agents.
-  if (listing === "" || listing === "[]") return { status: 0, stdout: "no agents\n", stderr: "" };
+  if (listing === "" || listing === "[]") {
+    return { status: 0, stdout: "no agents\n", stderr: "" };
+  }
 
   const candidates = parseAgents(listing);
   if (candidates === undefined) {
@@ -676,13 +669,17 @@ export async function run(
       stderr: "claude-prune-agents: could not read the agent list as JSON\n",
     };
   }
-  if (candidates.length === 0) return { status: 0, stdout: "no completed agents\n", stderr: "" };
+  if (candidates.length === 0) {
+    return { status: 0, stdout: "no completed agents\n", stderr: "" };
+  }
 
   const forge = forges();
   const now = Math.floor(Date.now() / 1000);
   const scan = async () => {
     const scanned: Row[] = [];
-    for (const agent of candidates) scanned.push(await classifyCandidate(forge, agent, now));
+    for (const agent of candidates) {
+      scanned.push(await classifyCandidate(forge, agent, now));
+    }
     return scanned;
   };
   const rows =
@@ -741,7 +738,11 @@ export async function run(
 
 if (import.meta.main) {
   const outcome = await run(process.argv.slice(2));
-  if (outcome.stdout !== "") writeAll(1, outcome.stdout);
-  if (outcome.stderr !== "") writeAll(2, outcome.stderr);
+  if (outcome.stdout !== "") {
+    writeAll(1, outcome.stdout);
+  }
+  if (outcome.stderr !== "") {
+    writeAll(2, outcome.stderr);
+  }
   process.exit(outcome.status);
 }

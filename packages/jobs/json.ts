@@ -15,6 +15,7 @@
 // caller reads as "cannot compare" and none reads as "equal".
 
 import { $ } from "bun";
+import type { Json } from "#json";
 
 // A byte order mark decodes to U+FEFF, which both jq and JSON.parse report as a
 // stray token. An editor that saved a settings file with one left valid JSON
@@ -24,7 +25,7 @@ const BYTE_ORDER_MARK = /^﻿/;
 // Parsed for structure, where a caller inspects the shape rather than compares
 // texts. Numbers are doubles here too, so nothing that decides whether to
 // discard a file may route through this.
-export function parseJson(text: string): unknown {
+export function parseJson(text: string): Json | undefined {
   try {
     return JSON.parse(text.replace(BYTE_ORDER_MARK, ""));
   } catch {
@@ -44,6 +45,8 @@ export async function canonicalJson(text: string, filter = "."): Promise<string 
 }
 
 export function byCodeUnit(a: string, b: string): number {
-  if (a === b) return 0;
+  if (a === b) {
+    return 0;
+  }
   return a < b ? -1 : 1;
 }

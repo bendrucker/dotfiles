@@ -15,6 +15,7 @@ import {
   pluginSource,
   splitPluginId,
 } from "#plugins";
+import type { JsonObject } from "#json";
 
 let sandbox: string;
 let plugins: string;
@@ -80,7 +81,7 @@ function writeSettings(settings: unknown): void {
   );
 }
 
-function record(id: string, installPath = ""): Record<string, unknown> {
+function record(id: string, installPath = ""): JsonObject {
   return { id, scope: "user", installPath };
 }
 
@@ -98,13 +99,17 @@ function orphan(path: string): string {
 
 async function inventory(): Promise<Record<string, string>> {
   const read = await pluginInventory();
-  if (!read.ok) throw new Error(`inventory failed: ${read.reason}`);
+  if (!read.ok) {
+    throw new Error(`inventory failed: ${read.reason}`);
+  }
   return Object.fromEntries(read.plugins.map((plugin) => [plugin.id, plugin.installPath]));
 }
 
 async function ids(): Promise<string[]> {
   const read = await pluginInventory();
-  if (!read.ok) throw new Error(`inventory failed: ${read.reason}`);
+  if (!read.ok) {
+    throw new Error(`inventory failed: ${read.reason}`);
+  }
   return read.plugins.map((plugin) => plugin.id);
 }
 
@@ -117,7 +122,9 @@ function writeInstalled(installed: unknown): void {
 
 function declared(): string[] {
   const read = declaredPlugins();
-  if (!read.ok) throw new Error(`declaration failed: ${read.reason}`);
+  if (!read.ok) {
+    throw new Error(`declaration failed: ${read.reason}`);
+  }
   return [...read.ids].toSorted();
 }
 
@@ -325,7 +332,9 @@ describe("unreadable inventory", () => {
   ])("fails when $name", async ({ arrange, reason }) => {
     arrange();
     const read = await pluginInventory();
-    if (read.ok) throw new Error(`inventory succeeded with ${JSON.stringify(read.plugins)}`);
+    if (read.ok) {
+      throw new Error(`inventory succeeded with ${JSON.stringify(read.plugins)}`);
+    }
     expect(read.reason).toContain(reason);
   });
 });
@@ -430,7 +439,9 @@ describe("installedPlugins", () => {
     writeSettings({ enabledPlugins: { "installed@market": true, "missing@market": true } });
 
     const read = await installedPlugins();
-    if (!read.ok) throw new Error(read.reason);
+    if (!read.ok) {
+      throw new Error(read.reason);
+    }
     expect(read.plugins.map((plugin) => plugin.id)).toEqual(["installed@market"]);
     expect(await ids()).toEqual(["installed@market", "missing@market"]);
   });
@@ -444,7 +455,9 @@ describe("installedPlugins", () => {
     writeSettings({ enabledPlugins: { "installed@market": true } });
 
     const read = await installedPlugins();
-    if (!read.ok) throw new Error(read.reason);
+    if (!read.ok) {
+      throw new Error(read.reason);
+    }
     expect(read.plugins.map((plugin) => plugin.id)).toEqual(["installed@market"]);
   });
 
@@ -458,14 +471,18 @@ describe("declaredMarketplaces", () => {
   test("names the keys settings.json declares", () => {
     writeSettings({ extraKnownMarketplaces: { first: {}, second: {} } });
     const read = declaredMarketplaces();
-    if (!read.ok) throw new Error(read.reason);
+    if (!read.ok) {
+      throw new Error(read.reason);
+    }
     expect([...read.ids].toSorted()).toEqual(["first", "second"]);
   });
 
   test("declares nothing when the file names no marketplaces", () => {
     writeSettings({ env: {} });
     const read = declaredMarketplaces();
-    if (!read.ok) throw new Error(read.reason);
+    if (!read.ok) {
+      throw new Error(read.reason);
+    }
     expect([...read.ids]).toEqual([]);
   });
 
@@ -490,13 +507,17 @@ describe("knownMarketplaces", () => {
   test("names what the registry holds", () => {
     writeRegistry({ first: { source: {} }, second: { source: {} } });
     const read = knownMarketplaces();
-    if (!read.ok) throw new Error(read.reason);
+    if (!read.ok) {
+      throw new Error(read.reason);
+    }
     expect(read.names.toSorted()).toEqual(["first", "second"]);
   });
 
   test("names nothing when the registry is not there", () => {
     const read = knownMarketplaces();
-    if (!read.ok) throw new Error(read.reason);
+    if (!read.ok) {
+      throw new Error(read.reason);
+    }
     expect(read.names).toEqual([]);
   });
 
@@ -537,7 +558,9 @@ describe("localMarketplaces", () => {
 describe("pluginMarketplaces", () => {
   async function used(): Promise<string[]> {
     const read = await pluginMarketplaces();
-    if (!read.ok) throw new Error(read.reason);
+    if (!read.ok) {
+      throw new Error(read.reason);
+    }
     return [...read.names].toSorted();
   }
 
@@ -566,7 +589,9 @@ describe("pluginMarketplaces", () => {
 describe("autoInstalledPlugins", () => {
   function auto(): string[] {
     const read = autoInstalledPlugins();
-    if (!read.ok) throw new Error(`auto failed: ${read.reason}`);
+    if (!read.ok) {
+      throw new Error(`auto failed: ${read.reason}`);
+    }
     return [...read.ids].toSorted();
   }
 

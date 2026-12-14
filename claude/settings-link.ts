@@ -35,7 +35,9 @@ function isRegularFile(path: string): boolean {
 // that already differs from HEAD is not overwritten.
 export async function adoptReplacedSettings(repoDir: string): Promise<void> {
   // There the file is user-tier.ts's own output, regenerated on relink.
-  if (!settingsReplaced() || managedOutranked()) return;
+  if (!settingsReplaced() || managedOutranked()) {
+    return;
+  }
   const link = settingsLink();
 
   const working = join(repoDir, SETTINGS);
@@ -45,7 +47,9 @@ export async function adoptReplacedSettings(repoDir: string): Promise<void> {
     await log("warn", "Discarding the replaced ~/.claude/settings.json: it is not readable JSON");
     return;
   }
-  if (canonical === (await canonicalJson(readText(working)))) return;
+  if (canonical === (await canonicalJson(readText(working)))) {
+    return;
+  }
 
   // A status that could not run is read as dirty, since adopting overwrites.
   const status = await $`git status --porcelain -- ${SETTINGS} < /dev/null`.cwd(repoDir).nothrow().quiet();

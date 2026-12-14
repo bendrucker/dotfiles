@@ -11,10 +11,14 @@ const env = { ...process.env, HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_ENV_HINT
 // name `hcledit`. Without this, the tap's would wait for the next bundle.
 export async function up(): Promise<void> {
   const brew = Bun.which("brew", { PATH: process.env.PATH });
-  if (brew === null) return;
+  if (brew === null) {
+    return;
+  }
 
   const listed = await $`cat /dev/null | ${brew} list --versions hcledit 2> ${Bun.stderr}`.env(env).nothrow().quiet();
-  if (listed.exitCode === 0) return;
+  if (listed.exitCode === 0) {
+    return;
+  }
 
   await log("info", `installing ${FORMULA}`);
   if ((await $`${brew} install --formula ${FORMULA} < /dev/null`.env(env).nothrow()).exitCode !== 0) {

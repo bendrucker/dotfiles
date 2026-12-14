@@ -7,12 +7,15 @@
 import { $ } from "bun";
 import { join } from "node:path";
 import { log } from "#gum";
-import { type Context, exists } from "#migrations/migration";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const CRATE = "worktrunk-sync";
 
 export async function up(context: Context): Promise<void> {
-  if (!exists(join(context.home, ".cargo", "bin", "wt-sync"))) return;
+  if (!exists(join(context.home, ".cargo", "bin", "wt-sync"))) {
+    return;
+  }
 
   const cargo = Bun.which("cargo", { PATH: process.env.PATH });
   if (cargo === null) {

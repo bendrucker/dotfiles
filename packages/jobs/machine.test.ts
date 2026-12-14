@@ -36,7 +36,9 @@ describe("machineName", () => {
     { name: "scutil is absent" },
     { name: "scutil fails", stub: "exit 1" },
   ])("falls back to the hostname where $name", async ({ stub }) => {
-    if (stub) writeStub("scutil", stub);
+    if (stub) {
+      writeStub("scutil", stub);
+    }
     expect(await machineName()).not.toBe("");
   });
 });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { must, repoRoot, run, sandbox, stubGum, type Run, type Sandbox } from "#harness";
+import { must, repoRoot, run, sandbox, stubGum } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 // bin/git-sync is the command form of scripts/shell/git-sync.sh, for the
 // TypeScript callers that cannot source it. These cover the boundary: the

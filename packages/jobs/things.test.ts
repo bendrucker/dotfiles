@@ -48,8 +48,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (database === undefined) delete process.env.THINGS_DATABASE;
-  else process.env.THINGS_DATABASE = database;
+  if (database === undefined) {
+    delete process.env.THINGS_DATABASE;
+  } else {
+    process.env.THINGS_DATABASE = database;
+  }
   rmSync(sandbox, { recursive: true, force: true });
 });
 

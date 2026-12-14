@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { lstatSync, symlinkSync, writeFileSync } from "node:fs";
-import { sandbox, type Sandbox } from "#harness";
-import { type Context, exists } from "#migrations/migration";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 import { up } from "./202612020003-git-ignore-block";
 
 let box: Sandbox;

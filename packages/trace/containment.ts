@@ -14,7 +14,9 @@ export function nestShell(spans: Span[]): void {
   const order = [...spans].toSorted((a, b) => a.start - b.start || b.end - a.end);
   const stack: Span[] = [];
   for (const span of order) {
-    while (stack.length > 0 && !covers(stack.at(-1) as Span, span)) stack.pop();
+    while (stack.length > 0 && !covers(stack.at(-1) as Span, span)) {
+      stack.pop();
+    }
     span.parent = stack.at(-1);
     stack.push(span);
   }

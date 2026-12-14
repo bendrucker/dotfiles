@@ -4,7 +4,7 @@ import { formatDuration, gantt, indentedTree, renderSummary, topTable } from "#t
 import { buildTree } from "#trace/tree";
 
 const S = 1e6;
-const T0 = 1791479525 * S;
+const T0 = 1_791_479_525 * S;
 
 function makeSpan(name: string, start: number, end: number, parent?: Span, overrides: Partial<Span> = {}): Span {
   return { name, start: T0 + start * S, end: T0 + end * S, error: false, source: "shell", parent, ...overrides };
@@ -61,7 +61,9 @@ describe("gantt", () => {
     const tasks = gantt(fixture())
       .split("\n")
       .filter((line) => line.startsWith("    ") && !/^\s+(section|dateFormat|axisFormat|todayMarker) /.test(line));
-    for (const line of tasks) expect(line).toMatch(/^ {4}[^:;#]+ :(crit, )?s\d+, \d+, \d+$/);
+    for (const line of tasks) {
+      expect(line).toMatch(/^ {4}[^:;#]+ :(crit, )?s\d+, \d+, \d+$/);
+    }
   });
 
   test("caps the bars at 40, keeping the longest", () => {

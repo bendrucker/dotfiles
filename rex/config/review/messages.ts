@@ -4,20 +4,28 @@ import type { Comment } from "./reviewer";
 const HUMAN = "Ben";
 
 function location(comment: Comment): string {
-  if (comment.path === undefined) return "the review";
-  if (comment.startLine === undefined) return comment.path;
+  if (comment.path === undefined) {
+    return "the review";
+  }
+  if (comment.startLine === undefined) {
+    return comment.path;
+  }
   const end = comment.endLine ?? comment.startLine;
   return end === comment.startLine ? `${comment.path}:${end}` : `${comment.path}:${comment.startLine}-${end}`;
 }
 
 function heading(event: Event): string {
-  if (event.kind === "retracted") return `[review: retracted] (id ${event.id})`;
+  if (event.kind === "retracted") {
+    return `[review: retracted] (id ${event.id})`;
+  }
   const where = `${location(event.comment)} (id ${event.comment.id})`;
   return event.kind === "edited" ? `[review: comment edited] ${where}` : where;
 }
 
 function parts(event: Event): string[] {
-  if (event.kind === "retracted") return [`${HUMAN} deleted this comment. Drop it.`];
+  if (event.kind === "retracted") {
+    return [`${HUMAN} deleted this comment. Drop it.`];
+  }
   const reply = event.context === undefined ? undefined : `In reply to your note: ${event.context}`;
   return [event.quote, reply, event.comment.body].filter((part) => part !== undefined);
 }
@@ -54,7 +62,9 @@ export function ended(outcome: string): string {
 }
 
 export function approved(events: Event[] = []): string {
-  if (events.length === 0) return `[review: approved] ${HUMAN} approved the changes. Continue.`;
+  if (events.length === 0) {
+    return `[review: approved] ${HUMAN} approved the changes. Continue.`;
+  }
   return [
     `[review: approved] ${HUMAN} approved the changes, once you address the ${count(events)} below.`,
     ...blocks(events),

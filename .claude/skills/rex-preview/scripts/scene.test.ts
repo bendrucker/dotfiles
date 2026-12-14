@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { parseRecorded, type Prompt, sceneEnv, shownPrompt } from "./scene.ts";
+import { parseRecorded, sceneEnv, shownPrompt } from "./scene.ts";
+import type { Prompt } from "./scene.ts";
 
 function makePrompt(overrides: Partial<Prompt["spec"]> = {}): Prompt {
   return { kind: "pick", spec: { title: "Attach Claude Session", items: [{ id: "a", title: "A" }], ...overrides } };

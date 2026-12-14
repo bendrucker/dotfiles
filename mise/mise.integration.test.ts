@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { must, repoRoot, sandbox, type Sandbox } from "#harness";
+import { must, repoRoot, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import type { JsonObject } from "#json";
 
 let box: Sandbox;
 let confd: string;
@@ -87,7 +89,9 @@ describe("[dotfiles]", () => {
     for (const { target, state, mode } of declared) {
       const path = join(home, target.replace(/^~\//, ""));
       expect({ target, state }).toEqual({ target, state: "applied" });
-      if (mode === "symlink") expect(readlinkSync(path).startsWith(`${confd}/`)).toBe(true);
+      if (mode === "symlink") {
+        expect(readlinkSync(path).startsWith(`${confd}/`)).toBe(true);
+      }
       expect(existsSync(path)).toBe(true);
     }
   });
@@ -116,11 +120,17 @@ interface Status {
 // The root package carries no zod, and this reads three string fields.
 function statuses(json: unknown): Status[] {
   const files = typeof json === "object" && json !== null && "files" in json ? json.files : undefined;
-  if (!Array.isArray(files)) throw new Error("mise dot status --json printed no files array");
+  if (!Array.isArray(files)) {
+    throw new Error("mise dot status --json printed no files array");
+  }
   return files.map((file: unknown) => {
-    if (typeof file !== "object" || file === null) throw new Error(`unexpected entry ${JSON.stringify(file)}`);
-    const { target, state, mode } = file as Record<string, unknown>;
-    if (typeof target !== "string" || typeof state !== "string" || typeof mode !== "string") throw new Error(`unexpected entry ${JSON.stringify(file)}`);
+    if (typeof file !== "object" || file === null) {
+      throw new Error(`unexpected entry ${JSON.stringify(file)}`);
+    }
+    const { target, state, mode } = file as JsonObject;
+    if (typeof target !== "string" || typeof state !== "string" || typeof mode !== "string") {
+      throw new Error(`unexpected entry ${JSON.stringify(file)}`);
+    }
     return { target, state, mode };
   });
 }

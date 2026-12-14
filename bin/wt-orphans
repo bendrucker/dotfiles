@@ -103,7 +103,9 @@ function worktrunkRoot(): string | undefined {
   const literal = template?.split("{{")[0]?.replace(/\/+$/, "");
   // No configured layout leaves worktrunk's tree unswept rather than guessed
   // at. Its own default lives in worktrunk and could change under us.
-  if (literal === undefined || literal === "") return undefined;
+  if (literal === undefined || literal === "") {
+    return undefined;
+  }
   return literal.startsWith("~/") ? join(homedir(), literal.slice(2)) : literal;
 }
 
@@ -115,9 +117,13 @@ export function sweepRoots(repo: string, registered: string[], managed: string[]
   // 31GB accumulated in.
   const roots = new Set([join(repo, ".worktrees")]);
   for (const worktree of registered) {
-    if (worktree === repo) continue;
+    if (worktree === repo) {
+      continue;
+    }
     const parent = dirname(worktree);
-    if (managed.some((root) => parent === root || parent.startsWith(`${root}/`))) roots.add(parent);
+    if (managed.some((root) => parent === root || parent.startsWith(`${root}/`))) {
+      roots.add(parent);
+    }
   }
   return [...roots];
 }
@@ -137,13 +143,21 @@ export type Metadata = "none" | "dangling" | "foreign" | "present";
 export function readMetadata(dir: string, commonDir: string): Metadata {
   const dotGit = join(dir, ".git");
   const info = lstat(dotGit);
-  if (info === undefined) return "none";
-  if (!info.isFile()) return "present";
+  if (info === undefined) {
+    return "none";
+  }
+  if (!info.isFile()) {
+    return "present";
+  }
 
   const target = GITDIR.exec(read(dotGit) ?? "")?.[1]?.trim();
-  if (target === undefined || target === "") return "present";
+  if (target === undefined || target === "") {
+    return "present";
+  }
   const gitdir = isAbsolute(target) ? target : resolve(dir, target);
-  if (existsSync(gitdir)) return "present";
+  if (existsSync(gitdir)) {
+    return "present";
+  }
   return gitdir.startsWith(`${commonDir}/`) ? "dangling" : "foreign";
 }
 
@@ -165,7 +179,9 @@ export function classify(facts: Facts): string | undefined {
   // `wt prune-audit` reads the same gap. There an unreadable clock must not hide
   // drift; here it must not authorize a removal. The floor is also what keeps
   // this off a worktree that is still being created.
-  if ((facts.age() ?? 0) < facts.minAge) return undefined;
+  if ((facts.age() ?? 0) < facts.minAge) {
+    return undefined;
+  }
   return facts.metadata === "none" ? "no git metadata" : "git metadata gone";
 }
 
@@ -181,7 +197,9 @@ function candidates(root: string): Listing {
   } catch (error) {
     const code = errorCode(error);
     // A root that has never been created, which is most repos.
-    if (code === "ENOENT" || code === "ENOTDIR") return { paths: [] };
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return { paths: [] };
+    }
     // Anything else read as absent would report a clean sweep of a directory
     // nothing looked inside.
     return { paths: [], problem: `${root}: ${code}` };
@@ -213,7 +231,9 @@ function removeOrphan(path: string, reason: string): Row {
 }
 
 function errorCode(error: unknown): string {
-  if (typeof error !== "object" || error === null || !("code" in error)) return "error";
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return "error";
+  }
   return typeof error.code === "string" ? error.code : "error";
 }
 
@@ -228,11 +248,15 @@ export async function sweep(dryRun: boolean): Promise<Outcome> {
   }
 
   const listed = await capture(["git", "worktree", "list", "--porcelain"]);
-  if (listed.status !== 0) return notListed(listed.stderr);
+  if (listed.status !== 0) {
+    return notListed(listed.stderr);
+  }
 
   const registered = parseWorktrees(listed.stdout);
   const repo = registered[0];
-  if (repo === undefined) return { status: 0, stdout: "", stderr: "" };
+  if (repo === undefined) {
+    return { status: 0, stdout: "", stderr: "" };
+  }
 
   const commonDir = await capture(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const context: Context = {
@@ -255,8 +279,12 @@ export async function sweep(dryRun: boolean): Promise<Outcome> {
     }
 
     const listing = candidates(root);
-    if (listing.problem !== undefined) problems.push(listing.problem);
-    for (const path of listing.paths) rows.push(...judge(path, context));
+    if (listing.problem !== undefined) {
+      problems.push(listing.problem);
+    }
+    for (const path of listing.paths) {
+      rows.push(...judge(path, context));
+    }
   }
 
   return {
@@ -273,7 +301,9 @@ export async function sweep(dryRun: boolean): Promise<Outcome> {
 // registration list never arrived, and sweeping against an empty one would read
 // every worktree this repo has as unregistered.
 function notListed(stderr: string): Outcome {
-  if (NOT_A_REPO.test(stderr)) return { status: 0, stdout: "", stderr: "" };
+  if (NOT_A_REPO.test(stderr)) {
+    return { status: 0, stdout: "", stderr: "" };
+  }
   const said = stderr.trim() || "git worktree list failed";
   return { status: 1, stdout: "", stderr: `wt orphans: ${said}\n` };
 }
@@ -300,7 +330,9 @@ function judge(path: string, context: Context): Row[] {
     minAge: context.floor,
     age: () => pathAgeSecs(path),
   });
-  if (reason === undefined) return [];
+  if (reason === undefined) {
+    return [];
+  }
   return [
     context.dryRun ? { verdict: WOULD_REMOVE, detail: reason, path } : removeOrphan(path, reason),
   ];
@@ -309,9 +341,13 @@ function judge(path: string, context: Context): Row[] {
 // Tab-separated rows under the fan-out, which parses the fields, and an aligned
 // table standalone, which someone reads.
 function render(rows: Row[]): string {
-  if (rows.length === 0) return "";
+  if (rows.length === 0) {
+    return "";
+  }
   const cells = rows.map((row) => [row.verdict, row.detail, row.path]);
-  if ((process.env.WT_ALL ?? "") !== "") return cells.map((row) => `${row.join("\t")}\n`).join("");
+  if ((process.env.WT_ALL ?? "") !== "") {
+    return cells.map((row) => `${row.join("\t")}\n`).join("");
+  }
   return `${alignColumns([["VERDICT", "DETAIL", "PATH"], ...cells]).join("\n")}\n`;
 }
 
@@ -331,7 +367,9 @@ export async function run(args: string[]): Promise<Outcome> {
     return { status: 2, stdout: "", stderr: `wt orphans: ${message}\n${USAGE}\n` };
   }
 
-  if (values.help) return { status: 0, stdout: `${USAGE}\n`, stderr: "" };
+  if (values.help) {
+    return { status: 0, stdout: `${USAGE}\n`, stderr: "" };
+  }
   return await sweep(values["dry-run"]);
 }
 
@@ -376,7 +414,11 @@ async function capture(cmd: string[]): Promise<Captured> {
 
 if (import.meta.main) {
   const outcome = await run(process.argv.slice(2));
-  if (outcome.stdout !== "") writeAll(1, outcome.stdout);
-  if (outcome.stderr !== "") writeAll(2, outcome.stderr);
+  if (outcome.stdout !== "") {
+    writeAll(1, outcome.stdout);
+  }
+  if (outcome.stderr !== "") {
+    writeAll(2, outcome.stderr);
+  }
   process.exit(outcome.status);
 }

@@ -8,7 +8,9 @@ interface Attribute {
 }
 
 function attribute(key: string, value: string | number | boolean): Attribute {
-  if (typeof value === "boolean") return { key, value: { boolValue: value } };
+  if (typeof value === "boolean") {
+    return { key, value: { boolValue: value } };
+  }
   if (typeof value === "number") {
     return { key, value: Number.isInteger(value) ? { intValue: String(value) } : { doubleValue: value } };
   }
@@ -43,13 +45,19 @@ const KIND_INTERNAL = 1;
 export function toOtlp(tree: Tree, resource: Record<string, string>): Otlp {
   const spans = tree.nodes.map(({ span, id, parent }): Span => {
     const attributes: Attribute[] = [attribute("trace.source", span.source)];
-    if (span.pid !== undefined) attributes.push(attribute("process.pid", span.pid));
-    if (span.status !== undefined) attributes.push(attribute("process.exit_code", span.status));
-    for (const [key, value] of Object.entries(span.attributes ?? {})) attributes.push(attribute(key, value));
+    if (span.pid !== undefined) {
+      attributes.push(attribute("process.pid", span.pid));
+    }
+    if (span.status !== undefined) {
+      attributes.push(attribute("process.exit_code", span.status));
+    }
+    for (const [key, value] of Object.entries(span.attributes ?? {})) {
+      attributes.push(attribute(key, value));
+    }
     return {
       traceId: tree.traceId,
       spanId: id,
-      ...(parent ? { parentSpanId: parent.id } : {}),
+      ...(parent ? { parentSpanId: parent.id } : null),
       name: span.name,
       kind: KIND_INTERNAL,
       startTimeUnixNano: nanos(span.start),

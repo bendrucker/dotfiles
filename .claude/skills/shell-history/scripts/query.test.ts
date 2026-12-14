@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { must, quote, run, sandbox, type Sandbox } from "#harness";
+import { must, quote, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const QUERY = join(import.meta.dir, "query.sh");
 
@@ -19,7 +20,7 @@ beforeEach(() => {
 
   const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
   const now = nowSeconds * 1_000_000_000n;
-  const old = (nowSeconds - 400n * 86400n) * 1_000_000_000n;
+  const old = (nowSeconds - 400n * 86_400n) * 1_000_000_000n;
 
   // Piped rather than fed by here-doc: bash 3.2 stages a here-doc through a
   // temp file in the cwd or /var/tmp, so a read-only cwd breaks an otherwise

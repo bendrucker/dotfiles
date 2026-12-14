@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, stubGum, type Run, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox, stubGum } from "#harness";
+import type { Run, Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
+import type { JsonObject } from "#json";
 
 const script = join(repoRoot, "rex", "settings.ts");
-const settings: Record<string, unknown> = JSON.parse(readFileSync(join(repoRoot, "rex", "settings.json"), "utf8"));
+const settings: JsonObject = JSON.parse(readFileSync(join(repoRoot, "rex", "settings.json"), "utf8"));
 const actionNames = Object.keys(settings).map((key) => `client.setting.${key}`);
 
 let box: Sandbox;
@@ -87,7 +89,9 @@ describe("rex settings", () => {
       message: "no Mac app connected",
     },
   ])("skips when $name", ({ clients, message }) => {
-    if (clients !== undefined) connect(...clients);
+    if (clients !== undefined) {
+      connect(...clients);
+    }
 
     const result = apply();
 

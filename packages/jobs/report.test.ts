@@ -3,23 +3,8 @@ import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  ESCALATE_AFTER,
-  appendBlock,
-  buildNotes,
-  causeMarker,
-  elisionMarker,
-  type Finding,
-  decideFindings,
-  latchValue,
-  notificationScript,
-  notify,
-  reportFailure,
-  reportFindings,
-  reportSuccess,
-  todoTitle,
-  trimOutput,
-} from "#jobs/report";
+import { ESCALATE_AFTER, appendBlock, buildNotes, causeMarker, elisionMarker, decideFindings, latchValue, notificationScript, notify, reportFailure, reportFindings, reportSuccess, todoTitle, trimOutput } from "#jobs/report";
+import type { Finding } from "#jobs/report";
 import { readLatch, statusFile } from "#jobs/state";
 import { THINGS_NOTES_LIMIT } from "#jobs/things";
 
@@ -66,15 +51,20 @@ beforeEach(() => {
   // rather than discovering it from the Today list.
   Bun.spawnSync({ cmd: ["open", "-g", "stub-probe"], env: process.env });
   const probed = readFileSync(join(sandbox, "urls"), "utf8");
-  if (!probed.startsWith("stub-probe")) throw new Error(`open resolved to ${probed}`);
+  if (!probed.startsWith("stub-probe")) {
+    throw new Error(`open resolved to ${probed}`);
+  }
   rmSync(join(sandbox, "urls"));
 });
 
 afterEach(() => {
   process.env.PATH = environment.PATH;
   for (const key of ["XDG_STATE_HOME", "THINGS_DATABASE"] as const) {
-    if (environment[key] === undefined) delete process.env[key];
-    else process.env[key] = environment[key];
+    if (environment[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = environment[key];
+    }
   }
   rmSync(sandbox, { recursive: true, force: true });
 });
@@ -654,7 +644,9 @@ describe("trimOutput", () => {
     const output = `${"line\n".repeat(100)}the failure`;
     const trimmed = trimOutput(output, 60);
     const marker = trimmed.match(/\[(\d+) of (\d+) characters elided\]/);
-    if (!marker) throw new Error("no elision marker");
+    if (!marker) {
+      throw new Error("no elision marker");
+    }
     const kept = trimmed.slice(marker[0].length + 1);
     expect(Number(marker[1]) + kept.length).toBe(output.length);
     expect(Number(marker[2])).toBe(output.length);

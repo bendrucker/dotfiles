@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { must, repoRoot, sandbox, type Sandbox } from "#harness";
+import { must, repoRoot, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 let box: Sandbox;
 
@@ -18,7 +19,9 @@ afterEach(() => {
 
 function packages(env: Record<string, string>, confd = false): string[] {
   const home = box.mkdir("home");
-  if (confd) symlinkSync(repoRoot, join(box.mkdir("home", ".config", "mise"), "conf.d"));
+  if (confd) {
+    symlinkSync(repoRoot, join(box.mkdir("home", ".config", "mise"), "conf.d"));
+  }
   must(["sh", "-c", "mise trust --yes --quiet mise.toml && mise bootstrap --only packages --yes </dev/null"], {
     cwd: join(repoRoot, "homebrew"),
     path: [box.bin],

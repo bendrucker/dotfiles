@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { ignoresModes, repoRoot, run, sandbox, type Run, type Sandbox } from "#harness";
+import { ignoresModes, repoRoot, run, sandbox } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 const audit = join(repoRoot, "credentials", "bin", "credential-audit");
 
@@ -52,7 +53,9 @@ function verdicts(output: string): Record<string, string> {
   const rows: Record<string, string> = {};
   for (const line of output.split("\n")) {
     const fields = line.trim().split(/[ \t]+/);
-    if (fields.length > 1) rows[fields[0]] = fields[1];
+    if (fields.length > 1) {
+      rows[fields[0]] = fields[1];
+    }
   }
   return rows;
 }

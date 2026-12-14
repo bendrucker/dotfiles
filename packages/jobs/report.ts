@@ -50,7 +50,9 @@ export function elisionMarker(elided: number, total: number): string {
 // the budget lands inside a line longer than itself. A budget too small to hold
 // that accounting yields nothing.
 export function trimOutput(output: string, budget: number): string {
-  if (output.length <= budget) return output;
+  if (output.length <= budget) {
+    return output;
+  }
 
   // The marker spends the budget it introduces, so measure it first, with the
   // total standing in for the smaller elided count to keep the width an upper
@@ -59,7 +61,9 @@ export function trimOutput(output: string, budget: number): string {
   const remaining = budget - worstCase.length - 1;
   // Too little room to say even how much was dropped. Saying it anyway is what
   // pushes the note past the limit the budget was measured against.
-  if (remaining < 0) return "";
+  if (remaining < 0) {
+    return "";
+  }
 
   // The note keeps no trailing blank lines, since the closing fence sits directly
   // after the last log line. Dropping them here rather than at the fence is what
@@ -69,21 +73,26 @@ export function trimOutput(output: string, budget: number): string {
   // code unit that renders as a replacement character. The boundary strip below
   // usually swallows it, but not in a kept region holding one unbroken token,
   // which is exactly the case the word-boundary branch exists for.
-  if (kept.length > 0 && isLowSurrogate(kept.codePointAt(0) ?? 0)) kept = kept.slice(1);
+  if (kept.length > 0 && isLowSurrogate(kept.codePointAt(0) ?? 0)) {
+    kept = kept.slice(1);
+  }
 
   // Resume at a boundary so the log does not open partway through a word. A final
   // line longer than the budget leaves no newline in what was kept, and the space
   // is the best boundary that line offers.
   const newline = kept.indexOf("\n");
   const space = kept.indexOf(" ");
-  if (newline !== -1) kept = kept.slice(newline + 1);
-  else if (space !== -1) kept = kept.slice(space + 1);
+  if (newline !== -1) {
+    kept = kept.slice(newline + 1);
+  } else if (space !== -1) {
+    kept = kept.slice(space + 1);
+  }
 
   return `${elisionMarker(output.length - kept.length, output.length)}\n${kept}`;
 }
 
 function isLowSurrogate(unit: number): boolean {
-  return unit >= 0xdc00 && unit <= 0xdfff;
+  return unit >= 0xdc_00 && unit <= 0xdf_ff;
 }
 
 export function causeMarker(machine: string, job: string, cause: string): string {
@@ -108,12 +117,18 @@ export async function buildNotes(note: FailureNote): Promise<string> {
     `- **Machine:** ${note.machine}\n` +
     `- **First seen:** ${note.time}\n` +
     `- **Revision:** ${note.revision}`;
-  if (note.extraMeta) notes += `\n${note.extraMeta}`;
-  if (note.cause) notes += `\n- **Cause:** ${note.cause}`;
+  if (note.extraMeta) {
+    notes += `\n${note.extraMeta}`;
+  }
+  if (note.cause) {
+    notes += `\n- **Cause:** ${note.cause}`;
+  }
   notes += `\n- **Every run:** ${note.logPath}`;
   // Without the token nothing can be appended here, so the note says so once
   // rather than the runs after this one going unrecorded and unexplained.
-  if (!(await authToken())) notes += `\n- **Appends are off:** ${TOKEN_REMEDY}`;
+  if (!(await authToken())) {
+    notes += `\n- **Appends are off:** ${TOKEN_REMEDY}`;
+  }
   notes += `\n\n\`${note.marker}\``;
 
   const suffix = "\n```";
@@ -248,7 +263,9 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
     );
     // The latch follows the to-do it can see, so a later night that cannot read
     // the store holds the same answer instead of filing what it is blind to.
-    if (latchJob) writeLatch(latchJob, latchValue(cause));
+    if (latchJob) {
+      writeLatch(latchJob, latchValue(cause));
+    }
     return 0;
   }
 
@@ -281,7 +298,9 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
     // Nothing was filed, so the latch goes back where it was. A later night that
     // cannot read the store would otherwise read it as a to-do standing and
     // leave this failure unreported for good.
-    if (latchJob) writeLatch(latchJob, priorLatch);
+    if (latchJob) {
+      writeLatch(latchJob, priorLatch);
+    }
     return filed;
   }
 
@@ -326,7 +345,9 @@ async function appendRun(
 
   // The update that would have carried the move to Today failed, so the claim
   // goes back rather than spending the one move on nothing.
-  if (escalating && !edited) releaseEscalation(from.report.job, run.cause);
+  if (escalating && !edited) {
+    releaseEscalation(from.report.job, run.cause);
+  }
   return edited;
 }
 
@@ -362,7 +383,9 @@ function encodeFindings(findings: Finding[]): string {
 
 function decodeFindings(latch: string): Finding[] {
   const lines = latch.split("\n");
-  if (lines[0] !== FINDINGS_LATCH) return [];
+  if (lines[0] !== FINDINGS_LATCH) {
+    return [];
+  }
 
   return lines.slice(1).flatMap((line) => {
     const [subject, verdict] = line.split("\t");
@@ -441,7 +464,9 @@ export async function reportFindings(report: FindingsReport): Promise<number> {
 
   // Nothing was filed, so the findings go back to the verdicts they had. Left
   // latched they would read as reported and stay quiet however long they stand.
-  if (filed !== 0) writeLatch(report.job, prior);
+  if (filed !== 0) {
+    writeLatch(report.job, prior);
+  }
   return filed;
 }
 

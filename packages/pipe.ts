@@ -9,9 +9,13 @@ export function writeAll(fd: number, text: string): void {
   const bytes = Buffer.from(text);
   let written = 0;
   try {
-    while (written < bytes.length) written += writeSync(fd, bytes, written);
+    while (written < bytes.length) {
+      written += writeSync(fd, bytes, written);
+    }
   } catch (error) {
-    if (isBrokenPipe(error)) return;
+    if (isBrokenPipe(error)) {
+      return;
+    }
     throw error;
   }
 }

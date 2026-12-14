@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { type Exec, output } from "#rex-project/exec";
+import { output } from "#rex-project/exec";
+import type { Exec } from "#rex-project/exec";
 
 export const Via = z.enum(["forward", "tailnet"]);
 export type Via = z.infer<typeof Via>;
@@ -16,15 +17,21 @@ const Clients = z.object({
 });
 
 export function chooseUrl(status: Status, remote: boolean, via: Via): string {
-  if (remote && via === "tailnet" && status.tailnet_url) return status.tailnet_url;
-  if (!status.url) throw new Error("the Plannotator Inbox reports no URL");
+  if (remote && via === "tailnet" && status.tailnet_url) {
+    return status.tailnet_url;
+  }
+  if (!status.url) {
+    throw new Error("the Plannotator Inbox reports no URL");
+  }
   return status.url;
 }
 
 // A client on this machine connects over the server's Unix socket.
 export function isRemote(clients: unknown, id: string): boolean {
   const client = Clients.parse(clients).clients.find((c) => c.client_id === id);
-  if (!client) throw new Error(`no Rex client ${id}`);
+  if (!client) {
+    throw new Error(`no Rex client ${id}`);
+  }
   return client.principal?.transport !== "unix";
 }
 
@@ -40,7 +47,9 @@ export async function readStatus(exec: Exec): Promise<Status> {
 
 export async function runningStatus(exec: Exec): Promise<Status> {
   const status = await readStatus(exec);
-  if (status.url) return status;
+  if (status.url) {
+    return status;
+  }
   await output(exec, ["plannotator", "inbox", "--background"]);
   return readStatus(exec);
 }

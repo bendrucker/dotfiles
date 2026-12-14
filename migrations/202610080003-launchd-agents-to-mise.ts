@@ -9,7 +9,8 @@ import { $ } from "bun";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "#gum";
-import { type Context, exists } from "#migrations/migration";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const platform = "darwin";
 
@@ -33,7 +34,9 @@ export async function up(context: Context): Promise<void> {
     await $`launchctl bootout ${target} 2> ${Bun.stderr}`.nothrow().quiet();
 
     const plist = join(context.home, "Library", "LaunchAgents", `${label}.plist`);
-    if (!exists(plist)) continue;
+    if (!exists(plist)) {
+      continue;
+    }
     rmSync(plist);
     await log("info", `retired ${label}`);
   }

@@ -4,7 +4,8 @@
 import { homedir } from "node:os";
 import { sep } from "node:path";
 import type { Project, Repo, Source } from "#rex-project/records";
-import { type SectionError, sourceLabel } from "#rex-project/sections";
+import { sourceLabel } from "#rex-project/sections";
+import type { SectionError } from "#rex-project/sections";
 import type { AgentEntry, Details, Listed, Owner, Sections } from "./details";
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
@@ -12,7 +13,9 @@ type Loose = Value | null | undefined | Loose[] | { [key: string]: Loose };
 
 /** Drop null, undefined, false, empty strings, empty arrays, and objects left empty. */
 export function prune(value: Loose): Value | undefined {
-  if (value === null || value === undefined || value === false || value === "") return undefined;
+  if (value === null || value === undefined || value === false || value === "") {
+    return undefined;
+  }
   if (Array.isArray(value)) {
     const items = value.flatMap((item) => {
       const kept = prune(item);
@@ -76,7 +79,9 @@ export function compactList(list: { projects: Listed[]; errors: string[] }, home
 }
 
 function agentPlace(pane: { session: string } | null, labels: Record<string, string>): string {
-  if (pane === null) return "background";
+  if (pane === null) {
+    return "background";
+  }
   return labels[pane.session] ?? pane.session;
 }
 
@@ -89,7 +94,9 @@ export interface Tab {
 /** The live session's tabs in Rex's order, each with the agents its panes show. */
 export function tabsOf(details: Details): Tab[] | undefined {
   const live = details.sections.session?.data;
-  if (live == null) return undefined;
+  if (live == null) {
+    return undefined;
+  }
   const agents = details.sections.agents?.data ?? [];
   return live.tabs.map((t) => ({
     id: t.id,

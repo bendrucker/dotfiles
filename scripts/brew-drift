@@ -194,7 +194,9 @@ export function run(args: string[]): Outcome {
   // Linux and in CI, at the cost of a machine with no brew being
   // indistinguishable from a machine that matches its Brewfile.
   const brew = Bun.which("brew", { PATH: process.env.PATH });
-  if (!brew) return { status: 0, stdout: "", stderr: "" };
+  if (!brew) {
+    return { status: 0, stdout: "", stderr: "" };
+  }
 
   const cleanup = cleanupListing(brew, root);
   // Trailing newlines do not count as output. The shell read this listing with
@@ -215,12 +217,18 @@ export function run(args: string[]): Outcome {
 function writeAll(fd: number, text: string): void {
   const bytes = Buffer.from(text);
   let written = 0;
-  while (written < bytes.length) written += writeSync(fd, bytes, written);
+  while (written < bytes.length) {
+    written += writeSync(fd, bytes, written);
+  }
 }
 
 if (import.meta.main) {
   const outcome = run(process.argv.slice(2));
-  if (outcome.stdout !== "") writeAll(1, outcome.stdout);
-  if (outcome.stderr !== "") writeAll(2, outcome.stderr);
+  if (outcome.stdout !== "") {
+    writeAll(1, outcome.stdout);
+  }
+  if (outcome.stderr !== "") {
+    writeAll(2, outcome.stderr);
+  }
   process.exit(outcome.status);
 }

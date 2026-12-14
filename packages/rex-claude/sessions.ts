@@ -1,7 +1,8 @@
 // The Claude sessions `claude agents` reports and the Rex panes that show them.
 
 import { z } from "zod";
-import { createExec, type Exec, messageOf, output } from "#rex-project/exec";
+import { createExec, messageOf, output } from "#rex-project/exec";
+import type { Exec } from "#rex-project/exec";
 
 const Agent = z.object({
   id: z.string().optional(),
@@ -46,9 +47,13 @@ export interface Pane {
 
 // The session this pane shows, either as its own process or through `claude attach`.
 export function showsAgent(pane: Pane, agent: Agent): boolean {
-  if (agent.pid !== undefined && pane.pid === agent.pid) return true;
+  if (agent.pid !== undefined && pane.pid === agent.pid) {
+    return true;
+  }
   const target = pane.args?.match(/^\S*claude attach (\S+)/)?.[1];
-  if (target === undefined) return false;
+  if (target === undefined) {
+    return false;
+  }
   return target === agent.id || target === agent.name || (agent.sessionId?.startsWith(target) ?? false);
 }
 
@@ -65,9 +70,15 @@ export function statusOf(agent: Agent): Status {
   if (agent.status === "waiting" || agent.state === "blocked") {
     return { group: "waiting", text: agent.waitingFor === undefined ? "needs input" : `needs input: ${agent.waitingFor}` };
   }
-  if (agent.state === "failed") return { group: "failed", text: "failed" };
-  if (agent.state === "working" || agent.status === "busy") return { group: "working", text: "working" };
-  if (agent.state === "done" || agent.state === "stopped") return { group: "done", text: agent.state };
+  if (agent.state === "failed") {
+    return { group: "failed", text: "failed" };
+  }
+  if (agent.state === "working" || agent.status === "busy") {
+    return { group: "working", text: "working" };
+  }
+  if (agent.state === "done" || agent.state === "stopped") {
+    return { group: "done", text: agent.state };
+  }
   return { group: "idle", text: "idle" };
 }
 
@@ -87,7 +98,9 @@ export async function listPanes(exec: Exec = defaultExec, errors?: string[]): Pr
   const perSession = await Promise.all(
     sessions.map(({ session_id, label }) =>
       sessionPanes(exec, session_id, label).catch((error: unknown) => {
-        if (errors === undefined) throw error;
+        if (errors === undefined) {
+          throw error;
+        }
         errors.push(`Rex session ${label}: ${messageOf(error)}`);
         return [];
       }),
@@ -110,12 +123,16 @@ async function sessionPanes(exec: Exec, session: string, label: string): Promise
 
 async function withArgs(exec: Exec, panes: Pane[]): Promise<Pane[]> {
   const pids = panes.flatMap((p) => (p.pid === undefined ? [] : [p.pid]));
-  if (pids.length === 0) return panes;
+  if (pids.length === 0) {
+    return panes;
+  }
   const result = await exec(["ps", "-o", "pid=,args=", "-p", pids.join(",")]).catch(() => undefined);
   const args = new Map<number, string>();
   for (const line of (result?.stdout ?? "").split("\n")) {
     const match = line.match(/^\s*(\d+)\s+(.*)$/);
-    if (match) args.set(Number(match[1]), match[2]);
+    if (match) {
+      args.set(Number(match[1]), match[2]);
+    }
   }
   return panes.map((p) => ({ ...p, args: p.pid === undefined ? undefined : args.get(p.pid) }));
 }

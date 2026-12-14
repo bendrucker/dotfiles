@@ -16,23 +16,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { approved, changes, closed, dismissed, ended, failed, live as liveLine } from "./messages";
 import { Client } from "./rex";
-import { reconcile, unanswered, type Event } from "./delivery";
+import { reconcile, unanswered } from "./delivery";
+import type { Event } from "./delivery";
 import { quoter } from "./quote";
 import type { Comment, Comments, Reviewer } from "./reviewer";
-import {
-  appendEvent,
-  load,
-  locked,
-  prune,
-  remove,
-  resetEvents,
-  resolve,
-  save,
-  statusPath,
-  writeStatus,
-  type Review,
-  type Status,
-} from "./state";
+import { appendEvent, load, locked, prune, remove, resetEvents, resolve, save, statusPath, writeStatus } from "./state";
+import type { Review, Status } from "./state";
 import { reviewer as hunk } from "./hunk";
 import { reviewer as tuicr } from "./tuicr";
 
@@ -58,13 +47,17 @@ class UsageError extends Error {
 
 function rexClient(): Client {
   const session = process.env.REX_SESSION;
-  if (!session) throw new UsageError("REX_SESSION is not set");
+  if (!session) {
+    throw new UsageError("REX_SESSION is not set");
+  }
   return new Client(session, WAIT_POLL_MS);
 }
 
 function find(block: string): Review {
   const review = resolve(block);
-  if (review === undefined) throw new Error(`no review is open for ${block}`);
+  if (review === undefined) {
+    throw new Error(`no review is open for ${block}`);
+  }
   return review;
 }
 
@@ -73,7 +66,9 @@ type Opening = Pick<Review, "cwd" | "mode" | "reviewer" | "base">;
 async function open(rex: Client, agent: string, opening: Opening): Promise<void> {
   try {
     const live = await rex.blocks();
-    if (live.has(agent)) prune(live);
+    if (live.has(agent)) {
+      prune(live);
+    }
   } catch {
     // rex unreachable: nothing to prune.
   }
@@ -121,7 +116,9 @@ async function finish(
   await end(review, outcome);
   // Closing the focused review returns focus to the pane before it, which can be one other than the agent.
   await rex.focus(review.agent);
-  if (review.review !== undefined) await rex.closeBlock(review.review);
+  if (review.review !== undefined) {
+    await rex.closeBlock(review.review);
+  }
 }
 
 // `run` may be killed once its pane closes, so the watcher's close line is
@@ -130,12 +127,16 @@ async function closeOut(rex: Client, review: Review, outcome: NonNullable<Review
   await end(review, outcome);
   await rex.submit(review.agent, message, SETTLE_WAIT_MS);
   await rex.focus(review.agent);
-  if (review.review !== undefined) await rex.closeBlock(review.review);
+  if (review.review !== undefined) {
+    await rex.closeBlock(review.review);
+  }
 }
 
 async function run(id: string): Promise<void> {
   const review = load(id);
-  if (review === undefined) throw new Error(`no review ${id}`);
+  if (review === undefined) {
+    throw new Error(`no review ${id}`);
+  }
   // The pane's REX_SESSION can be a name that resolves differently from the id `open` recorded.
   const rex = new Client(review.session, WAIT_POLL_MS);
   const reviewer = reviewers[review.reviewer];
@@ -145,7 +146,9 @@ async function run(id: string): Promise<void> {
   // oxlint-disable-next-line prefer-const -- assigned below once the child spawns, after `stream` captures it.
   let pid: number | undefined;
   const stream = serialized(async () => {
-    if (pid === undefined) return;
+    if (pid === undefined) {
+      return;
+    }
     try {
       const claimed = await claim(id, { strict: true, stream: true, pid });
       snapshot = { session: claimed.session, comments: claimed.comments };
@@ -156,11 +159,15 @@ async function run(id: string): Promise<void> {
   });
   // The reviewer signals a saved note, so it reaches the agent before the next tick.
   const wake = () => {
-    if (live && !done) void stream.call();
+    if (live && !done) {
+      void stream.call();
+    }
   };
   process.on("SIGUSR1", wake);
   process.on("SIGUSR2", () => {
-    if (live && !done) void toggleHold(id).then(stream.call);
+    if (live && !done) {
+      void toggleHold(id).then(stream.call);
+    }
   });
   const child = Bun.spawn(reviewer.command(review), {
     cwd: review.cwd,
@@ -185,15 +192,18 @@ async function run(id: string): Promise<void> {
   // `reply` runs apart from `run` and finds the reviewer by this pid.
   await locked(id, async () => {
     const current = load(id);
-    if (current !== undefined) save({ ...current, pid });
+    if (current !== undefined) {
+      save({ ...current, pid });
+    }
   });
   const exited = child.exited.finally(() => {
     done = true;
   });
   // oxlint-disable-next-line no-unmodified-loop-condition -- `exited` sets `done`.
   while ((live || reviewer.ephemeral) && !done) {
-    if (live) await stream.call();
-    else {
+    if (live) {
+      await stream.call();
+    } else {
       try {
         const known = snapshot?.session ?? load(id)?.reviewerSession;
         snapshot = await reviewer.comments({ ...review, pid }, known, snapshot !== undefined);
@@ -211,14 +221,18 @@ async function run(id: string): Promise<void> {
 // `exit` is the reviewer's status when it failed.
 async function settle(rex: Client, id: string, exit: "quit" | number, snapshot?: Comments, pid?: number): Promise<void> {
   const current = load(id);
-  if (current === undefined || current.outcome !== undefined) return;
+  if (current === undefined || current.outcome !== undefined) {
+    return;
+  }
   await (exit === "quit" ? quit(rex, id, snapshot, pid) : closeOut(rex, current, "failed", failed(exit)));
 }
 
 async function toggleHold(id: string): Promise<void> {
   await locked(id, async () => {
     const review = load(id);
-    if (review !== undefined) save({ ...review, held: !review.held });
+    if (review !== undefined) {
+      save({ ...review, held: !review.held });
+    }
   });
 }
 
@@ -276,7 +290,9 @@ async function quit(rex: Client, id: string, snapshot?: Comments, pid?: number):
     // Falls back to the stored review below.
   }
   const review = claimed?.review ?? load(id);
-  if (review === undefined || review.outcome !== undefined) return;
+  if (review === undefined || review.outcome !== undefined) {
+    return;
+  }
   const events = claimed?.events ?? [];
   const sent = new Set(events.flatMap((e) => (e.kind === "retracted" ? [] : [e.comment.id])));
   const answerable = claimed ? unanswered(claimed.comments, review.delivered) : review.delivered.map((d) => d.id);
@@ -308,7 +324,9 @@ async function quote(reviewer: Reviewer, review: Review, session: string, events
     lines = quoter(review.cwd, patches);
   }
   for (const event of events) {
-    if (event.kind === "retracted") continue;
+    if (event.kind === "retracted") {
+      continue;
+    }
     event.quote = lines?.(event.comment);
   }
 }
@@ -323,26 +341,40 @@ async function claim(
 ): Promise<Claimed> {
   return locked(id, async () => {
     const review = load(id);
-    if (review === undefined) throw new Error(`review ${id} closed`);
+    if (review === undefined) {
+      throw new Error(`review ${id} closed`);
+    }
     const reviewer = reviewers[review.reviewer];
     let read: Comments;
     try {
-      if (review.review !== undefined) await reviewer.flush(review.review);
+      if (review.review !== undefined) {
+        await reviewer.flush(review.review);
+      }
       read = await reviewer.comments({ ...review, pid: options.pid }, review.reviewerSession ?? options.fallback?.session, options.strict);
     } catch (error) {
-      if (options.fallback === undefined) throw error;
+      if (options.fallback === undefined) {
+        throw error;
+      }
       read = options.fallback;
     }
     const { events, delivered } = reconcile(read.comments, review.delivered, read.session === review.reviewerSession);
     if (options.stream && review.held) {
       const next = { ...review, reviewerSession: read.session };
-      if (JSON.stringify(next) !== JSON.stringify(review)) save(next);
+      if (JSON.stringify(next) !== JSON.stringify(review)) {
+        save(next);
+      }
       return { review: next, events: [], session: read.session, comments: read.comments, pending: events.length };
     }
     await quote(reviewer, review, read.session, events);
     const next = { ...review, reviewerSession: read.session, delivered };
-    if (JSON.stringify(next) !== JSON.stringify(review)) save(next);
-    if (options.stream) for (const event of events) appendEvent(review.agent, liveLine(event));
+    if (JSON.stringify(next) !== JSON.stringify(review)) {
+      save(next);
+    }
+    if (options.stream) {
+      for (const event of events) {
+        appendEvent(review.agent, liveLine(event));
+      }
+    }
     return { review: next, events, session: read.session, comments: read.comments, pending: 0 };
   });
 }
@@ -351,7 +383,9 @@ async function send(rex: Client, block: string): Promise<void> {
   const { id, agent } = find(block);
   await rex.unblocked(agent, SUBMIT_WAIT_MS);
   const { review, events } = await claim(id);
-  if (events.length === 0) throw new Error("no new comments to send. Approve or dismiss the review instead.");
+  if (events.length === 0) {
+    throw new Error("no new comments to send. Approve or dismiss the review instead.");
+  }
   await rex.submit(review.agent, changes(events), SUBMIT_WAIT_MS);
   await rex.focus(review.agent);
   console.log(review.id);
@@ -359,7 +393,9 @@ async function send(rex: Client, block: string): Promise<void> {
 
 async function claimLines(block: string): Promise<void> {
   const { events } = await claim(find(block).id);
-  for (const event of events) console.log(liveLine(event));
+  for (const event of events) {
+    console.log(liveLine(event));
+  }
 }
 
 async function approve(rex: Client, block: string): Promise<void> {
@@ -370,7 +406,9 @@ async function approve(rex: Client, block: string): Promise<void> {
     claimed = await claim(id);
   } catch (error) {
     const review = load(id);
-    if (review === undefined) throw new Error(`review ${id} closed`, { cause: error });
+    if (review === undefined) {
+      throw new Error(`review ${id} closed`, { cause: error });
+    }
     const reason = error instanceof Error ? error.message : String(error);
     return finish(rex, review, "approved", `${approved()} (Unsent comments couldn't be read: ${reason})`);
   }
@@ -393,12 +431,17 @@ async function agentDone(rex: Client, review: Review): Promise<boolean> {
       failures = 0;
     } catch {
       // oxlint-disable-next-line no-useless-assignment -- the count carries into the next iteration.
-      if (++failures >= 10) return false;
+      if (++failures >= 10) {
+        return false;
+      }
       state = "unknown";
     }
     // A permission prompt reads as blocked, and the turn isn't over.
-    if (state === "working" || state === "blocked") working = true;
-    else if (working || Date.now() - started > WAIT_START_MS) return true;
+    if (state === "working" || state === "blocked") {
+      working = true;
+    } else if (working || Date.now() - started > WAIT_START_MS) {
+      return true;
+    }
     await rex.statusChange(review.agent, working ? Infinity : WAIT_START_MS - (Date.now() - started));
   }
   return false;
@@ -407,9 +450,13 @@ async function agentDone(rex: Client, review: Review): Promise<boolean> {
 async function wait(rex: Client, id: string): Promise<void> {
   const review = load(id);
   // A live review's agent answers each note as it lands, so focus stays put.
-  if (review === undefined || review.mode === "live" || !(await agentDone(rex, review))) return;
+  if (review === undefined || review.mode === "live" || !(await agentDone(rex, review))) {
+    return;
+  }
   const current = load(id);
-  if (current?.review === undefined) return;
+  if (current?.review === undefined) {
+    return;
+  }
   await reviewers[current.reviewer].reload(current.review);
   await rex.focus(current.review);
 }
@@ -419,7 +466,9 @@ async function reply(block: string, id: string, text: string): Promise<void> {
   const reviewer = reviewers[review.reviewer];
   const { session, comments } = await reviewer.comments(review, review.reviewerSession);
   const comment = comments.find((c) => c.id === id);
-  if (comment === undefined) throw new Error(`no comment ${id} in this review`);
+  if (comment === undefined) {
+    throw new Error(`no comment ${id} in this review`);
+  }
   await reviewer.reply(review, session, comment, text);
 }
 
@@ -434,12 +483,18 @@ async function main(argv: string[]): Promise<void> {
     },
   });
   const [command, target, ...rest] = positionals;
-  if (target === undefined) throw new UsageError("missing argument");
+  if (target === undefined) {
+    throw new UsageError("missing argument");
+  }
   // A review's split has no REX_SESSION, so only the commands that need one read it.
   switch (command) {
     case "open":
-      if (values.cwd === undefined) throw new UsageError("open needs --cwd");
-      if (values.mode !== "live" && values.mode !== "batch") throw new UsageError("--mode is live or batch");
+      if (values.cwd === undefined) {
+        throw new UsageError("open needs --cwd");
+      }
+      if (values.mode !== "live" && values.mode !== "batch") {
+        throw new UsageError("--mode is live or batch");
+      }
       return open(rexClient(), target, {
         cwd: values.cwd,
         mode: values.mode,
@@ -459,7 +514,9 @@ async function main(argv: string[]): Promise<void> {
     case "wait":
       return wait(rexClient(), target);
     case "reply":
-      if (rest.length !== 2) throw new UsageError("reply needs COMMENT_ID and TEXT");
+      if (rest.length !== 2) {
+        throw new UsageError("reply needs COMMENT_ID and TEXT");
+      }
       return reply(target, rest[0], rest[1]);
     default:
       throw new UsageError(`unknown command ${command ?? ""}`);
