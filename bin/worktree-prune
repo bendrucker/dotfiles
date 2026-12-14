@@ -103,7 +103,9 @@ export interface Finding {
 export function parseFinding(line: string): Finding | undefined {
   const fields = line.split("\t");
   const branch = fields[1] ?? "";
-  if (branch === "") return undefined;
+  if (branch === "") {
+    return undefined;
+  }
   return {
     repo: fields[0] ?? "",
     branch,
@@ -125,7 +127,9 @@ export interface Orphan {
 export function parseOrphan(line: string): Orphan | undefined {
   const fields = line.split("\t");
   const verdict = fields[1] ?? "";
-  if (verdict === "") return undefined;
+  if (verdict === "") {
+    return undefined;
+  }
   return {
     repo: fields[0] ?? "",
     verdict,
@@ -156,7 +160,9 @@ export function findingsTable(findings: Finding[]): string {
 function columns(rows: string[][]): string {
   const widths: number[] = [];
   for (const row of rows) {
-    for (const [index, cell] of row.entries()) widths[index] = Math.max(widths[index] ?? 0, cell.length);
+    for (const [index, cell] of row.entries()) {
+      widths[index] = Math.max(widths[index] ?? 0, cell.length);
+    }
   }
   return rows
     .map((row) =>
@@ -234,7 +240,9 @@ function dotfilesHome(): string {
 
 async function revisionOf(repo: string): Promise<string> {
   const rev = await $`git -C ${repo} rev-parse --short HEAD < /dev/null`.nothrow().quiet();
-  if (rev.exitCode !== 0) return "unknown";
+  if (rev.exitCode !== 0) {
+    return "unknown";
+  }
   return rev.stdout.toString().replace(/\n+$/, "") || "unknown";
 }
 
@@ -283,7 +291,9 @@ async function sweepOrphans(wtAll: string, revision: string): Promise<number> {
   const sweep = await runSweep(wtAll);
   // Echoed rather than only parsed. These rows are the whole record of what the
   // sweep deleted, and /tmp/worktree-prune.log is where it is kept.
-  if (sweep.stdout !== "") writeAll(1, stripCsi(sweep.stdout));
+  if (sweep.stdout !== "") {
+    writeAll(1, stripCsi(sweep.stdout));
+  }
 
   // A nonzero status means repos failed outright, so their roots were never
   // swept. Reported on its own, because a repo nothing looked at is the blind
@@ -310,7 +320,9 @@ async function sweepOrphans(wtAll: string, revision: string): Promise<number> {
     .map(parseOrphan)
     .filter((orphan): orphan is Orphan => orphan !== undefined);
   const stuck = orphans.filter((orphan) => orphan.verdict === FAILED);
-  if (stuck.length > 0) await log("warn", `${stuck.length} orphaned worktrees could not be removed`);
+  if (stuck.length > 0) {
+    await log("warn", `${stuck.length} orphaned worktrees could not be removed`);
+  }
 
   // Latched one path at a time, so a husk nobody has cleared by hand stays quiet
   // while the rest of the set churns around it.
@@ -449,4 +461,6 @@ function refused(...statuses: number[]): number {
   return statuses.find((status) => status !== 0) ?? 0;
 }
 
-if (import.meta.main) process.exit(await main());
+if (import.meta.main) {
+  process.exit(await main());
+}

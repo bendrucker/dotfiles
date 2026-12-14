@@ -13,16 +13,16 @@ describe("stripControl", () => {
   test("removes OSC shell-integration codes and their BEL terminator", () => {
     const cleaned = stripControl(fixture);
     expect(cleaned).not.toContain("1337");
-    expect(cleaned).not.toContain("\x1b");
-    expect(cleaned).not.toContain("\x07");
+    expect(cleaned).not.toContain("\u001b");
+    expect(cleaned).not.toContain("\u0007");
   });
 
   test("removes CSI SGR color codes", () => {
-    expect(stripControl("\x1b[1;32mgreen\x1b[0m")).toBe("green");
+    expect(stripControl("\u001b[1;32mgreen\u001b[0m")).toBe("green");
   });
 
   test("removes non-color CSI (bracketed paste, cursor query)", () => {
-    expect(stripControl("\x1b[?2004ha\x1b[?2004l\x1b[6nb")).toBe("ab");
+    expect(stripControl("\u001b[?2004ha\u001b[?2004l\u001b[6nb")).toBe("ab");
   });
 });
 
@@ -61,7 +61,7 @@ describe("parse", () => {
 
   test("keeps the call graph as escape-free drill-down text", () => {
     expect(profile.callGraph).toContain("set_prompt");
-    expect(profile.callGraph).not.toContain("\x1b");
+    expect(profile.callGraph).not.toContain("\u001b");
     expect(profile.callGraph).not.toContain("1337");
   });
 

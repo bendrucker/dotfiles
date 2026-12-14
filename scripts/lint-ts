@@ -67,7 +67,9 @@ export function isBunScript(name: string, firstLine: string): boolean {
 async function readsAsBunScript(root: string, path: string): Promise<boolean> {
   // A submodule is listed by its gitlink path, which stats as a directory,
   // and a symlink whose target is gone stats as nothing at all.
-  if (!statSync(join(root, path), { throwIfNoEntry: false })?.isFile()) return false;
+  if (!statSync(join(root, path), { throwIfNoEntry: false })?.isFile()) {
+    return false;
+  }
   const head = await Bun.file(join(root, path)).slice(0, 200).text();
   return isBunScript(path, head.split("\n")[0] ?? "");
 }
@@ -101,7 +103,9 @@ function within(root: string, path: string): string | undefined {
 // skip it, so a named path goes through only when git lists it as tracked or as
 // untracked and not ignored. Outside a checkout there is nothing to filter by.
 function listed(root: string, paths: string[]): Set<string> {
-  if (paths.length === 0) return new Set();
+  if (paths.length === 0) {
+    return new Set();
+  }
   const run = Bun.spawnSync({
     cmd: ["git", "--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...paths],
     cwd: root,
@@ -110,7 +114,9 @@ function listed(root: string, paths: string[]): Set<string> {
     stdout: "pipe",
     stderr: "ignore",
   });
-  if (run.exitCode !== 0) return new Set(paths);
+  if (run.exitCode !== 0) {
+    return new Set(paths);
+  }
   return new Set(run.stdout.toString().split("\0").filter(Boolean));
 }
 
@@ -124,9 +130,15 @@ export async function select(root: string, paths: string[]): Promise<Selection |
   const named: string[] = [];
   for (const path of paths) {
     const relativePath = within(root, path);
-    if (relativePath === undefined || outside(relativePath)) continue;
-    if (relativePath === CONFIG) return undefined;
-    if (LINTABLE.test(relativePath) || extname(relativePath) === "") named.push(relativePath);
+    if (relativePath === undefined || outside(relativePath)) {
+      continue;
+    }
+    if (relativePath === CONFIG) {
+      return undefined;
+    }
+    if (LINTABLE.test(relativePath) || extname(relativePath) === "") {
+      named.push(relativePath);
+    }
   }
 
   const visible = listed(root, named);
@@ -134,8 +146,12 @@ export async function select(root: string, paths: string[]): Promise<Selection |
   for (const path of named.filter((file) => visible.has(file))) {
     // git still lists a tracked file that was deleted, and oxlint fails on it.
     if (LINTABLE.test(path)) {
-      if (statSync(join(root, path), { throwIfNoEntry: false })?.isFile()) selection.files.push(path);
-    } else if (await readsAsBunScript(root, path)) selection.scripts.push(path);
+      if (statSync(join(root, path), { throwIfNoEntry: false })?.isFile()) {
+        selection.files.push(path);
+      }
+    } else if (await readsAsBunScript(root, path)) {
+      selection.scripts.push(path);
+    }
   }
   return selection;
 }
@@ -149,12 +165,16 @@ export async function bunScripts(root: string): Promise<string[]> {
     stdout: "pipe",
     stderr: "inherit",
   });
-  if (listing.exitCode !== 0) throw new Error(`git ls-files could not read ${root}`);
+  if (listing.exitCode !== 0) {
+    throw new Error(`git ls-files could not read ${root}`);
+  }
 
   const paths = listing.stdout.toString().split("\0").filter(Boolean);
   const found: string[] = [];
   for (const path of paths) {
-    if (extname(path) === "" && (await readsAsBunScript(root, path))) found.push(path);
+    if (extname(path) === "" && (await readsAsBunScript(root, path))) {
+      found.push(path);
+    }
   }
   return found.toSorted();
 }
@@ -198,9 +218,13 @@ export function link(root: string, dir: string, scripts: string[]): void {
 // `file=` field of a github annotation, so one substitution per script covers
 // all of them.
 export function rewrite(output: string, mirror?: Mirror): string {
-  if (mirror === undefined) return output;
+  if (mirror === undefined) {
+    return output;
+  }
   let text = output;
-  for (const script of mirror.scripts) text = text.replaceAll(mirrorPath(mirror.dir, script), script);
+  for (const script of mirror.scripts) {
+    text = text.replaceAll(mirrorPath(mirror.dir, script), script);
+  }
   return text;
 }
 
@@ -251,7 +275,9 @@ function pinned(root: string): boolean {
 // bun install checks the registry on every call, at up to a second and a half,
 // so it runs only when the installed oxlint is not the pinned one.
 function install(root: string, write: Write): boolean {
-  if (pinned(root)) return true;
+  if (pinned(root)) {
+    return true;
+  }
   const run = Bun.spawnSync({
     cmd: [process.execPath, "install", "--frozen-lockfile"],
     cwd: root,
@@ -260,7 +286,9 @@ function install(root: string, write: Write): boolean {
     stdout: "pipe",
     stderr: "pipe",
   });
-  if (run.exitCode === 0) return true;
+  if (run.exitCode === 0) {
+    return true;
+  }
   write("stderr", `bun install failed\n${run.stdout}${run.stderr}`);
   return false;
 }
@@ -269,8 +297,12 @@ export async function lint(root: string, flags: string[], write: Write, options:
   const separator = flags.indexOf("--");
   const rest = separator === -1 ? flags : flags.slice(0, separator);
   const selection = separator === -1 ? undefined : await select(root, flags.slice(separator + 1));
-  if (selection?.files.length === 0 && selection.scripts.length === 0) return 0;
-  if (options.install && !install(root, write)) return 1;
+  if (selection?.files.length === 0 && selection.scripts.length === 0) {
+    return 0;
+  }
+  if (options.install && !install(root, write)) {
+    return 1;
+  }
 
   const bin = oxlintBin(root);
   const scripts = selection?.scripts ?? (await bunScripts(root));
@@ -282,7 +314,9 @@ export async function lint(root: string, flags: string[], write: Write, options:
   // names every violation rather than one pass worth at a time.
   const targets = selection === undefined ? [`--ignore-pattern=${MIRROR}/**`] : selection.files;
   const repo = selection?.files.length === 0 ? 0 : oxlint(bin, root, [...rest, ...targets], write);
-  if (scripts.length === 0) return repo === 0 ? 0 : 1;
+  if (scripts.length === 0) {
+    return repo === 0 ? 0 : 1;
+  }
 
   try {
     link(root, dir, scripts);
@@ -305,4 +339,6 @@ async function main(args: string[]): Promise<number> {
   return lint(root, flags, (stream, text) => process[stream].write(text));
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+if (import.meta.main) {
+  process.exit(await main(process.argv.slice(2)));
+}

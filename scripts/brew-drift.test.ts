@@ -2,16 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import {
-  brewfileEntry,
-  cleanupListing,
-  type Entry,
-  NO_OUTPUT_DIAGNOSTIC,
-  type Outcome,
-  parseCleanupListing,
-  report,
-  run,
-} from "./brew-drift";
+import { brewfileEntry, cleanupListing, NO_OUTPUT_DIAGNOSTIC, parseCleanupListing, report, run } from "./brew-drift";
+import type { Entry, Outcome } from "./brew-drift";
 
 const CACHE_LISTING = [
   "Would `brew cleanup`:",
@@ -301,8 +293,11 @@ describe("run", () => {
       expected: { status: 0, stdout: "", stderr: "" },
     },
   ])("$name", ({ brew, expected }) => {
-    if (brew === undefined) removeBrewFromPath();
-    else stubBrew(brew);
+    if (brew === undefined) {
+      removeBrewFromPath();
+    } else {
+      stubBrew(brew);
+    }
 
     expect(run([root])).toEqual(expected);
   });

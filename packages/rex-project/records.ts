@@ -4,7 +4,8 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { z } from "zod";
-import { type Host, slugHost } from "#forges";
+import { slugHost } from "#forges";
+import type { Host } from "#forges";
 
 const Source = z.discriminatedUnion("provider", [
   z.object({
@@ -82,7 +83,9 @@ export function defaultRecordsFile(): string {
 }
 
 export function expandHome(path: string, home: string): string {
-  if (path === "~") return home;
+  if (path === "~") {
+    return home;
+  }
   return path.startsWith("~/") ? join(home, path.slice(2)) : path;
 }
 
@@ -100,20 +103,26 @@ function isPathRef(ref: string): boolean {
 
 /** A `repos` entry with what can be known without running anything: a slug's host and its checkout under $PROJECTS. */
 export function repoFromRef(ref: string, env: Environment): Repo {
-  if (isPathRef(ref)) return { ref, path: canonical(expandHome(ref, env.home)) };
+  if (isPathRef(ref)) {
+    return { ref, path: canonical(expandHome(ref, env.home)) };
+  }
   const forge = qualifiedForge(ref);
   const checkout = join(env.projects, forge.slug);
-  return { ref, ...forge, ...(existsSync(checkout) ? { path: canonical(checkout) } : {}) };
+  return { ref, ...forge, ...(existsSync(checkout) ? { path: canonical(checkout) } : null) };
 }
 
 // A first segment with a dot is a hostname: github.com is GitHub and any other
 // host is GitLab, which names a two-segment GitLab project or a self-hosted one.
 function qualifiedForge(ref: string): { slug: string; host: Host; hostname?: string } {
   const [first, ...rest] = ref.split("/");
-  if (!first.includes(".") || rest.length < 2) return { slug: ref, host: slugHost(ref) };
+  if (!first.includes(".") || rest.length < 2) {
+    return { slug: ref, host: slugHost(ref) };
+  }
   const slug = rest.join("/");
-  if (first === "github.com") return { slug, host: "github" };
-  return { slug, host: "gitlab", ...(first === "gitlab.com" ? {} : { hostname: first }) };
+  if (first === "github.com") {
+    return { slug, host: "github" };
+  }
+  return { slug, host: "gitlab", ...(first === "gitlab.com" ? null : { hostname: first }) };
 }
 
 function describeIssues(error: z.ZodError): string {
@@ -121,7 +130,9 @@ function describeIssues(error: z.ZodError): string {
 }
 
 function reasonOf(error: unknown): string {
-  if (error instanceof z.ZodError) return describeIssues(error);
+  if (error instanceof z.ZodError) {
+    return describeIssues(error);
+  }
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -155,9 +166,9 @@ export function parseRecords(text: string, env: Environment): Records {
     seen.add(name);
     projects.push({
       name,
-      ...(description === undefined ? {} : { description }),
-      ...(path === undefined ? {} : { path: canonical(expandHome(path, env.home)) }),
-      ...(order === undefined ? {} : { order }),
+      ...(description === undefined ? null : { description }),
+      ...(path === undefined ? null : { path: canonical(expandHome(path, env.home)) }),
+      ...(order === undefined ? null : { order }),
       repos: repos.map((ref) => repoFromRef(ref, env)),
       sources: source,
     });
@@ -167,7 +178,9 @@ export function parseRecords(text: string, env: Environment): Records {
 
 export async function loadRecords(file: string, env: Environment): Promise<Records> {
   const handle = Bun.file(file);
-  if (!(await handle.exists())) return { projects: [], errors: [] };
+  if (!(await handle.exists())) {
+    return { projects: [], errors: [] };
+  }
   return parseRecords(await handle.text(), env);
 }
 
@@ -185,14 +198,18 @@ function within(dir: string, parent: string): boolean {
 }
 
 function repoMatches(repo: Repo, at: Location): boolean {
-  if (repo.path !== undefined && (repo.path === at.root || within(at.dir, repo.path))) return true;
+  if (repo.path !== undefined && (repo.path === at.root || within(at.dir, repo.path))) {
+    return true;
+  }
   return repo.slug !== undefined && at.slug !== undefined && repo.slug.toLowerCase() === at.slug.toLowerCase();
 }
 
 /** The first project whose repos hold a location, else the one with the deepest `path` containing it. */
 export function ownerOf(projects: readonly Project[], at: Location): { project: Project; match: Match } | undefined {
   const byRepo = projects.find((p) => p.repos.some((repo) => repoMatches(repo, at)));
-  if (byRepo !== undefined) return { project: byRepo, match: "repo" };
+  if (byRepo !== undefined) {
+    return { project: byRepo, match: "repo" };
+  }
   const byPath = projects
     .filter((p) => p.path !== undefined && within(at.dir, p.path))
     .toSorted((a, b) => (b.path?.length ?? 0) - (a.path?.length ?? 0))[0];

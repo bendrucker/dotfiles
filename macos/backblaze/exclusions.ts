@@ -28,7 +28,9 @@ const CLOSE = "</bzexclusions>";
 export function rulesFrom(document: string): string {
   const open = OPEN.exec(document);
   const close = document.lastIndexOf(CLOSE);
-  if (!open || close < open.index) throw new Error("no <bzexclusions> root");
+  if (!open || close < open.index) {
+    throw new Error("no <bzexclusions> root");
+  }
   return document.slice(open.index + open[0].length, close).trim();
 }
 
@@ -47,17 +49,23 @@ export function merge(contents: string, rules: string): string {
 
   if (begin === -1 && end === -1) {
     const close = contents.lastIndexOf(CLOSE);
-    if (close === -1) throw new Error(`no ${CLOSE} to insert before`);
+    if (close === -1) {
+      throw new Error(`no ${CLOSE} to insert before`);
+    }
     return contents.slice(0, close) + block(rules) + contents.slice(close);
   }
 
   // One marker without the other, or a pair out of order, means something else
   // has edited the block. Replacing a guessed span could cut Backblaze's own
   // rules, so this stops and leaves the file as it is.
-  if (begin === -1 || end === -1 || end < begin) throw new Error("managed block markers are unbalanced");
+  if (begin === -1 || end === -1 || end < begin) {
+    throw new Error("managed block markers are unbalanced");
+  }
 
   let after = contents.indexOf("-->", end) + "-->".length;
-  if (contents[after] === "\n") after++;
+  if (contents[after] === "\n") {
+    after++;
+  }
   return contents.slice(0, begin) + block(rules) + contents.slice(after);
 }
 
@@ -69,12 +77,16 @@ function fail(path: string, error: unknown): number {
 function main(): number {
   // A CI runner has no Backblaze, and a runner that someday did is not a
   // machine whose backups this should change.
-  if (process.env.CI) return 0;
+  if (process.env.CI) {
+    return 0;
+  }
 
   const file = process.env.BACKBLAZE_EXCLUDE_RULES || DEFAULT_RULES_FILE;
   // Backblaze creates the file, and recreates it after a deletion, so its
   // absence means Backblaze is not installed here.
-  if (!existsSync(file)) return 0;
+  if (!existsSync(file)) {
+    return 0;
+  }
 
   let rules: string;
   try {
@@ -86,7 +98,9 @@ function main(): number {
   try {
     const contents = readFileSync(file, "utf8");
     const merged = merge(contents, rules);
-    if (merged === contents) return 0;
+    if (merged === contents) {
+      return 0;
+    }
 
     // Written in place rather than renamed over. The file is root:wheel 0666 in
     // a directory only root can write, so a rename would need privileges this
@@ -100,4 +114,6 @@ function main(): number {
   return 0;
 }
 
-if (import.meta.main) process.exit(main());
+if (import.meta.main) {
+  process.exit(main());
+}

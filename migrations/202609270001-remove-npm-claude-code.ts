@@ -10,14 +10,17 @@
 import { $ } from "bun";
 import { join } from "node:path";
 import { log } from "#gum";
-import { type Context, contains, exists, isEmpty, linkTarget, nodeInstalls, removeTree } from "#migrations/migration";
+import { contains, exists, isEmpty, linkTarget, nodeInstalls, removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 // The cask is macOS-only. On Linux an npm install may be the only `claude`.
 export const platform = "darwin";
 
 export async function up(context: Context): Promise<void> {
   const mise = join(context.data, "mise");
-  for (const install of nodeInstalls(context)) await removePackage(context, install);
+  for (const install of nodeInstalls(context)) {
+    await removePackage(context, install);
+  }
   await reshim(context, mise);
 }
 
@@ -30,20 +33,28 @@ async function removePackage(context: Context, install: string): Promise<void> {
   // Only the link npm made. A `claude` pointing anywhere else is someone's own.
   const bin = join(install, "bin", "claude");
   const target = linkTarget(bin);
-  if (target !== undefined && contains(pkg, target)) await removeTree(context, bin);
+  if (target !== undefined && contains(pkg, target)) {
+    await removeTree(context, bin);
+  }
 
   await removeTree(context, pkg);
-  if (isEmpty(scope)) await removeTree(context, scope);
+  if (isEmpty(scope)) {
+    await removeTree(context, scope);
+  }
 }
 
 // Keyed on the shim rather than on having removed something, so a reshim that
 // fails tonight is retried after the package is already gone. When no other
 // install provides `claude`, reshim deletes the shim.
 async function reshim(context: Context, mise: string): Promise<void> {
-  if (!exists(join(mise, "shims", "claude"))) return;
+  if (!exists(join(mise, "shims", "claude"))) {
+    return;
+  }
 
   const bin = Bun.which("mise", { PATH: process.env.PATH });
-  if (bin === null) return;
+  if (bin === null) {
+    return;
+  }
 
   await log("info", "reshimming mise");
   if ((await $`${bin} reshim < /dev/null`.nothrow()).exitCode !== 0) {

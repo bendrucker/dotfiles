@@ -76,7 +76,9 @@ export function parse(raw: string): Profile {
     if (!started && (SEPARATOR.test(line) || line.trim() === "")) {
       continue; // skip the header underline / leading blanks
     }
-    if (started) break; // first non-row line after the flat table ends it
+    if (started) {
+      break;
+    } // first non-row line after the flat table ends it
   }
 
   const callGraph = lines
@@ -184,7 +186,9 @@ export function renderTerminal(profile: Profile, top = 8): string {
       .trimEnd();
 
   const lines = [format(headers), format(widths.map((w) => "─".repeat(w)))];
-  for (const cells of table) lines.push(format(cells));
+  for (const cells of table) {
+    lines.push(format(cells));
+  }
   return lines.join("\n");
 }
 

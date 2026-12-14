@@ -6,6 +6,7 @@
 
 import { $ } from "bun";
 import { log } from "#gum";
+import type { JsonObject } from "#json";
 
 export type Bucket = "mine" | "review";
 
@@ -42,15 +43,22 @@ export function parseOptions(args: string[]): Parse {
   let index = 0;
   for (; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg === "--mine") review = false;
-    else if (arg === "--review") mine = false;
-    else if (arg === "-h" || arg === "--help") return { ok: false, message: "" };
-    else break;
+    if (arg === "--mine") {
+      review = false;
+    } else if (arg === "--review") {
+      mine = false;
+    } else if (arg === "-h" || arg === "--help") {
+      return { ok: false, message: "" };
+    } else {
+      break;
+    }
   }
 
   // The shell took each flag as turning the other bucket off, so passing both
   // searched neither and reported "none open" against a forge it never asked.
-  if (!mine && !review) return { ok: false, message: "--mine and --review select opposite halves" };
+  if (!mine && !review) {
+    return { ok: false, message: "--mine and --review select opposite halves" };
+  }
 
   return { ok: true, options: { mine, review, rest: args.slice(index) } };
 }
@@ -60,7 +68,9 @@ export function parseOptions(args: string[]): Parse {
 export function ordered(requests: Request[]): Request[] {
   const seen = new Map<string, Request>();
   for (const request of requests) {
-    if (!seen.has(request.url)) seen.set(request.url, request);
+    if (!seen.has(request.url)) {
+      seen.set(request.url, request);
+    }
   }
 
   return [...seen.values()].toSorted(
@@ -150,11 +160,13 @@ export function missingTool(tools: string[]): string | undefined {
 // error would quietly show half of what is waiting on you.
 export async function capture(cmd: string[]): Promise<string | undefined> {
   const run = await $`${cmd} < /dev/null`.nothrow().quiet();
-  if (run.exitCode !== 0) return undefined;
+  if (run.exitCode !== 0) {
+    return undefined;
+  }
   return run.stdout.toString().replace(/\n+$/, "");
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

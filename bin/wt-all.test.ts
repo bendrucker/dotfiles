@@ -10,21 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  archivedIn,
-  countsIn,
-  discover,
-  display,
-  failureBlock,
-  frame,
-  jobs,
-  projectsRoot,
-  pruneTable,
-  type Result,
-  roots,
-  rowsFor,
-  summarize,
-} from "./wt-all";
+import { archivedIn, countsIn, discover, display, failureBlock, frame, jobs, projectsRoot, pruneTable, roots, rowsFor, summarize } from "./wt-all";
+import type { Result } from "./wt-all";
 
 // Answers for one repo come from files named after it, so a case scripts each
 // repo's output, diagnostics, and status independently. A missing file is the
@@ -124,8 +111,12 @@ interface Answer {
 
 function repo(name: string, answer: Answer = {}): void {
   mkdirSync(join(root, name, ".git"), { recursive: true });
-  if (answer.stdout !== undefined) writeFileSync(join(answers, `${name}.out`), answer.stdout);
-  if (answer.stderr !== undefined) writeFileSync(join(answers, `${name}.err`), answer.stderr);
+  if (answer.stdout !== undefined) {
+    writeFileSync(join(answers, `${name}.out`), answer.stdout);
+  }
+  if (answer.stderr !== undefined) {
+    writeFileSync(join(answers, `${name}.err`), answer.stderr);
+  }
   if (answer.status !== undefined) {
     writeFileSync(join(answers, `${name}.rc`), String(answer.status));
   }
@@ -154,22 +145,29 @@ function run(args: string[], extra: Record<string, string> = {}): Outcome {
 
 function log(name: "WT_LOG" | "WT_ENV_LOG" | "GUM_LOG"): string[] {
   const file = variables[name] as string;
-  if (!existsSync(file)) return [];
+  if (!existsSync(file)) {
+    return [];
+  }
   return readFileSync(file, "utf8").split("\n").filter((line) => line !== "").toSorted();
 }
 
 // Assigning undefined to process.env stores the string "undefined", so a
 // variable that was unset has to be removed rather than written back.
 function restore(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
 }
 
 describe("roots", () => {
   const saved = { ...process.env };
 
   afterEach(() => {
-    for (const name of ["WT_ALL_ROOT", "PROJECTS", "HOME"]) restore(name, saved[name]);
+    for (const name of ["WT_ALL_ROOT", "PROJECTS", "HOME"]) {
+      restore(name, saved[name]);
+    }
   });
 
   test("splits $WT_ALL_ROOT on colons the way $PATH is written", () => {
@@ -219,7 +217,9 @@ describe("jobs", () => {
 
 describe("discover", () => {
   function tree(...paths: string[]): void {
-    for (const dir of paths) mkdirSync(join(root, dir), { recursive: true });
+    for (const dir of paths) {
+      mkdirSync(join(root, dir), { recursive: true });
+    }
   }
 
   test("finds a repo by the .git directory it holds", () => {

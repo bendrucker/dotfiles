@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { sandbox, type Sandbox } from "#harness";
-import { type Environment, type Location, ownerOf, parseRecords, type Project, repoFromRef } from "#rex-project/records";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import { ownerOf, parseRecords, repoFromRef } from "#rex-project/records";
+import type { Environment, Location, Project } from "#rex-project/records";
+import type { Json } from "#json";
 
 let box: Sandbox;
 let root: string;
@@ -17,7 +20,7 @@ beforeEach(() => {
 
 afterEach(() => box.remove());
 
-function scrub(value: unknown): unknown {
+function scrub(value: unknown): Json {
   return JSON.parse(JSON.stringify(value).replaceAll(root, "<box>"));
 }
 
@@ -91,7 +94,9 @@ describe("repoFromRef", () => {
     { name: "a home-relative path", ref: "~/elsewhere" },
     { name: "an absolute path", ref: "/opt/repo" },
   ])("$name", ({ ref, checkout }) => {
-    if (checkout) box.mkdir(...checkout);
+    if (checkout) {
+      box.mkdir(...checkout);
+    }
     expect(scrub(repoFromRef(ref, env))).toMatchSnapshot();
   });
 });
@@ -114,6 +119,8 @@ describe("ownerOf", () => {
   ])("$name", ({ at, owner, match }) => {
     const found = ownerOf(projects, at);
     expect(found?.project.name ?? null).toBe(owner);
-    if (match !== undefined) expect(found?.match).toBe(match);
+    if (match !== undefined) {
+      expect(found?.match).toBe(match);
+    }
   });
 });

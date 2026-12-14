@@ -2,24 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  agentPrs,
-  type Candidate,
-  classifyAgent,
-  columnize,
-  type Forge,
-  formatAge,
-  parseAgentState,
-  parseAgents,
-  parseArguments,
-  plural,
-  type Pr,
-  prDisplay,
-  run,
-  splitWorktreePath,
-  summaryLine,
-  summaryPrRefs,
-} from "./claude-prune-agents";
+import { agentPrs, classifyAgent, formatAge, parseAgentState, parseAgents, parseArguments, plural, prDisplay, run, splitWorktreePath, summaryLine, summaryPrRefs } from "./claude-prune-agents";
+import type { Candidate, Forge, Pr } from "./claude-prune-agents";
+import { columnize } from "#columns";
 
 const SCRIPT = join(import.meta.dir, "claude-prune-agents");
 
@@ -107,9 +92,9 @@ describe("formatAge", () => {
     [60, "1m"],
     [3599, "59m"],
     [3600, "1h"],
-    [86399, "23h"],
-    [86400, "1d"],
-    [86400 * 30, "30d"],
+    [86_399, "23h"],
+    [86_400, "1d"],
+    [86_400 * 30, "30d"],
     // A future timestamp truncates toward zero, same as zsh integer division.
     [-60, "-1m"],
   ])("%p seconds reads as %p", (secs, expected) => {
@@ -297,7 +282,7 @@ describe("parseAgents", () => {
     { name: "a missing timestamp", startedAt: undefined, expected: 0 },
     { name: "a null timestamp", startedAt: null, expected: 0 },
     { name: "a non-numeric timestamp", startedAt: "soon", expected: 0 },
-    { name: "a stringified timestamp", startedAt: "1700000000000", expected: 1700000000000 },
+    { name: "a stringified timestamp", startedAt: "1700000000000", expected: 1_700_000_000_000 },
   ])("reads $name", ({ startedAt, expected }) => {
     expect(parseAgents(JSON.stringify([{ ...done, startedAt }]))?.[0].started).toBe(expected);
   });
@@ -664,7 +649,9 @@ beforeEach(() => {
     writeStub(stubs, name, script);
     // The no-gum PATH holds everything the program needs except gum, so its
     // absence cannot be shadowed by a real one further down the machine's PATH.
-    if (name !== "gum") writeStub(nogum, name, script);
+    if (name !== "gum") {
+      writeStub(nogum, name, script);
+    }
   }
 
   // merged01 worked in a worktree, so its branch resolves a merged PR.
@@ -689,8 +676,11 @@ beforeEach(() => {
 
 afterEach(() => {
   process.env.PATH = environment.PATH;
-  if (environment.HOME === undefined) delete process.env.HOME;
-  else process.env.HOME = environment.HOME;
+  if (environment.HOME === undefined) {
+    delete process.env.HOME;
+  } else {
+    process.env.HOME = environment.HOME;
+  }
   for (const name of [
     "AGENTS_JSON",
     "CLAUDE_RM_LOG",

@@ -64,7 +64,9 @@ function unhome(line: string): string {
 
 export function normalizeVolatile(line: string): string {
   let text = unhome(line);
-  for (const [pattern, shape] of VOLATILE) text = text.replace(pattern, shape);
+  for (const [pattern, shape] of VOLATILE) {
+    text = text.replace(pattern, shape);
+  }
   return text;
 }
 
@@ -84,7 +86,9 @@ export function distinctiveLine(output: string): string {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  if (lines.length === 0) return "";
+  if (lines.length === 0) {
+    return "";
+  }
 
   const diagnosis = lines.findLast(diagnoses);
   return diagnosis ?? lines.at(-1);

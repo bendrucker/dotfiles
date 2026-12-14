@@ -29,15 +29,23 @@ export function quote(value: string): string {
 
 function environment(options: RunOptions): Record<string, string> {
   const merged: Record<string, string | undefined> = { ...process.env, ...options.env };
-  if (options.onlyPath) merged.PATH = options.onlyPath.join(":");
+  if (options.onlyPath) {
+    merged.PATH = options.onlyPath.join(":");
+  }
   // An empty entry means the current directory, so an unset inherited PATH has
   // to drop out rather than join into a trailing colon.
-  else if (options.path) merged.PATH = [...options.path, merged.PATH].filter(Boolean).join(":");
+  else if (options.path) {
+    merged.PATH = [...options.path, merged.PATH].filter(Boolean).join(":");
+  }
 
   // An explicit undefined unsets the variable, which is how a test reproduces
   // `env -u NAME` for a script that reads whatever it was already handed.
   const defined: Record<string, string> = {};
-  for (const [key, value] of Object.entries(merged)) if (value !== undefined) defined[key] = value;
+  for (const [key, value] of Object.entries(merged)) {
+    if (value !== undefined) {
+      defined[key] = value;
+    }
+  }
   return defined;
 }
 
@@ -215,6 +223,8 @@ export function resolveOnPath(topic: string, name: string, root = repoRoot): str
     "_",
     root,
   ]);
-  if (resolved.status !== 0) throw new Error(`${name} did not resolve on PATH: ${resolved.stderr}`);
+  if (resolved.status !== 0) {
+    throw new Error(`${name} did not resolve on PATH: ${resolved.stderr}`);
+  }
   return realpathSync(resolved.stdout.trim());
 }

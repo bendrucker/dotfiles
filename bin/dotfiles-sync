@@ -34,11 +34,15 @@ export async function run(args: string[]): Promise<number> {
   // the shell expanded and what a spec re-points between examples.
   const home = process.env.DOTFILES_HOME || join(process.env.HOME || homedir(), ".dotfiles");
 
-  if (!(await reviewDirty(home, TITLE))) return 1;
+  if (!(await reviewDirty(home, TITLE))) {
+    return 1;
+  }
 
   const sync = await syncNotify(home, TITLE);
   // The failure has already notified, and nothing after this ran.
-  if (sync.status === "failed") return 1;
+  if (sync.status === "failed") {
+    return 1;
+  }
 
   // Every sync updates the submodules, not only one that moved the superproject.
   // A fetch with nothing to pull says nothing about whether they reached the
@@ -66,8 +70,12 @@ export async function run(args: string[]): Promise<number> {
   // current checkout too, since a machine-local change like ~/.zshenv.local can
   // need a converge with nothing to pull. Unknown arguments have never meant
   // anything here.
-  if (args[0] === "--bootstrap") return bootstrap(home);
-  if (sync.status === "current") return 0;
+  if (args[0] === "--bootstrap") {
+    return bootstrap(home);
+  }
+  if (sync.status === "current") {
+    return 0;
+  }
 
   // The symlinks didn't move, but the files they point at just did, so anything
   // holding the old config is now behind. A reload that had trouble is a
@@ -87,13 +95,19 @@ const GITLINK = /^160000 ([0-9a-f]+) 0\t(.+)$/;
 // the superproject's HEAD, which never matches a pin.
 async function submodulesPinned(home: string): Promise<boolean> {
   const staged = await $`git -C ${home} ls-files --stage -z 2> ${Bun.stderr}`.nothrow().quiet();
-  if (staged.exitCode !== 0) return false;
+  if (staged.exitCode !== 0) {
+    return false;
+  }
 
   for (const entry of staged.stdout.toString().split("\0")) {
     const gitlink = GITLINK.exec(entry);
-    if (gitlink === null) continue;
+    if (gitlink === null) {
+      continue;
+    }
     const head = await $`git -C ${join(home, gitlink[2] ?? "")} rev-parse HEAD 2> ${Bun.stderr}`.nothrow().quiet();
-    if (head.exitCode !== 0 || head.stdout.toString().trim() !== gitlink[1]) return false;
+    if (head.exitCode !== 0 || head.stdout.toString().trim() !== gitlink[1]) {
+      return false;
+    }
   }
   return true;
 }

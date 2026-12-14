@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { run, sandbox, type Sandbox } from "#harness";
+import { run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { agentGitConfigFile, gitConfigEnv } from "./git-config-env";
 
 let box: Sandbox;

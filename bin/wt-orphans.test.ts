@@ -11,15 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ignoresModes } from "#harness";
-import {
-  classify,
-  type Facts,
-  managedRoots,
-  type Metadata,
-  parseWorktrees,
-  readMetadata,
-  sweepRoots,
-} from "./wt-orphans";
+import { classify, managedRoots, parseWorktrees, readMetadata, sweepRoots } from "./wt-orphans";
+import type { Facts, Metadata } from "./wt-orphans";
 
 const SCRIPT = join(import.meta.dir, "wt-orphans");
 
@@ -95,8 +88,11 @@ describe("sweepRoots", () => {
 describe("managedRoots", () => {
   const configured = process.env.WT_SWEEP_ROOTS;
   afterEach(() => {
-    if (configured === undefined) delete process.env.WT_SWEEP_ROOTS;
-    else process.env.WT_SWEEP_ROOTS = configured;
+    if (configured === undefined) {
+      delete process.env.WT_SWEEP_ROOTS;
+    } else {
+      process.env.WT_SWEEP_ROOTS = configured;
+    }
   });
 
   test("takes the roots named in the environment", () => {
@@ -114,7 +110,7 @@ describe("managedRoots", () => {
 
 describe("classify", () => {
   function facts(over: Partial<Facts> = {}): Facts {
-    return { registered: false, metadata: "none", minAge: 3600, age: () => 86400, ...over };
+    return { registered: false, metadata: "none", minAge: 3600, age: () => 86_400, ...over };
   }
 
   test.each<{ name: string; over: Partial<Facts>; expected: string | undefined }>([
@@ -183,7 +179,9 @@ describe("readMetadata", () => {
   function dir(name: string, dotGit?: string): string {
     const path = join(box, name);
     mkdirSync(path, { recursive: true });
-    if (dotGit !== undefined) writeFileSync(join(path, ".git"), dotGit);
+    if (dotGit !== undefined) {
+      writeFileSync(join(path, ".git"), dotGit);
+    }
     return path;
   }
 
@@ -263,14 +261,18 @@ describe("sweeping a repo", () => {
     chmodSync(box, 0o755);
     for (const path of ["stuck", "stuck/vendored"]) {
       const full = join(root, path);
-      if (existsSync(full)) chmodSync(full, 0o755);
+      if (existsSync(full)) {
+        chmodSync(full, 0o755);
+      }
     }
     rmSync(box, { recursive: true, force: true });
   });
 
   function git(args: string[]): void {
     const run = Bun.spawnSync({ cmd: ["git", ...args], env: process.env, stdin: "ignore" });
-    if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+    if (run.exitCode !== 0) {
+      throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+    }
   }
 
   interface Result {
@@ -311,7 +313,9 @@ describe("sweeping a repo", () => {
     const path = join(root, name);
     mkdirSync(path, { recursive: true });
     writeFileSync(join(path, "leftover"), "x");
-    if (dotGit !== undefined) writeFileSync(join(path, ".git"), dotGit);
+    if (dotGit !== undefined) {
+      writeFileSync(join(path, ".git"), dotGit);
+    }
     return path;
   }
 

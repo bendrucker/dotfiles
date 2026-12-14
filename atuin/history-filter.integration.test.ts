@@ -30,7 +30,9 @@ function records(command: string): boolean {
   });
   // A filtered command and a failed atuin both print nothing, so a non-zero
   // status has to be told apart from a rejection rather than read as one.
-  if (r.status !== 0) throw new Error(`atuin exited ${r.status}: ${r.stderr || r.stdout}`);
+  if (r.status !== 0) {
+    throw new Error(`atuin exited ${r.status}: ${r.stderr || r.stdout}`);
+  }
   return r.stdout.trim() !== "";
 }
 

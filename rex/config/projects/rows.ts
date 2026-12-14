@@ -30,7 +30,7 @@ export interface Row {
 export function entries(projects: readonly Project[], live: readonly Live[]): Entry[] {
   const running = live.map((session) => {
     const project = projects.find((p) => p.name === session.label);
-    return { name: session.label, live: session, ...(project === undefined ? {} : { project }) };
+    return { name: session.label, live: session, ...(project === undefined ? null : { project }) };
   });
   const idle = projects
     .filter((p) => !live.some((s) => s.label === p.name))
@@ -53,7 +53,9 @@ function plural(count: number, noun: string): string {
 }
 
 function about(entry: Entry, home: string): string {
-  if (entry.project === undefined) return "No project record";
+  if (entry.project === undefined) {
+    return "No project record";
+  }
   const dir = startDir(entry.project);
   return entry.project.description ?? (dir === undefined ? "" : tilde(dir, home));
 }
@@ -69,12 +71,12 @@ export function rows(list: readonly Entry[], home: string = homedir()): Row[] {
     return {
       id: entry.live?.id ?? `project:${entry.name}`,
       title: entry.name,
-      ...(subtitle ? { subtitle } : {}),
+      ...(subtitle ? { subtitle } : null),
       detail: tabs(entry),
       icon: entry.live === undefined ? "folder" : "terminal",
       label: entry.name,
-      ...(entry.live === undefined ? {} : { session: entry.live.id }),
-      ...(cwd === undefined ? {} : { cwd }),
+      ...(entry.live === undefined ? null : { session: entry.live.id }),
+      ...(cwd === undefined ? null : { cwd }),
     };
   });
 }

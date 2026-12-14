@@ -12,19 +12,8 @@
 // bin/wt-pr shares with this.
 
 import { log } from "#gum";
-import {
-  type Bucket,
-  capture,
-  choose,
-  count,
-  isRecord,
-  missingTool,
-  ordered,
-  parseOptions,
-  type Request,
-  switchTo,
-  text,
-} from "#worktree/forge";
+import { capture, choose, count, isRecord, missingTool, ordered, parseOptions, switchTo, text } from "#worktree/forge";
+import type { Bucket, Request } from "#worktree/forge";
 
 const USAGE = [
   "usage: wt mr [--mine|--review] [wt switch options]",
@@ -54,11 +43,15 @@ async function search(query: string, bucket: Bucket): Promise<Request[] | undefi
     "--output",
     "ndjson",
   ]);
-  if (captured === undefined) return undefined;
+  if (captured === undefined) {
+    return undefined;
+  }
 
   const requests: Request[] = [];
   for (const line of captured.split("\n")) {
-    if (line === "") continue;
+    if (line === "") {
+      continue;
+    }
 
     let parsed: unknown;
     try {
@@ -66,7 +59,9 @@ async function search(query: string, bucket: Bucket): Promise<Request[] | undefi
     } catch {
       return undefined;
     }
-    if (!isRecord(parsed)) return undefined;
+    if (!isRecord(parsed)) {
+      return undefined;
+    }
 
     const references = isRecord(parsed.references) ? parsed.references : {};
     // "group/project!12" is what the API calls the full reference, and the
@@ -92,7 +87,9 @@ async function search(query: string, bucket: Bucket): Promise<Request[] | undefi
 // review query has to name the user.
 async function username(): Promise<string | undefined> {
   const captured = await capture(["glab", "api", "/user"]);
-  if (captured === undefined) return undefined;
+  if (captured === undefined) {
+    return undefined;
+  }
 
   let parsed: unknown;
   try {
@@ -100,7 +97,9 @@ async function username(): Promise<string | undefined> {
   } catch {
     return undefined;
   }
-  if (!isRecord(parsed)) return undefined;
+  if (!isRecord(parsed)) {
+    return undefined;
+  }
 
   const name = text(parsed.username);
   return name === "" ? undefined : name;
@@ -125,7 +124,9 @@ async function main(args: string[]): Promise<number> {
 
   const queries: [Bucket, string][] = [];
   // Authored first, so a merge request that is both keeps the authored bucket.
-  if (parsed.options.mine) queries.push(["mine", "scope=created_by_me"]);
+  if (parsed.options.mine) {
+    queries.push(["mine", "scope=created_by_me"]);
+  }
   if (parsed.options.review) {
     const me = await username();
     if (me === undefined) {
@@ -152,9 +153,13 @@ async function main(args: string[]): Promise<number> {
   }
 
   const chosen = await choose(requests, { prompt: "mr> ", preview: "glab mr view {4}" });
-  if (chosen === undefined) return 1;
+  if (chosen === undefined) {
+    return 1;
+  }
 
   return await switchTo(chosen, parsed.options.rest);
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+if (import.meta.main) {
+  process.exit(await main(process.argv.slice(2)));
+}

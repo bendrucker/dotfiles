@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { type Sandbox, sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { call } from "#harness/call";
 
 const module = join(import.meta.dir, "gum.ts");

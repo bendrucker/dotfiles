@@ -37,7 +37,9 @@ function svg(paths: string): string {
 export function visibleItems(prompt: Prompt): NonNullable<Prompt["spec"]["items"]> {
   const items = prompt.spec.items ?? [];
   const query = prompt.spec.value?.trim().toLowerCase();
-  if (!query) return items;
+  if (!query) {
+    return items;
+  }
   return items.filter((i) => `${i.title ?? i.id} ${i.subtitle ?? ""}`.toLowerCase().includes(query));
 }
 
@@ -108,7 +110,9 @@ ${list}
 async function browser(session: string, args: string[]): Promise<void> {
   const proc = Bun.spawn(["agent-browser", "--session", session, ...args], { stdout: "ignore", stderr: "pipe" });
   const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-  if (code !== 0) throw new Error(`agent-browser ${args[0]} exited ${code}: ${stderr.trim()}`);
+  if (code !== 0) {
+    throw new Error(`agent-browser ${args[0]} exited ${code}: ${stderr.trim()}`);
+  }
 }
 
 /** Renders the prompt headlessly to a PNG at 2x. */

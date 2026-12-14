@@ -9,7 +9,8 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileS
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { agentGitConfigFile, gitConfigEnv } from "./git-config-env";
-import { isObject, type Json, mergeSettings } from "./merge-settings";
+import { isObject, mergeSettings } from "./merge-settings";
+import type { Json } from "./merge-settings";
 
 type Env = Record<string, string | undefined>;
 
@@ -33,7 +34,9 @@ export function readFragments(dir: string): Json {
   try {
     names = readdirSync(dir).filter((name) => name.endsWith(".json")).toSorted();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return {};
+    }
     throw error;
   }
 
@@ -67,7 +70,9 @@ export function localSettings(repoDir: string, env: Env = process.env): Json {
 // unchanged file is left alone, since Claude Code reloads on a write.
 export function writeSettingsFile(target: string, value: Json): void {
   const text = `${JSON.stringify(value, null, 2)}\n`;
-  if (isRegularFile(target) && readFileSync(target, "utf8") === text) return;
+  if (isRegularFile(target) && readFileSync(target, "utf8") === text) {
+    return;
+  }
   mkdirSync(dirname(target), { recursive: true });
   const temp = `${target}.${process.pid}.tmp`;
   writeFileSync(temp, text);

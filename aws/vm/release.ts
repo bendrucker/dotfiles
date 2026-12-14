@@ -32,24 +32,34 @@ const GitHubRelease = z.object({
 export async function release(source: Source, version: string, api = "https://api.github.com"): Promise<Release> {
   const tag = source.tag(version);
   const response = await fetch(`${api}/repos/${source.repo}/releases/tags/${tag}`);
-  if (!response.ok) throw new Error(`${source.tool} release ${tag} lookup failed: ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`${source.tool} release ${tag} lookup failed: ${response.status}`);
+  }
   const { assets } = GitHubRelease.parse(await response.json());
   const found: Release = [];
   for (const arch of ARCHES) {
     const asset = assets.find((candidate) => candidate.name === source.asset(version, arch));
     const sha256 = asset?.digest?.replace(/^sha256:/, "");
-    if (!asset || !sha256) continue;
+    if (!asset || !sha256) {
+      continue;
+    }
     // Both land in a script that runs as root on boot.
-    if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`${source.tool} release ${tag} has a malformed digest: ${sha256}`);
+    if (!/^[0-9a-f]{64}$/.test(sha256)) {
+      throw new Error(`${source.tool} release ${tag} has a malformed digest: ${sha256}`);
+    }
     found.push({ arch, url: asset.browser_download_url, sha256 });
   }
-  if (found.length === 0) throw new Error(`${source.tool} release ${tag} has no Linux build with a digest`);
+  if (found.length === 0) {
+    throw new Error(`${source.tool} release ${tag} has no Linux build with a digest`);
+  }
   return found;
 }
 
 // Without a matching release, launch still starts a VM that SSH reaches.
 export async function localRelease(source: Source): Promise<Release | undefined> {
-  if (!Bun.which(source.tool)) return undefined;
+  if (!Bun.which(source.tool)) {
+    return undefined;
+  }
   const version = /(\d+\.\d+\.\d+\S*)/.exec(spawn([source.tool, "--version"], source.versionEnv).stdout)?.[1];
   if (!version) {
     log(`could not read the local ${source.tool} version, so the VM gets no ${source.tool}`);

@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { z } from "zod";
-import { AGENT_AUTHOR, type Comment, type Comments, type Reviewer, type Target } from "./reviewer";
+import { AGENT_AUTHOR } from "./reviewer";
+import type { Comment, Comments, Reviewer, Target } from "./reviewer";
 
 const Sessions = z.object({
   sessions: z.array(z.object({ sessionId: z.string(), pid: z.number().nullish(), cwd: z.string(), launchedAt: z.string() })),
@@ -36,7 +37,9 @@ async function hunk(args: string[], cwd: string): Promise<string> {
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  if (code !== 0) throw new Error(`hunk ${args.slice(0, 3).join(" ")} exited ${code}: ${stderr.trim()}`);
+  if (code !== 0) {
+    throw new Error(`hunk ${args.slice(0, 3).join(" ")} exited ${code}: ${stderr.trim()}`);
+  }
   return stdout;
 }
 
@@ -47,19 +50,29 @@ async function session({ cwd, pid }: Target, known?: string, strict = false): Pr
   const { sessions } = Sessions.parse(JSON.parse(await hunk(["session", "list", "--json"], cwd)));
   if (pid !== undefined) {
     const own = sessions.find((s) => s.pid === pid);
-    if (own === undefined) throw new Error(`Hunk process ${pid} has no open session`);
+    if (own === undefined) {
+      throw new Error(`Hunk process ${pid} has no open session`);
+    }
     return own.sessionId;
   }
-  if (known !== undefined && sessions.some((s) => s.sessionId === known)) return known;
-  if (known !== undefined && strict) throw new Error(`Hunk session ${known} is closed`);
+  if (known !== undefined && sessions.some((s) => s.sessionId === known)) {
+    return known;
+  }
+  if (known !== undefined && strict) {
+    throw new Error(`Hunk session ${known} is closed`);
+  }
   const dir = realpathSync(cwd);
   const open = sessions.filter((s) => s.cwd === dir).toSorted((a, b) => b.launchedAt.localeCompare(a.launchedAt))[0];
-  if (open === undefined) throw new Error(`no open Hunk window in ${cwd}`);
+  if (open === undefined) {
+    throw new Error(`no open Hunk window in ${cwd}`);
+  }
   return open.sessionId;
 }
 
 function sideOf(note: z.infer<typeof Note>): Comment["side"] {
-  if (note.newRange) return "new";
+  if (note.newRange) {
+    return "new";
+  }
   return note.oldRange ? "old" : undefined;
 }
 

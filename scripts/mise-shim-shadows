@@ -90,7 +90,9 @@ function activeCommands(env: NodeJS.ProcessEnv): Set<string> | null {
     stdout: "pipe",
     stderr: "inherit",
   });
-  if (result.exitCode !== 0) return null;
+  if (result.exitCode !== 0) {
+    return null;
+  }
   const dirs = result.stdout.toString().split("\n").filter(Boolean);
   return new Set(dirs.flatMap(entries));
 }
@@ -104,8 +106,12 @@ function main(): number {
     return 1;
   }
   const shadows = findShadows(entries(join(data, "shims")), active, searchPath(env.PATH ?? "", data));
-  for (const { name, target } of shadows) console.log(`${name}  ${target}`);
+  for (const { name, target } of shadows) {
+    console.log(`${name}  ${target}`);
+  }
   return 0;
 }
 
-if (import.meta.main) process.exit(main());
+if (import.meta.main) {
+  process.exit(main());
+}

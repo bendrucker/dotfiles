@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { BOUNDS, type Blocks, locate, type Pane, plan, TITLE, type View } from "./toggle";
+import { BOUNDS, locate, plan, TITLE } from "./toggle";
+import type { Blocks, Pane, View } from "./toggle";
 
 const SCRIPT = "/config/plannotator/pane";
 

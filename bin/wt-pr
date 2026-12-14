@@ -11,19 +11,8 @@
 // bin/wt-mr shares with this.
 
 import { log } from "#gum";
-import {
-  type Bucket,
-  capture,
-  choose,
-  count,
-  isRecord,
-  missingTool,
-  ordered,
-  parseOptions,
-  type Request,
-  switchTo,
-  text,
-} from "#worktree/forge";
+import { capture, choose, count, isRecord, missingTool, ordered, parseOptions, switchTo, text } from "#worktree/forge";
+import type { Bucket, Request } from "#worktree/forge";
 
 const USAGE = [
   "usage: wt pr [--mine|--review] [wt switch options]",
@@ -52,7 +41,9 @@ async function search(filter: string, bucket: Bucket): Promise<Request[] | undef
     "--json",
     "number,title,repository,url",
   ]);
-  if (captured === undefined) return undefined;
+  if (captured === undefined) {
+    return undefined;
+  }
 
   let parsed: unknown;
   try {
@@ -60,7 +51,9 @@ async function search(filter: string, bucket: Bucket): Promise<Request[] | undef
   } catch {
     return undefined;
   }
-  if (!Array.isArray(parsed)) return undefined;
+  if (!Array.isArray(parsed)) {
+    return undefined;
+  }
 
   return parsed.filter(isRecord).map((entry) => {
     const repository = isRecord(entry.repository) ? entry.repository : {};
@@ -103,7 +96,9 @@ async function main(args: string[]): Promise<number> {
     [parsed.options.mine, "--author", "mine"],
     [parsed.options.review, "--review-requested", "review"],
   ] as const) {
-    if (!wanted) continue;
+    if (!wanted) {
+      continue;
+    }
     const results = await search(filter, bucket);
     if (results === undefined) {
       await log("error", `gh search prs ${filter}=@me failed`);
@@ -119,9 +114,13 @@ async function main(args: string[]): Promise<number> {
   }
 
   const chosen = await choose(requests, { prompt: "pr> ", preview: "gh pr view {4}" });
-  if (chosen === undefined) return 1;
+  if (chosen === undefined) {
+    return 1;
+  }
 
   return await switchTo(chosen, parsed.options.rest);
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+if (import.meta.main) {
+  process.exit(await main(process.argv.slice(2)));
+}

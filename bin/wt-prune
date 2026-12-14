@@ -52,18 +52,9 @@ import { idleSecs } from "#worktree/activity";
 import { archive, pruneArchives, RETENTION } from "#worktree/archive";
 import { pruneBranches } from "#worktree/branches";
 import { alignColumns } from "#worktree/table";
-import {
-  capture,
-  defaultBranch,
-  holdsWorktrees,
-  listWorktrees,
-  minAge,
-  parseDuration,
-  prState,
-  remoteHost,
-  UNKNOWN,
-  type Worktree,
-} from "#worktree/state";
+import { capture, defaultBranch, holdsWorktrees, listWorktrees, minAge, parseDuration, prState, remoteHost, UNKNOWN } from "#worktree/state";
+import type { Worktree } from "#worktree/state";
+import type { JsonObject } from "#json";
 
 const USAGE = [
   "Usage: wt prune [--dry-run] [-i|--interactive] [--min-age=DURATION] [--before[=DURATION]]",
@@ -83,7 +74,7 @@ const DEFAULT_BEFORE = "1mo";
 const DEFAULT_ARCHIVE_AFTER = "2w";
 
 // Benchmark arms are throwaway copies, so they go after days rather than weeks.
-export const ARM_IDLE = 3 * 86400;
+export const ARM_IDLE = 3 * 86_400;
 
 export interface Options {
   dryRun: boolean;
@@ -109,7 +100,9 @@ export interface Outcome {
 // grammar it can enforce strictly.
 export function attachBeforeDefault(args: string[]): string[] {
   return args.map((arg, index) => {
-    if (arg !== "--before") return arg;
+    if (arg !== "--before") {
+      return arg;
+    }
     const next = args[index + 1];
     return next === undefined || next.startsWith("-") ? `--before=${DEFAULT_BEFORE}` : arg;
   });
@@ -139,7 +132,9 @@ export function parseOptions(args: string[]): Parse {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
 
-  if (values.help) return { ok: false, message: "" };
+  if (values.help) {
+    return { ok: false, message: "" };
+  }
 
   let before: number | undefined;
   if (values.before !== undefined) {
@@ -205,11 +200,15 @@ export interface SurvivorState {
 // archive when uncommitted work has to be snapshotted before the tree goes.
 export function classifySurvivor(state: SurvivorState): Decision {
   // Never the current worktree: you cannot remove the checkout you stand in.
-  if (state.isCurrent) return { action: "keep", reason: "current worktree" };
+  if (state.isCurrent) {
+    return { action: "keep", reason: "current worktree" };
+  }
 
   // Every removal deletes the directory, and a worktree nested inside it would
   // go too, unarchived. Ahead of merged for that reason.
-  if (state.holdsWorktrees) return { action: "keep", reason: "holds worktrees" };
+  if (state.holdsWorktrees) {
+    return { action: "keep", reason: "holds worktrees" };
+  }
 
   // Merged upstream: the work landed, so the leftovers are cruft even when
   // dirty or ahead. A squash merge leaves local commits, so the forge state is
@@ -239,8 +238,12 @@ export function classifySurvivor(state: SurvivorState): Decision {
   }
 
   // Preserved this run. Label why, for the dry-run reasons table.
-  if (state.prState === "OPEN") return { action: "keep", reason: "open PR" };
-  if (state.prState === UNKNOWN) return { action: "defer", reason: "forge unknown" };
+  if (state.prState === "OPEN") {
+    return { action: "keep", reason: "open PR" };
+  }
+  if (state.prState === UNKNOWN) {
+    return { action: "defer", reason: "forge unknown" };
+  }
   if (state.prState === "CLOSED") {
     return state.clean
       ? { action: "keep", reason: "local-only" }
@@ -265,7 +268,9 @@ export function isArm(path: string, worktrees: Worktree[]): boolean {
 }
 
 export function plural(count: number, noun: string): string {
-  if (count === 1) return `${count} ${noun}`;
+  if (count === 1) {
+    return `${count} ${noun}`;
+  }
   return `${count} ${noun === "branch" ? "branches" : `${noun}s`}`;
 }
 
@@ -285,11 +290,13 @@ function readPruned(captured: string): Pruned[] | undefined {
   } catch {
     return undefined;
   }
-  if (!Array.isArray(parsed)) return undefined;
+  if (!Array.isArray(parsed)) {
+    return undefined;
+  }
 
   return parsed
     .filter(
-      (entry): entry is Record<string, unknown> =>
+      (entry): entry is JsonObject =>
         typeof entry === "object" && entry !== null && !Array.isArray(entry),
     )
     .map((entry) => ({
@@ -326,7 +333,9 @@ async function prune(options: Options): Promise<Outcome> {
   // background cleanup, so counting from it under-counts. The over-count it
   // trades for is the current worktree, which the probe lists and the real run
   // refuses.
-  if (!options.dryRun) await repairLinks();
+  if (!options.dryRun) {
+    await repairLinks();
+  }
 
   const seen = new Set<string>();
   const probe = await capture([
@@ -340,8 +349,11 @@ async function prune(options: Options): Promise<Outcome> {
   ]);
   for (const entry of readPruned(probe) ?? []) {
     seen.add(entry.branch);
-    if (entry.kind === "worktree") report.worktrees += 1;
-    else report.branches += 1;
+    if (entry.kind === "worktree") {
+      report.worktrees += 1;
+    } else {
+      report.branches += 1;
+    }
   }
 
   // Real run: actually remove. --yes skips approval prompts and --foreground
@@ -359,8 +371,12 @@ async function prune(options: Options): Promise<Outcome> {
     ? await forgePass(worktrees, options, seen, report, explaining)
     : [];
 
-  if (options.interactive) await checklist(candidates, options, report);
-  if (!options.dryRun) await pruneArchives(RETENTION);
+  if (options.interactive) {
+    await checklist(candidates, options, report);
+  }
+  if (!options.dryRun) {
+    await pruneArchives(RETENTION);
+  }
 
   await pruneBranches(await defaultBranch(), options.minAge, options.dryRun, explaining, report);
 
@@ -392,13 +408,18 @@ async function forgePass(
 
   // Arms go first: they often sit inside another worktree's tmp/, and removing
   // that worktree would delete them before they were archived.
-  if (options.before !== undefined && !options.interactive) await armPass(worktrees, options, report, explaining, gone);
+  if (options.before !== undefined && !options.interactive) {
+    await armPass(worktrees, options, report, explaining, gone);
+  }
 
   for (const worktree of deepestFirst(worktrees)) {
-    if (worktree.kind !== "worktree" || worktree.branch === "") continue;
-    if (worktree.isMain) continue;
+    if (worktree.kind !== "worktree" || worktree.branch === "" || worktree.isMain) {
+      continue;
+    }
     // Removed by the integration pass already, so it is not counted twice.
-    if (seen.has(worktree.branch)) continue;
+    if (seen.has(worktree.branch)) {
+      continue;
+    }
 
     // Recorded before the forge lookup, which has no PR to find for the default
     // branch anyway.
@@ -444,9 +465,10 @@ async function forgePass(
       continue;
     }
 
-    if (!options.interactive) continue;
     // Never offer the current worktree, which the classifier already kept.
-    if (worktree.isCurrent) continue;
+    if (!options.interactive || worktree.isCurrent) {
+      continue;
+    }
 
     const candidate: Candidate = {
       handle: worktree.branch,
@@ -459,8 +481,11 @@ async function forgePass(
       ],
       onRemote: worktree.onRemote,
     };
-    if (worktree.onRemote) recoverable.push(candidate);
-    else localOnly.push(candidate);
+    if (worktree.onRemote) {
+      recoverable.push(candidate);
+    } else {
+      localOnly.push(candidate);
+    }
   }
 
   // Detached worktrees (agent-*/wf_*) have no branch and no PR, so apart from
@@ -503,7 +528,9 @@ function depth(worktree: Worktree): number {
 async function repairLinks(): Promise<void> {
   const listed = await capture(["git", "worktree", "list", "--porcelain"]);
   const main = /^worktree (.+)$/m.exec(listed)?.[1];
-  if (main !== undefined) await silently(["git", "-C", main, "worktree", "repair"]);
+  if (main !== undefined) {
+    await silently(["git", "-C", main, "worktree", "repair"]);
+  }
 }
 
 function detached(worktrees: Worktree[]): Worktree[] {
@@ -523,7 +550,9 @@ async function armPass(
     const decision: Decision = holdsWorktrees(worktree, worktrees, gone)
       ? { action: "keep", reason: "holds worktrees" }
       : classifyArm(await idleSecs(worktree));
-    if (explaining) report.reasons.push([dir(worktree), "detached", "-", decision.action, decision.reason]);
+    if (explaining) {
+      report.reasons.push([dir(worktree), "detached", "-", decision.action, decision.reason]);
+    }
     if (decision.action === "remove" && (await act(decision.mode, worktree, worktree.path, options, report))) {
       gone.add(worktree.path);
     }
@@ -554,9 +583,13 @@ async function act(mode: Mode, worktree: Worktree, handle: string, options: Opti
     removed = await remove(mode === "keep-branch" ? ["--foreground", handle] : ["--foreground", "--force", "--force-delete", handle]);
   }
 
-  if (!removed) return false;
+  if (!removed) {
+    return false;
+  }
   report.worktrees += 1;
-  if (mode === "archive") report.archived.push(name);
+  if (mode === "archive") {
+    report.archived.push(name);
+  }
   return true;
 }
 
@@ -564,7 +597,9 @@ async function act(mode: Mode, worktree: Worktree, handle: string, options: Opti
 // the selections. Selecting nothing, or declining the local-only confirm,
 // removes nothing, so this doubles as a safe preview.
 export async function checklist(candidates: Candidate[], options: Options, report: Report): Promise<void> {
-  if (candidates.length === 0) return;
+  if (candidates.length === 0) {
+    return;
+  }
 
   // Labels are unique because worktree directory names are, which is what lets
   // a selection map back to the handle `wt remove` is given.
@@ -576,14 +611,18 @@ export async function checklist(candidates: Candidate[], options: Options, repor
   )
     .map((label) => handles.get(label))
     .filter((candidate): candidate is Candidate => candidate !== undefined);
-  if (selected.length === 0) return;
+  if (selected.length === 0) {
+    return;
+  }
 
   // A local-only selection has no remote backup, so gate the whole batch behind
   // an explicit confirm that names the at-risk count.
   const exposed = selected.filter((candidate) => !candidate.onRemote).length;
   if (exposed > 0) {
     const question = `Remove ${selected.length} worktrees — ${exposed} have no remote copy?`;
-    if (!(await confirm(question))) return;
+    if (!(await confirm(question))) {
+      return;
+    }
   }
 
   for (const candidate of selected) {
@@ -605,7 +644,9 @@ function finish(report: Report, fanOut: boolean, explaining: boolean): Outcome {
     stdout += `${alignColumns([header, ...report.reasons]).join("\n")}\n`;
   }
 
-  if (report.worktrees === 0 && report.branches === 0) return { status: 0, stdout, stderr: "" };
+  if (report.worktrees === 0 && report.branches === 0) {
+    return { status: 0, stdout, stderr: "" };
+  }
 
   // Under `wt all`, tab-separated counts so the caller can total them into a
   // table. Standalone, a one-line summary.
@@ -621,7 +662,9 @@ function finish(report: Report, fanOut: boolean, explaining: boolean): Outcome {
     const names = archived === "" ? "" : ` (archived ${archived})`;
     parts.push(`${plural(report.worktrees, "worktree")}${names}`);
   }
-  if (report.branches > 0) parts.push(plural(report.branches, "branch"));
+  if (report.branches > 0) {
+    parts.push(plural(report.branches, "branch"));
+  }
   return { status: 0, stdout: `${stdout}${parts.join(", ")}\n`, stderr: "" };
 }
 
@@ -673,7 +716,11 @@ async function confirm(question: string): Promise<boolean> {
 
 if (import.meta.main) {
   const outcome = await run(process.argv.slice(2));
-  if (outcome.stdout !== "") writeAll(1, outcome.stdout);
-  if (outcome.stderr !== "") writeAll(2, outcome.stderr);
+  if (outcome.stdout !== "") {
+    writeAll(1, outcome.stdout);
+  }
+  if (outcome.stderr !== "") {
+    writeAll(2, outcome.stderr);
+  }
   process.exit(outcome.status);
 }

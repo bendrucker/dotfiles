@@ -16,6 +16,7 @@ import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeAll } from "#pipe";
+import type { JsonObject } from "#json";
 
 // Things stores 10,000 characters of notes and silently drops the rest from the
 // tail, which is the wrong end to lose when a job fails at the end of its log.
@@ -55,7 +56,9 @@ export interface Todo {
 // one in use, which is the only distinction available from outside the app.
 export function thingsDatabase(): string | undefined {
   const override = process.env.THINGS_DATABASE;
-  if (override) return override;
+  if (override) {
+    return override;
+  }
 
   return newest(containerDatabases());
 }
@@ -74,7 +77,9 @@ function newest(paths: string[]): string | undefined {
   let best: { path: string; at: number } | undefined;
   for (const path of paths) {
     const at = modifiedAt(path);
-    if (at !== undefined && (best === undefined || at > best.at)) best = { path, at };
+    if (at !== undefined && (best === undefined || at > best.at)) {
+      best = { path, at };
+    }
   }
   return best?.path;
 }
@@ -97,7 +102,9 @@ export type TodoLookup = { readable: false } | { readable: true; todo?: Todo };
 // Things leaves recent edits, reporting a completed to-do as open.
 export function findOpenTodo(pattern: string): TodoLookup {
   const path = thingsDatabase();
-  if (!path) return { readable: false };
+  if (!path) {
+    return { readable: false };
+  }
 
   let db: Database | undefined;
   try {
@@ -112,9 +119,13 @@ export function findOpenTodo(pattern: string): TodoLookup {
 }
 
 function toTodo(row: unknown): Todo | undefined {
-  if (typeof row !== "object" || row === null) return undefined;
-  const fields = row as Record<string, unknown>;
-  if (typeof fields.id !== "string" || typeof fields.notes !== "string") return undefined;
+  if (typeof row !== "object" || row === null) {
+    return undefined;
+  }
+  const fields = row as JsonObject;
+  if (typeof fields.id !== "string" || typeof fields.notes !== "string") {
+    return undefined;
+  }
   return { id: fields.id, notesLength: fields.notes.length };
 }
 
@@ -160,7 +171,9 @@ export interface TodoEdit {
 // which lives in the login keychain so a launchd job reads it without a prompt.
 export async function editTodo(edit: TodoEdit): Promise<boolean> {
   const token = await authToken();
-  if (!token) return false;
+  if (!token) {
+    return false;
+  }
 
   const url = thingsUrl("update", {
     "auth-token": token,
@@ -185,7 +198,9 @@ function user(): string {
 // `open`'s own status, which is 127 where it is not installed. Off macOS that is
 // every filing, so the reason it could not start is not repeated each time.
 async function openUrl(url: string): Promise<number> {
-  if (!Bun.which("open", { PATH: process.env.PATH })) return NOT_FOUND;
+  if (!Bun.which("open", { PATH: process.env.PATH })) {
+    return NOT_FOUND;
+  }
 
   const opened = await $`open -g ${url} < /dev/null`.nothrow().quiet();
   writeAll(2, opened.stderr.toString());

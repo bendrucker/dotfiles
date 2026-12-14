@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, stubGum, type Run, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox, stubGum } from "#harness";
+import type { Run, Sandbox } from "#harness";
 
 // install.sh reads extensions.conf out of its own directory and reaches its
 // siblings by relative path, so the sandbox mirrors the layout it expects: a

@@ -1,4 +1,6 @@
 // Forge hosts and GitLab merge request parsing for claude-prune-agents.
+import { isJsonObject } from "#json";
+
 
 export type Host = "github" | "gitlab";
 
@@ -12,9 +14,6 @@ export interface MrRef {
   number: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 const MR_URL = /gitlab\.com\/((?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._-]+)\/-\/merge_requests\/([0-9]+)/g;
 // An optional project path, then !<n>: "!7", "api!7", or "group/api!7".
@@ -24,17 +23,23 @@ const MR_REF = /(?<![\w./-])((?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+)?!([0-9]+)/g;
 // path refers to a sibling project in the agent's own group, as GitLab resolves it.
 export function summaryMrRefs(summary: string, slug: string): MrRef[] {
   const refs: MrRef[] = [];
-  for (const match of summary.matchAll(MR_URL)) refs.push({ slug: match[1], number: match[2] });
+  for (const match of summary.matchAll(MR_URL)) {
+    refs.push({ slug: match[1], number: match[2] });
+  }
   for (const match of summary.matchAll(MR_REF)) {
     const project = match[1] ?? "";
     const target = project.includes("/") ? project : siblingSlug(slug, project);
-    if (target !== "") refs.push({ slug: target, number: match[2] });
+    if (target !== "") {
+      refs.push({ slug: target, number: match[2] });
+    }
   }
   return refs;
 }
 
 function siblingSlug(slug: string, project: string): string {
-  if (slug === "" || project === "") return slug;
+  if (slug === "" || project === "") {
+    return slug;
+  }
   const group = slug.slice(0, slug.lastIndexOf("/"));
   return group === "" ? "" : `${group}/${project}`;
 }
@@ -49,7 +54,9 @@ const GITLAB_STATES: Record<string, string> = {
 };
 
 export function gitlabState(state: unknown): string {
-  if (typeof state !== "string") return "";
+  if (typeof state !== "string") {
+    return "";
+  }
   return GITLAB_STATES[state] ?? state.toUpperCase();
 }
 
@@ -62,10 +69,14 @@ export function mrRows(text: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (!Array.isArray(payload)) return undefined;
+  if (!Array.isArray(payload)) {
+    return undefined;
+  }
   const rows: string[] = [];
   for (const mr of payload) {
-    if (!isRecord(mr) || typeof mr.iid !== "number") continue;
+    if (!isJsonObject(mr) || typeof mr.iid !== "number") {
+      continue;
+    }
     rows.push(`${mr.iid}\t${gitlabState(mr.state)}\n`);
   }
   return rows.join("");
@@ -76,10 +87,16 @@ export function parseRemote(url: string): Repo | undefined {
   const match =
     /^[\w.-]+@([^:/]+):(.+?)(?:\.git)?\/?$/.exec(url.trim()) ??
     /^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/(.+?)(?:\.git)?\/?$/.exec(url.trim());
-  if (!match) return undefined;
+  if (!match) {
+    return undefined;
+  }
   const [, hostname, slug] = match;
-  if (hostname === "github.com") return { host: "github", slug };
-  if (hostname.includes("gitlab")) return { host: "gitlab", slug };
+  if (hostname === "github.com") {
+    return { host: "github", slug };
+  }
+  if (hostname.includes("gitlab")) {
+    return { host: "gitlab", slug };
+  }
   return undefined;
 }
 

@@ -22,6 +22,7 @@ import {
   repoRevision,
   versionMeta,
 } from "./claude-sync";
+import type { Json, JsonObject } from "#json";
 
 let sandbox: string;
 let stubs: string;
@@ -171,7 +172,7 @@ function writeMarketplace(name: string, entries: unknown[]): void {
 
 function writeSettings(
   enabled: Record<string, boolean>,
-  marketplaces: Record<string, unknown> = {},
+  marketplaces: JsonObject = {},
 ): void {
   mkdirSync(join(sandbox, ".claude"), { recursive: true });
   writeFileSync(
@@ -229,7 +230,7 @@ const DECLARATION = {
 
 const HOOK = '/bin/sh -c [ -x "$HOME/bin/hook" ] && exit 0';
 
-function settingsJson(command: unknown, extra = "bar"): unknown {
+function settingsJson(command: unknown, extra = "bar"): Json {
   return {
     ...DECLARATION,
     env: { EXAMPLE: extra },
@@ -241,19 +242,19 @@ const REX_COMMAND = "/bin/sh -c 'rex __internal session-start --agent claude 2>/
 const OLD_REX_COMMAND = "/bin/sh -c 'rex __internal session-start --agent claude'";
 const REX_EVENT = { UserPromptSubmit: [{ hooks: [{ type: "command", command: REX_COMMAND }] }] };
 
-function withHook(settings: unknown, command = REX_COMMAND): unknown {
+function withHook(settings: unknown, command = REX_COMMAND): Json {
   const base = settings as { hooks: { SessionStart: unknown[] } };
   const group = { hooks: [{ type: "command", command }] };
   return { ...base, hooks: { ...base.hooks, SessionStart: [...base.hooks.SessionStart, group] } };
 }
 
-function withRexEvent(settings: unknown): unknown {
+function withRexEvent(settings: unknown): Json {
   const base = settings as { hooks: object };
   return { ...base, hooks: { ...base.hooks, ...REX_EVENT } };
 }
 
 // What the installers leave in the clone: rex appends its own hook.
-function installed(settings: unknown): unknown {
+function installed(settings: unknown): Json {
   return withHook(settings);
 }
 
@@ -313,7 +314,7 @@ function rexStub(hookLog: string): string {
 
 const ATUIN_COMMAND = "/opt/homebrew/bin/atuin hook claude-code";
 
-function withAtuinHooks(settings: unknown): unknown {
+function withAtuinHooks(settings: unknown): Json {
   const base = settings as { hooks: Record<string, unknown[]> };
   const group = (matcher: string) => ({ matcher, hooks: [{ type: "command", command: ATUIN_COMMAND }] });
   return {
@@ -420,14 +421,26 @@ beforeEach(() => {
 afterEach(() => {
   process.env.HOME = environment.HOME;
   process.env.PATH = environment.PATH;
-  if (environment.XDG_STATE_HOME === undefined) delete process.env.XDG_STATE_HOME;
-  else process.env.XDG_STATE_HOME = environment.XDG_STATE_HOME;
-  if (environment.THINGS_DATABASE === undefined) delete process.env.THINGS_DATABASE;
-  else process.env.THINGS_DATABASE = environment.THINGS_DATABASE;
-  if (environment.CLAUDE_REPO_HOME === undefined) delete process.env.CLAUDE_REPO_HOME;
-  else process.env.CLAUDE_REPO_HOME = environment.CLAUDE_REPO_HOME;
-  if (environment.CLAUDECODE === undefined) delete process.env.CLAUDECODE;
-  else process.env.CLAUDECODE = environment.CLAUDECODE;
+  if (environment.XDG_STATE_HOME === undefined) {
+    delete process.env.XDG_STATE_HOME;
+  } else {
+    process.env.XDG_STATE_HOME = environment.XDG_STATE_HOME;
+  }
+  if (environment.THINGS_DATABASE === undefined) {
+    delete process.env.THINGS_DATABASE;
+  } else {
+    process.env.THINGS_DATABASE = environment.THINGS_DATABASE;
+  }
+  if (environment.CLAUDE_REPO_HOME === undefined) {
+    delete process.env.CLAUDE_REPO_HOME;
+  } else {
+    process.env.CLAUDE_REPO_HOME = environment.CLAUDE_REPO_HOME;
+  }
+  if (environment.CLAUDECODE === undefined) {
+    delete process.env.CLAUDECODE;
+  } else {
+    process.env.CLAUDECODE = environment.CLAUDECODE;
+  }
   delete process.env.CLAUDE_PLUGIN_LOG;
   delete process.env.CLAUDE_UPDATE_FAILS;
   delete process.env.CLAUDE_UPDATE_FAILS_ONCE;
@@ -895,7 +908,9 @@ describe("syncRepo", () => {
     writeRepoSettings(withHook(settingsJson(HOOK), OLD_REX_COMMAND));
     git("commit", "-q", "-am", "rex");
     writeRepoSettings(installed(settingsJson(HOOK)));
-    if (staged) git("add", "user/settings.json");
+    if (staged) {
+      git("add", "user/settings.json");
+    }
     writeRepoSettings(installed(settingsJson(HOOK)), 4);
 
     expect(await syncCall("syncRepo", repo)).toBe(true);
@@ -1057,7 +1072,7 @@ describe("installAtuinHooks", () => {
 });
 
 describe("installAgentHooks", () => {
-  function repoSettings(): unknown {
+  function repoSettings(): Json {
     return JSON.parse(readFileSync(join(repo, "user", "settings.json"), "utf8"));
   }
 

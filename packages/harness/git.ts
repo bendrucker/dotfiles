@@ -22,5 +22,7 @@ export function landCommit(gitDir: string, files: Record<string, string>, messag
     stdout: "pipe",
     stderr: "pipe",
   });
-  if (result.exitCode !== 0) throw new Error(`git fast-import exited ${result.exitCode}: ${result.stderr.toString()}`);
+  if (result.exitCode !== 0) {
+    throw new Error(`git fast-import exited ${result.exitCode}: ${result.stderr.toString()}`);
+  }
 }

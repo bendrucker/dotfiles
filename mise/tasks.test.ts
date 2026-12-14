@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { must, repoRoot } from "#harness";
+import { isJsonObject } from "#json";
 
 // A script mise has no task for never runs, and nothing says so. Each
 // <topic>/install.sh, reload.sh, and update.sh is tied to the task that runs it.
@@ -13,17 +14,18 @@ const scripts = must(["git", "ls-files", "--cached", "--others", "--exclude-stan
 
 interface Task { run?: unknown; dir?: unknown; timeout?: unknown }
 
-function isTable(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function tasks(topic: string): Map<string, Task> {
   const path = join(repoRoot, topic, "mise.toml");
   const parsed: unknown = existsSync(path) ? Bun.TOML.parse(readFileSync(path, "utf8")) : {};
-  const table = isTable(parsed) ? parsed.tasks : undefined;
-  if (table === undefined) return new Map();
-  if (!isTable(table)) throw new Error(`${topic}/mise.toml: [tasks] is not a table`);
-  return new Map(Object.entries(table).map(([name, task]) => [name, isTable(task) ? task : { run: task }]));
+  const table = isJsonObject(parsed) ? parsed.tasks : undefined;
+  if (table === undefined) {
+    return new Map();
+  }
+  if (!isJsonObject(table)) {
+    throw new Error(`${topic}/mise.toml: [tasks] is not a table`);
+  }
+  return new Map(Object.entries(table).map(([name, task]) => [name, isJsonObject(task) ? task : { run: task }]));
 }
 
 const topics = readdirSync(repoRoot).filter((topic) => existsSync(join(repoRoot, topic, "mise.toml")));

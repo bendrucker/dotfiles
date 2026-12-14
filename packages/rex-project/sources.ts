@@ -2,9 +2,12 @@
 // GitLab projects or groups.
 
 import { z } from "zod";
-import { type Exec, output } from "#rex-project/exec";
+import { output } from "#rex-project/exec";
+import type { Exec } from "#rex-project/exec";
 import type { Source } from "#rex-project/records";
-import { gather, json, type Section, sourceLabel } from "#rex-project/sections";
+import { gather, json, sourceLabel } from "#rex-project/sections";
+import type { Section } from "#rex-project/sections";
+import type { Json } from "#json";
 
 export interface Item {
   source: string;
@@ -50,11 +53,13 @@ const LinearResponse = z.object({
 
 function linearIssues(response: z.infer<typeof LinearResponse>): z.infer<typeof LinearIssue>[] {
   const data = response.data ?? {};
-  if (data.issue != null) return [data.issue, ...data.issue.children.nodes];
+  if (data.issue != null) {
+    return [data.issue, ...data.issue.children.nodes];
+  }
   return (data.project?.issues ?? data.customView?.issues ?? data.issues)?.nodes ?? [];
 }
 
-function tryJson(text: string): unknown {
+function tryJson(text: string): Json | undefined {
   try {
     return json(text);
   } catch {
@@ -68,7 +73,9 @@ async function linearItems(exec: Exec, source: Extract<Source, { provider: "line
   const result = await exec(["linear", ...workspace, "api", LINEAR_QUERIES[source.type], "--variables-json", variables]);
   const parsed = LinearResponse.safeParse(tryJson(result.stdout));
   const firstError = parsed.success ? parsed.data.errors?.[0]?.message : undefined;
-  if (firstError !== undefined) throw new Error(firstError);
+  if (firstError !== undefined) {
+    throw new Error(firstError);
+  }
   if (result.code !== 0 || !parsed.success) {
     throw new Error(`linear api exited ${result.code}: ${(result.stderr.trim() || result.stdout.trim()).split("\n")[0]}`);
   }
@@ -78,8 +85,8 @@ async function linearItems(exec: Exec, source: Extract<Source, { provider: "line
     id: issue.identifier,
     title: issue.title,
     url: issue.url,
-    ...(issue.state == null ? {} : { state: issue.state.name }),
-    ...(issue.assignee == null ? {} : { assignee: issue.assignee.displayName }),
+    ...(issue.state == null ? null : { state: issue.state.name }),
+    ...(issue.assignee == null ? null : { assignee: issue.assignee.displayName }),
   }));
 }
 
@@ -107,7 +114,7 @@ async function githubItems(exec: Exec, source: Extract<Source, { provider: "gith
     title: item.title,
     url: item.html_url,
     state: item.state,
-    ...(item.assignee == null ? {} : { assignee: item.assignee.login }),
+    ...(item.assignee == null ? null : { assignee: item.assignee.login }),
   }));
 }
 
@@ -133,15 +140,19 @@ async function gitlabItems(exec: Exec, source: Extract<Source, { provider: "gitl
       title: item.title,
       url: item.web_url,
       state: item.state,
-      ...(item.assignees?.[0] === undefined ? {} : { assignee: item.assignees[0].username }),
+      ...(item.assignees?.[0] === undefined ? null : { assignee: item.assignees[0].username }),
     }));
   return [...items(mrs, "mr"), ...items(issues, "issue")];
 }
 
 export function sourcesSection(exec: Exec, sources: readonly Source[]): Promise<Section<Item[]>> {
   return gather(sources, sourceLabel, (source) => {
-    if (source.provider === "linear") return linearItems(exec, source);
-    if (source.provider === "github") return githubItems(exec, source);
+    if (source.provider === "linear") {
+      return linearItems(exec, source);
+    }
+    if (source.provider === "github") {
+      return githubItems(exec, source);
+    }
     return gitlabItems(exec, source);
   });
 }

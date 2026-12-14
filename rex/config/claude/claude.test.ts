@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { run, sandbox, stubGum, type Sandbox } from "#harness";
+import { run, sandbox, stubGum } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
 import { makeAgent, makePane } from "#rex-claude/fixtures";
 import type { Pane } from "#rex-claude/sessions";
 import { candidates, findAgent, homeSession, items } from "./claude";
+import type { JsonObject } from "#json";
 
 const script = join(import.meta.dir, "claude");
 
@@ -94,9 +96,11 @@ describe("main", () => {
 
   afterEach(() => box.remove());
 
-  function stubRex(viewJson: object, processes: Record<string, object>): void {
+  function stubRex(viewJson: JsonObject, processes: Record<string, JsonObject>): void {
     box.write("view.json", JSON.stringify(viewJson));
-    for (const [block, body] of Object.entries(processes)) box.write(`process-${block}.json`, JSON.stringify(body));
+    for (const [block, body] of Object.entries(processes)) {
+      box.write(`process-${block}.json`, JSON.stringify(body));
+    }
     recordingStub(
       box,
       "rex",

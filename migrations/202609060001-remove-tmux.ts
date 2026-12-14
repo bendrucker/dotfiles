@@ -11,7 +11,8 @@
 // EXPIRES: 2027-03-06 every machine has run scripts/install since the tmux removal
 
 import { join } from "node:path";
-import { type Context, isEmpty, ownedLink, removeFormula, removeTree } from "#migrations/migration";
+import { isEmpty, ownedLink, removeFormula, removeTree } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export async function up(context: Context): Promise<void> {
   await removeFormula("tmux");
@@ -24,11 +25,15 @@ export async function up(context: Context): Promise<void> {
   // `mkdir -p` is all that made this, so an empty one is the directory the
   // installer left and anything else is someone's own.
   const home = join(context.home, ".tmux");
-  if (isEmpty(home)) await removeTree(context, home);
+  if (isEmpty(home)) {
+    await removeTree(context, home);
+  }
 
   // Only while it still resolves into a dotfiles tree. A directory here, or a
   // link someone repointed at config of their own, is not this migration's to
   // decide about.
   const config = join(context.config, "tmux");
-  if (ownedLink(context, config)) await removeTree(context, config);
+  if (ownedLink(context, config)) {
+    await removeTree(context, config);
+  }
 }

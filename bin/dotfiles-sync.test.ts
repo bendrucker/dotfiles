@@ -65,7 +65,9 @@ function writeScript(path: string, body: string): void {
 // every other invocation to the real git.
 function stubGit(body: string): void {
   const realGit = Bun.which("git", { PATH: parentPath });
-  if (realGit === null) throw new Error("git is not on PATH");
+  if (realGit === null) {
+    throw new Error("git is not on PATH");
+  }
   writeStub(
     join(stubs, "git"),
     ['for a in "$@"; do', `  [ "$a" = submodule ] && { ${body}; }`, "done", `exec ${realGit} "$@"`].join("\n"),
@@ -91,7 +93,9 @@ function run(cmd: string[]): void {
 // .gitignore rule this checkout has no way to know about yet.
 function pushCommit(rule?: string): void {
   const files: Record<string, string> = { "landed.txt": "landed\n" };
-  if (rule !== undefined) files[".gitignore"] = `${rule}\n`;
+  if (rule !== undefined) {
+    files[".gitignore"] = `${rule}\n`;
+  }
   landCommit(origin, files, "landed");
 }
 
@@ -104,7 +108,9 @@ function addSubmodule({ initialized }: { initialized: boolean }): void {
   run(["git", "-C", repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub"]);
   run(["git", "-C", repo, "commit", "-q", "-m", "submodule"]);
   run(["git", "-C", repo, "push", "-q", "origin", "main"]);
-  if (!initialized) run(["git", "-C", repo, "submodule", "deinit", "-q", "-f", "sub"]);
+  if (!initialized) {
+    run(["git", "-C", repo, "submodule", "deinit", "-q", "-f", "sub"]);
+  }
 }
 
 function buildRepo(root: string): void {

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { must, run, sandbox, stubGum, type Sandbox } from "#harness";
+import { must, run, sandbox, stubGum } from "#harness";
+import type { Sandbox } from "#harness";
 import { call } from "#harness/call";
+import type { Json } from "#json";
 
 const FILE = "user/settings.json";
 
@@ -24,7 +26,7 @@ async function adopt(): Promise<void> {
   output = (await call<null>(MODULE, "adoptReplacedSettings", [repo])).output;
 }
 
-function settings(example: string): unknown {
+function settings(example: string): Json {
   return { env: { EXAMPLE: example }, enabledPlugins: { "alpha@first": true } };
 }
 
@@ -75,8 +77,11 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const [name, value] of Object.entries(environment)) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
   }
   box.remove();
 });

@@ -9,6 +9,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
 import { z } from "zod";
+import { isJsonObject } from "#json";
 
 // `wt step prune` refuses to remove a worktree younger than this, because a
 // worktree just branched off main points at main's commit and so reads as
@@ -29,10 +30,10 @@ export function minAge(): string {
 // worktree.
 const UNIT_SECONDS: Record<string, number> = {
   h: 3600,
-  d: 86400,
-  w: 604800,
-  mo: 2592000,
-  y: 31536000,
+  d: 86_400,
+  w: 604_800,
+  mo: 2_592_000,
+  y: 31_536_000,
 };
 
 const DURATION = /^([0-9]+)(h|d|w|mo|y)$/;
@@ -42,7 +43,9 @@ const DURATION = /^([0-9]+)(h|d|w|mo|y)$/;
 // guess: a silently wrong threshold either buries drift or removes work early.
 export function parseDuration(spec: string): number | undefined {
   const match = DURATION.exec(spec);
-  if (match === null) return undefined;
+  if (match === null) {
+    return undefined;
+  }
   return Number(match[1]) * UNIT_SECONDS[match[2]];
 }
 
@@ -62,10 +65,14 @@ export function parseDuration(spec: string): number | undefined {
 // about when the worktree appeared.
 export async function worktreeAgeSecs(worktreePath: string): Promise<number | undefined> {
   const gitdir = await capture(["git", "-C", worktreePath, "rev-parse", "--absolute-git-dir"]);
-  if (gitdir === "") return undefined;
+  if (gitdir === "") {
+    return undefined;
+  }
 
   const created = birthSeconds(gitdir) ?? modifiedSeconds(join(gitdir, "commondir"));
-  if (created === undefined) return undefined;
+  if (created === undefined) {
+    return undefined;
+  }
   return nowSeconds() - created;
 }
 
@@ -75,7 +82,9 @@ export async function worktreeAgeSecs(worktreePath: string): Promise<number | un
 // when it was created, which is why birth time leads here too.
 export function pathAgeSecs(path: string): number | undefined {
   const created = birthSeconds(path) ?? modifiedSeconds(path);
-  if (created === undefined) return undefined;
+  if (created === undefined) {
+    return undefined;
+  }
   return nowSeconds() - created;
 }
 
@@ -158,7 +167,9 @@ async function pullRequest(branch: string): Promise<PullRequest | undefined> {
     return /no pull requests found/i.test(run.stderr.toString()) ? undefined : { state: UNKNOWN, number: "" };
   }
   const captured = run.stdout.toString().trim();
-  if (captured === "") return { state: UNKNOWN, number: "" };
+  if (captured === "") {
+    return { state: UNKNOWN, number: "" };
+  }
 
   const [state, number] = captured.split("\t");
   return { state, number: number ?? "" };
@@ -177,7 +188,9 @@ async function mergeRequest(branch: string): Promise<PullRequest | undefined> {
     "json",
   ]);
   const unknown = { state: UNKNOWN, number: "" };
-  if (captured === "") return unknown;
+  if (captured === "") {
+    return unknown;
+  }
 
   let parsed: unknown;
   try {
@@ -185,12 +198,18 @@ async function mergeRequest(branch: string): Promise<PullRequest | undefined> {
   } catch {
     return unknown;
   }
-  if (!Array.isArray(parsed)) return unknown;
+  if (!Array.isArray(parsed)) {
+    return unknown;
+  }
   // An empty list is the forge confirming there is no MR.
-  if (parsed.length === 0) return undefined;
+  if (parsed.length === 0) {
+    return undefined;
+  }
 
   const newest = parsed[0];
-  if (!isRecord(newest)) return unknown;
+  if (!isJsonObject(newest)) {
+    return unknown;
+  }
 
   const state = text(newest.state).toUpperCase();
   // GitLab's own word for an open MR, spelled the way the rest of this reads
@@ -245,7 +264,9 @@ const Listing = z.object({ schema: z.literal(2), items: z.array(Item) });
 // installed.
 export async function listWorktrees(): Promise<Worktree[] | undefined> {
   const captured = await capture(["wt", "list", "--format=json"]);
-  if (captured === "") return undefined;
+  if (captured === "") {
+    return undefined;
+  }
   return readWorktrees(captured);
 }
 
@@ -316,16 +337,17 @@ function stat(path: string) {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
 function scalar(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (typeof value === "number") return String(value);
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return String(value);
+  }
   return "";
 }

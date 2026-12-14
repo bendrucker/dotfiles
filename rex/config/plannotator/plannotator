@@ -11,9 +11,11 @@
 // --client defaults to $REX_CLIENT.
 
 import { parseArgs } from "node:util";
-import { createExec, type Exec, output } from "#rex-project/exec";
+import { createExec, output } from "#rex-project/exec";
+import type { Exec } from "#rex-project/exec";
 import { chooseUrl, isRemote, readStatus, runningStatus, Via } from "./inbox";
 import { Blocks, locate, plan, View } from "./toggle";
+import type { Json, JsonObject } from "#json";
 
 const USAGE = [
   "usage: plannotator status [--session ID]",
@@ -23,7 +25,7 @@ const USAGE = [
 
 const exec = createExec(5000);
 
-async function api(method: string, args: Record<string, unknown>): Promise<unknown> {
+async function api(method: string, args: JsonObject): Promise<Json> {
   return JSON.parse(await output(exec, ["rex", "api", "call", method, JSON.stringify(args)]));
 }
 
@@ -52,7 +54,9 @@ async function url(client: string | undefined, via: Via): Promise<void> {
 
 async function toggle(session: string, script: string): Promise<void> {
   const { view, pane } = await find(exec, session);
-  for (const call of plan(view, pane, script)) await api(call.method, call.args);
+  for (const call of plan(view, pane, script)) {
+    await api(call.method, call.args);
+  }
 }
 
 async function main(): Promise<void> {
@@ -66,9 +70,15 @@ async function main(): Promise<void> {
     },
   });
   const [command] = positionals;
-  if (command === "status") return status(values.session);
-  if (command === "url") return url(values.client ?? process.env.REX_CLIENT, Via.parse(values.via));
-  if (command === "toggle" && values.session && values.pane) return toggle(values.session, values.pane);
+  if (command === "status") {
+    return status(values.session);
+  }
+  if (command === "url") {
+    return url(values.client ?? process.env.REX_CLIENT, Via.parse(values.via));
+  }
+  if (command === "toggle" && values.session && values.pane) {
+    return toggle(values.session, values.pane);
+  }
   throw new Error(USAGE);
 }
 

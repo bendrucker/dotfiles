@@ -14,6 +14,7 @@
 import { accessSync, constants, existsSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Json, JsonObject } from "#json";
 
 export interface Probe {
   exists(path: string): boolean;
@@ -36,14 +37,18 @@ const REMOVED_PATHS = ["delete", "rmdir", "trash"];
 const SCRIPTS = ["early_script", "script"];
 
 function strings(value: unknown): string[] {
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.filter((item) => typeof item === "string");
+  if (typeof value === "string") {
+    return [value];
+  }
+  if (Array.isArray(value)) {
+    return value.filter((item) => typeof item === "string");
+  }
   return [];
 }
 
-function records(value: unknown): Record<string, unknown>[] {
+function records(value: unknown): JsonObject[] {
   return (Array.isArray(value) ? value : [value]).filter(
-    (item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+    (item): item is JsonObject => typeof item === "object" && item !== null,
   );
 }
 
@@ -51,25 +56,37 @@ function expandHome(path: string, home: string): string {
   return path.startsWith("~/") ? join(home, path.slice(2)) : path;
 }
 
-function uninstallReason(stanza: Record<string, unknown>, probe: Probe, home: string): string | null {
+function uninstallReason(stanza: JsonObject, probe: Probe, home: string): string | null {
   const receipt = strings(stanza.pkgutil)[0];
-  if (receipt) return `forgets the pkg receipt ${receipt}`;
-  if (strings(stanza.kext).length > 0) return "unloads a kernel extension";
+  if (receipt) {
+    return `forgets the pkg receipt ${receipt}`;
+  }
+  if (strings(stanza.kext).length > 0) {
+    return "unloads a kernel extension";
+  }
 
   for (const key of SCRIPTS) {
-    if (records(stanza[key]).some((script) => script.sudo === true)) return `runs its ${key} as root`;
+    if (records(stanza[key]).some((script) => script.sudo === true)) {
+      return `runs its ${key} as root`;
+    }
   }
 
   for (const label of strings(stanza.launchctl)) {
-    if (probe.exists(`/Library/LaunchDaemons/${label}.plist`)) return `removes the system service ${label}`;
+    if (probe.exists(`/Library/LaunchDaemons/${label}.plist`)) {
+      return `removes the system service ${label}`;
+    }
   }
 
   for (const key of REMOVED_PATHS) {
     for (const path of strings(stanza[key])) {
       // A glob doesn't name a single path to test, and Homebrew expands it itself.
-      if (path.includes("*")) continue;
+      if (path.includes("*")) {
+        continue;
+      }
       const target = expandHome(path, home);
-      if (probe.exists(target) && !probe.writable(dirname(target))) return `removes ${target}`;
+      if (probe.exists(target) && !probe.writable(dirname(target))) {
+        return `removes ${target}`;
+      }
     }
   }
   return null;
@@ -78,16 +95,20 @@ function uninstallReason(stanza: Record<string, unknown>, probe: Probe, home: st
 // The first reason the cask's upgrade cannot run without sudo, or null.
 export function rootReason(artifacts: unknown, probe: Probe = filesystem, home = homedir()): string | null {
   for (const artifact of records(artifacts)) {
-    if ("pkg" in artifact) return "installs a pkg";
+    if ("pkg" in artifact) {
+      return "installs a pkg";
+    }
     for (const stanza of records(artifact.uninstall)) {
       const reason = uninstallReason(stanza, probe, home);
-      if (reason !== null) return reason;
+      if (reason !== null) {
+        return reason;
+      }
     }
   }
   return null;
 }
 
-function brewJson(args: string[]): unknown {
+function brewJson(args: string[]): Json {
   const child = Bun.spawnSync({
     cmd: ["brew", ...args],
     // What the nightly job's `brew bundle` would upgrade, which leaves the
@@ -97,25 +118,31 @@ function brewJson(args: string[]): unknown {
     stdout: "pipe",
     stderr: "inherit",
   });
-  if (child.exitCode !== 0) throw new Error(`brew ${args[0]} exited ${child.exitCode}`);
+  if (child.exitCode !== 0) {
+    throw new Error(`brew ${args[0]} exited ${child.exitCode}`);
+  }
   return JSON.parse(child.stdout.toString());
 }
 
-function casks(json: unknown): Record<string, unknown>[] {
+function casks(json: unknown): JsonObject[] {
   return typeof json === "object" && json !== null && "casks" in json ? records(json.casks) : [];
 }
 
 export function main(): number {
   try {
     const outdated = casks(brewJson(["outdated", "--cask", "--json=v2"])).flatMap((cask) => strings(cask.name));
-    if (outdated.length === 0) return 0;
+    if (outdated.length === 0) {
+      return 0;
+    }
 
     const lines = casks(brewJson(["info", "--cask", "--json=v2", ...outdated])).flatMap((cask) => {
       const reason = rootReason(cask.artifacts);
       const token = strings(cask.full_token)[0] ?? strings(cask.token)[0];
       return reason !== null && token ? [`${token}  ${reason}`] : [];
     });
-    if (lines.length > 0) writeSync(1, `${lines.join("\n")}\n`);
+    if (lines.length > 0) {
+      writeSync(1, `${lines.join("\n")}\n`);
+    }
     return 0;
   } catch (error) {
     writeSync(2, `brew-root-casks: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -123,4 +150,6 @@ export function main(): number {
   }
 }
 
-if (import.meta.main) process.exit(main());
+if (import.meta.main) {
+  process.exit(main());
+}

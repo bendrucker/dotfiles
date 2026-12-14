@@ -53,18 +53,24 @@ export function quoter(cwd: string, patches: Record<string, string> = {}): (comm
   const parsed = new Map<string, Sides>();
   return (comment) => {
     const { path, startLine } = comment;
-    if (path === undefined || startLine === undefined) return undefined;
+    if (path === undefined || startLine === undefined) {
+      return undefined;
+    }
     const side = comment.side ?? "new";
     const end = comment.endLine ?? startLine;
     const numbers = Array.from({ length: end - startLine + 1 }, (_, i) => startLine + i);
 
     const patch = patches[path];
-    if (patch !== undefined && !parsed.has(path)) parsed.set(path, sides(patch));
+    if (patch !== undefined && !parsed.has(path)) {
+      parsed.set(path, sides(patch));
+    }
     const shown = parsed.get(path)?.[side];
     let lines: (string | undefined)[] = numbers.map((n) => shown?.get(n));
     if (lines.some((line) => line === undefined)) {
       const file = fileLines(cwd, path, side);
-      if (file === undefined) return undefined;
+      if (file === undefined) {
+        return undefined;
+      }
       lines = numbers.map((n) => file[n - 1]);
     }
     return lines.map((line) => `> ${line ?? ""}`).join("\n");

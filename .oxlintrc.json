@@ -23,10 +23,19 @@
     "max-lines-per-function": ["error", { "max": 90, "skipBlankLines": true, "skipComments": true }],
     "max-lines": ["error", { "max": 600, "skipBlankLines": true, "skipComments": true }],
 
+    // Nearly every file here is a command, where printing is the program's job.
+    // Shared modules under packages/ turn it back on below.
+    "no-console": "off",
     "no-await-in-loop": "off",
     "no-template-curly-in-string": "off"
   },
   "overrides": [
+    {
+      "files": ["packages/**"],
+      "rules": {
+        "no-console": "error"
+      }
+    },
     {
       "files": ["**/*.test.ts"],
       "rules": {

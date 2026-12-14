@@ -14,11 +14,15 @@ export async function up(): Promise<void> {
 
 async function untap(tap: string): Promise<void> {
   const brew = Bun.which("brew", { PATH: process.env.PATH });
-  if (brew === null) return;
+  if (brew === null) {
+    return;
+  }
 
   const env = { ...process.env, HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_ENV_HINTS: "1" };
   const tapped = await $`cat /dev/null | ${brew} tap 2> ${Bun.stderr}`.env(env).nothrow().quiet();
-  if (tapped.exitCode !== 0 || !tapped.stdout.toString().split("\n").includes(tap)) return;
+  if (tapped.exitCode !== 0 || !tapped.stdout.toString().split("\n").includes(tap)) {
+    return;
+  }
 
   await log("info", `untapping ${tap}`);
   if ((await $`${brew} untap ${tap} < /dev/null`.env(env).nothrow()).exitCode !== 0) {

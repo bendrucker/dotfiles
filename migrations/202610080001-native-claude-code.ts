@@ -7,7 +7,8 @@
 
 import { $ } from "bun";
 import { join } from "node:path";
-import { type Context, removeCask } from "#migrations/migration";
+import { removeCask } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 // Only the cask is macOS-only. claude/install.sh installs the native build on
 // Linux.

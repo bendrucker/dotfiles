@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
 
 const source = join(repoRoot, "macos", "tailgate-verify");
@@ -35,7 +36,9 @@ function signedBy(hash: string): void {
 }
 
 function verify(hash: string, options: { runsTailgate?: boolean; attested?: boolean } = {}) {
-  if (options.runsTailgate) box.write("config/tailgate/tailgate.hujson", "{}");
+  if (options.runsTailgate) {
+    box.write("config/tailgate/tailgate.hujson", "{}");
+  }
   recordingStub(box, "gh", options.attested === false ? "exit 1" : "exit 0");
   return run([script(hash), binary], { path: [box.bin], env: { XDG_CONFIG_HOME: box.path("config") } });
 }

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, sandbox, type Sandbox } from "#harness";
+import { repoRoot, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(repoRoot, "bin", "agent-signing-agent");
 
@@ -47,7 +48,9 @@ describe("agent-signing-agent", () => {
       stderr: "pipe",
     });
     const log = box.path("ssh-add.log");
-    for (let i = 0; i < 100 && !existsSync(log); i++) await Bun.sleep(50);
+    for (let i = 0; i < 100 && !existsSync(log); i++) {
+      await Bun.sleep(50);
+    }
     expect(box.read("ssh-add.log")).toBe(
       `${box.path("agent-signing.sock")} force -q ${box.path(".ssh/agent_signing_ed25519")} secret refused\n`,
     );

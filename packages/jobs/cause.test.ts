@@ -11,8 +11,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (home === undefined) delete process.env.HOME;
-  else process.env.HOME = home;
+  if (home === undefined) {
+    delete process.env.HOME;
+  } else {
+    process.env.HOME = home;
+  }
 });
 
 // A herdr plugin sync narrating a clean tally partway through an install that

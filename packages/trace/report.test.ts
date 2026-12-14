@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { loadTrace } from "#trace/report";
 
 let box: Sandbox;
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 const S = 1_000_000_000n;
-const T0 = 1791479525n * S;
+const T0 = 1_791_479_525n * S;
 
 function ev(kind: string, seconds: number, pid: number, status = 0, name = ""): string {
   return [kind, T0 + BigInt(seconds) * S, pid, status, name].join("\t");

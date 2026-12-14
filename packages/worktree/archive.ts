@@ -8,7 +8,7 @@ import { $ } from "bun";
 import { capture, nowSeconds } from "#worktree/state";
 
 export const NAMESPACE = "refs/archive/wt";
-export const RETENTION = 90 * 86400;
+export const RETENTION = 90 * 86_400;
 
 const SUBJECT = "wt archive:";
 // The `<date>` or `<date>-<commit>` leaf `record` writes.
@@ -18,10 +18,14 @@ const LEAF = /\/[0-9]{8}(-[0-9a-f]{12})?$/;
 export async function archive(path: string, name: string): Promise<string | undefined> {
   const gitdir = await capture(["git", "-C", path, "rev-parse", "--absolute-git-dir"]);
   const head = await capture(["git", "-C", path, "rev-parse", "--verify", "-q", "HEAD"]);
-  if (gitdir === "" || head === "") return undefined;
+  if (gitdir === "" || head === "") {
+    return undefined;
+  }
   // Files outside a sparse cone are absent from the tree, and `add -A` on a
   // fresh index would record them as deleted.
-  if ((await git(path, ["config", "--bool", "core.sparseCheckout"])) === "true") return undefined;
+  if ((await git(path, ["config", "--bool", "core.sparseCheckout"])) === "true") {
+    return undefined;
+  }
 
   // A private index leaves the worktree's staged state untouched. It lives in
   // the git dir because macOS mktemp ignores TMPDIR, and the pid keeps two
@@ -46,10 +50,16 @@ async function snapshot(
 ): Promise<string | undefined> {
   // A copy of the real index keeps files force-added past .gitignore, which
   // `add -A` would skip on an index read fresh from HEAD.
-  if (!seeded && (await git(path, ["read-tree", head], env)) === undefined) return undefined;
-  if ((await git(path, ["add", "-A"], env)) === undefined) return undefined;
+  if (!seeded && (await git(path, ["read-tree", head], env)) === undefined) {
+    return undefined;
+  }
+  if ((await git(path, ["add", "-A"], env)) === undefined) {
+    return undefined;
+  }
   const tree = await git(path, ["write-tree"], env);
-  if (tree === undefined || tree === "") return undefined;
+  if (tree === undefined || tree === "") {
+    return undefined;
+  }
 
   // Unsigned, because a locked Mac's signing agent would fail the nightly run.
   const commit = await git(
@@ -65,7 +75,9 @@ async function snapshot(
 async function record(path: string, name: string, commit: string): Promise<string | undefined> {
   const base = `${NAMESPACE}/${name}/${datestamp()}`;
   for (const ref of [base, `${base}-${commit.slice(0, 12)}`]) {
-    if ((await git(path, ["update-ref", ref, commit, ""])) !== undefined) return ref;
+    if ((await git(path, ["update-ref", ref, commit, ""])) !== undefined) {
+      return ref;
+    }
   }
   return undefined;
 }
@@ -99,9 +111,15 @@ export async function pruneArchives(retentionSecs: number, repo = "."): Promise<
   let deleted = 0;
   for (const line of captured.split("\n")) {
     const [ref = "", object = "", date = "", subject = ""] = line.split("\t");
-    if (!isSnapshot(ref, subject)) continue;
-    if (!/^[0-9]+$/.test(date) || nowSeconds() - Number(date) < retentionSecs) continue;
-    if ((await git(repo, ["update-ref", "-d", ref, object])) !== undefined) deleted += 1;
+    if (!isSnapshot(ref, subject)) {
+      continue;
+    }
+    if (!/^[0-9]+$/.test(date) || nowSeconds() - Number(date) < retentionSecs) {
+      continue;
+    }
+    if ((await git(repo, ["update-ref", "-d", ref, object])) !== undefined) {
+      deleted += 1;
+    }
   }
   return deleted;
 }

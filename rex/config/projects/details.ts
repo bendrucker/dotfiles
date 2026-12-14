@@ -2,22 +2,16 @@
 // MRs, source items, and Claude sessions.
 
 import { z } from "zod";
-import { createExec, type Exec, messageOf, withTimeout } from "#rex-project/exec";
-import { defaultEnvironment, defaultRecordsFile, loadRecords, type Match, ownerOf, type Project } from "#rex-project/records";
-import {
-  type LiveSession,
-  liveSessions,
-  locate,
-  type Request,
-  requestsSection,
-  resolveRepos,
-  type Section,
-  sessionTabs,
-  type Worktree,
-  worktreesSection,
-} from "#rex-project/sections";
-import { type Item, sourcesSection } from "#rex-project/sources";
-import { type Agent, listAgents, listPanes, type Pane, showsAgent, statusOf } from "#rex-claude/sessions";
+import { createExec, messageOf, withTimeout } from "#rex-project/exec";
+import type { Exec } from "#rex-project/exec";
+import { defaultEnvironment, defaultRecordsFile, loadRecords, ownerOf } from "#rex-project/records";
+import type { Match, Project } from "#rex-project/records";
+import { liveSessions, locate, requestsSection, resolveRepos, sessionTabs, worktreesSection } from "#rex-project/sections";
+import type { LiveSession, Request, Section, Worktree } from "#rex-project/sections";
+import { sourcesSection } from "#rex-project/sources";
+import type { Item } from "#rex-project/sources";
+import { listAgents, listPanes, showsAgent, statusOf } from "#rex-claude/sessions";
+import type { Agent, Pane } from "#rex-claude/sessions";
 
 export const SECTIONS = ["session", "worktrees", "requests", "sources", "agents"] as const;
 const SectionName = z.enum(SECTIONS);
@@ -39,10 +33,14 @@ export async function loadContext(timeoutMs: number): Promise<Context> {
 }
 
 export function parseSections(value: string | undefined): SectionName[] | string {
-  if (value === undefined) return [...SECTIONS];
+  if (value === undefined) {
+    return [...SECTIONS];
+  }
   const names = value.split(",").map((s) => s.trim()).filter(Boolean);
   const bad = names.filter((n) => !SectionName.safeParse(n).success);
-  if (bad.length > 0) return `unknown section ${bad.join(", ")}; choose from ${SECTIONS.join(", ")}`;
+  if (bad.length > 0) {
+    return `unknown section ${bad.join(", ")}; choose from ${SECTIONS.join(", ")}`;
+  }
   return names.flatMap((n) => {
     const parsed = SectionName.safeParse(n);
     return parsed.success ? [parsed.data] : [];
@@ -63,7 +61,9 @@ export async function listProjects(ctx: Context): Promise<{ projects: Listed[]; 
   const projects = await Promise.all(
     ctx.projects.map(async (project): Promise<Listed> => {
       const session = live.find((s) => s.label === project.name);
-      if (session === undefined) return { project };
+      if (session === undefined) {
+        return { project };
+      }
       const tabs = await sessionTabs(ctx.exec, session.id).catch((error: unknown) => {
         errors.push(`rex: ${messageOf(error)}`);
         return [];
@@ -85,12 +85,16 @@ export interface AgentEntry {
 }
 
 async function belongs(ctx: Context, project: Project, agent: Agent, pane: Pane | undefined): Promise<boolean> {
-  if (pane?.label === project.name) return true;
+  if (pane?.label === project.name) {
+    return true;
+  }
   return ownerOf(ctx.projects, await locate(ctx.exec, agent.cwd))?.project.name === project.name;
 }
 
 async function rexPanes(timeoutMs: number): Promise<Pane[]> {
-  if (Bun.which("rex") === null) throw new Error("rex is not installed");
+  if (Bun.which("rex") === null) {
+    throw new Error("rex is not installed");
+  }
   return await withTimeout(listPanes(), timeoutMs, "rex panes");
 }
 
@@ -109,7 +113,9 @@ function agentEntry(agent: Agent, pane: Pane | undefined): AgentEntry {
 
 async function agentsSection(ctx: Context, project: Project): Promise<Section<AgentEntry[]>> {
   const errors: Section<AgentEntry[]>["errors"] = [];
-  if (Bun.which("claude") === null) return { data: [], errors: [{ target: "claude", message: "claude is not installed" }] };
+  if (Bun.which("claude") === null) {
+    return { data: [], errors: [{ target: "claude", message: "claude is not installed" }] };
+  }
   const panes = await rexPanes(ctx.timeoutMs).catch((error: unknown) => {
     errors.push({ target: "rex", message: messageOf(error) });
     return [];
@@ -150,7 +156,9 @@ async function sessionsSection(ctx: Context, project: Project): Promise<{ sectio
     const live = await liveSessions(ctx.exec);
     const labels = Object.fromEntries(live.map((s) => [s.id, s.label]));
     const mine = live.find((s) => s.label === project.name);
-    if (mine === undefined) return { section: { data: null, errors: [] }, labels };
+    if (mine === undefined) {
+      return { section: { data: null, errors: [] }, labels };
+    }
     return { section: { data: { ...mine, tabs: await sessionTabs(ctx.exec, mine.id) }, errors: [] }, labels };
   } catch (error) {
     return { section: { data: null, errors: [{ target: "rex", message: messageOf(error) }] }, labels: {} };
@@ -167,11 +175,11 @@ export async function projectDetails(ctx: Context, project: Project, names: read
     want("agents") ? agentsSection(ctx, project) : undefined,
   ]);
   const sections: Sections = {
-    ...(rex !== undefined && want("session") ? { session: rex.section } : {}),
-    ...(worktrees === undefined ? {} : { worktrees }),
-    ...(requests === undefined ? {} : { requests }),
-    ...(sources === undefined ? {} : { sources }),
-    ...(agents === undefined ? {} : { agents }),
+    ...(rex !== undefined && want("session") ? { session: rex.section } : null),
+    ...(worktrees === undefined ? null : { worktrees }),
+    ...(requests === undefined ? null : { requests }),
+    ...(sources === undefined ? null : { sources }),
+    ...(agents === undefined ? null : { agents }),
   };
   return { project, sections, sessionLabels: rex?.labels ?? {}, errors: [...ctx.errors] };
 }
@@ -185,5 +193,5 @@ export interface Owner {
 export async function whichProject(ctx: Context, dir: string): Promise<Owner> {
   const at = await locate(ctx.exec, dir);
   const owner = ownerOf(ctx.projects, at);
-  return { dir: at.dir, ...(owner === undefined ? {} : { project: owner.project, match: owner.match }) };
+  return { dir: at.dir, ...(owner === undefined ? null : { project: owner.project, match: owner.match }) };
 }

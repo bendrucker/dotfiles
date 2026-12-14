@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
-import { type Probe, rootReason } from "./brew-root-casks";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import { rootReason } from "./brew-root-casks";
+import type { Probe } from "./brew-root-casks";
 
 const script = join(repoRoot, "scripts", "brew-root-casks");
 

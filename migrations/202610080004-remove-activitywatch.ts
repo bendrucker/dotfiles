@@ -8,7 +8,8 @@ import { $ } from "bun";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "#gum";
-import { type Context, exists, ownedLink, removeCask } from "#migrations/migration";
+import { exists, ownedLink, removeCask } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const platform = "darwin";
 
@@ -36,7 +37,9 @@ async function retireAgents(context: Context): Promise<void> {
     await $`launchctl bootout ${target} 2> ${Bun.stderr}`.nothrow().quiet();
 
     const plist = join(context.home, "Library", "LaunchAgents", `${label}.plist`);
-    if (!exists(plist)) continue;
+    if (!exists(plist)) {
+      continue;
+    }
     rmSync(plist);
     await log("info", `retired ${label}`);
   }
@@ -47,16 +50,22 @@ function removeLinks(context: Context): void {
 
   for (const link of LINKS) {
     const path = join(support, link);
-    if (!ownedLink(context, path)) continue;
+    if (!ownedLink(context, path)) {
+      continue;
+    }
     rmSync(path);
   }
 }
 
 async function removeImporter(context: Context): Promise<void> {
-  if (!exists(join(context.data, "uv", "tools", "aw-import-screentime"))) return;
+  if (!exists(join(context.data, "uv", "tools", "aw-import-screentime"))) {
+    return;
+  }
 
   const uv = Bun.which("uv", { PATH: process.env.PATH });
-  if (uv === null) return;
+  if (uv === null) {
+    return;
+  }
 
   const uninstalled = (await $`${uv} tool uninstall aw-import-screentime 2> ${Bun.stderr}`.nothrow().quiet()).exitCode === 0;
   await (uninstalled

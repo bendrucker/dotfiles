@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const script = join(repoRoot, "scripts", "brew-leave-self-updating");
 
@@ -24,7 +25,9 @@ describe("brew-leave-self-updating", () => {
     { name: "a hand run on a managed machine leaves them", managed: true, status: 0 },
   ])("$name", ({ job, managed, status }) => {
     const dir = box.mkdir("managed");
-    if (managed) box.write("managed/com.example.plist", "");
+    if (managed) {
+      box.write("managed/com.example.plist", "");
+    }
 
     const result = run([script, dir], { path: [box.bin], env: { DOTFILES_JOB: job } });
 

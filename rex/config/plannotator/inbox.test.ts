@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Exec } from "#rex-project/exec";
-import { chooseUrl, isRemote, readStatus, runningStatus, type Status, type Via } from "./inbox";
+import { chooseUrl, isRemote, readStatus, runningStatus } from "./inbox";
+import type { Status, Via } from "./inbox";
 
 const published: Status = { url: "http://localhost:60883/", tailnet_url: "https://host.example.ts.net:60883/" };
 
@@ -44,7 +45,9 @@ function fakeExec(states: { code: number; stdout: string; stderr?: string }[]) {
   const calls: string[] = [];
   const exec: Exec = async (argv) => {
     calls.push(argv.join(" "));
-    if (argv.includes("--background")) return { code: 0, stdout: "", stderr: "" };
+    if (argv.includes("--background")) {
+      return { code: 0, stdout: "", stderr: "" };
+    }
     const next = states.shift() ?? { code: 1, stdout: "" };
     return { stderr: "", ...next };
   };

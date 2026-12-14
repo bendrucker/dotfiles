@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { lstatSync, symlinkSync } from "node:fs";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { fragmentsDir, localSettings, localSettingsFile, readFragments, writeSettingsFile } from "./local-settings";
 
 let box: Sandbox;

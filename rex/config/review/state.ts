@@ -50,7 +50,9 @@ export async function locked<T>(id: string, fn: () => Promise<T>): Promise<T> {
       break;
     } catch {
       try {
-        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { recursive: true, force: true });
+        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) {
+          rmSync(lock, { recursive: true, force: true });
+        }
       } catch {
         // The lock vanished or is held: retry after the sleep.
       }
@@ -115,7 +117,9 @@ function writeAtomic(path: string, text: string): void {
 export function save(review: Review): void {
   mkdirSync(join(stateDir(), "blocks"), { recursive: true });
   writeAtomic(reviewPath(review.id), `${JSON.stringify(review, null, 2)}\n`);
-  for (const block of blocks(review)) writeAtomic(blockPath(block), review.id);
+  for (const block of blocks(review)) {
+    writeAtomic(blockPath(block), review.id);
+  }
 }
 
 export function load(id: string): Review | undefined {
@@ -136,12 +140,16 @@ export function resolve(block: string): Review | undefined {
     return undefined;
   }
   const review = load(id);
-  if (review === undefined) rmSync(blockPath(block), { force: true });
+  if (review === undefined) {
+    rmSync(blockPath(block), { force: true });
+  }
   return review;
 }
 
 export function remove(review: Review): void {
-  for (const block of blocks(review)) rmSync(blockPath(block), { force: true });
+  for (const block of blocks(review)) {
+    rmSync(blockPath(block), { force: true });
+  }
   rmSync(statusPath(review.agent), { force: true });
   rmSync(reviewPath(review.id), { force: true });
 }
@@ -162,7 +170,9 @@ export function prune(live: Set<string>): void {
     } catch {
       continue;
     }
-    if (review !== undefined && blocks(review).some((b) => !live.has(b))) remove(review);
+    if (review !== undefined && blocks(review).some((b) => !live.has(b))) {
+      remove(review);
+    }
   }
   let files: string[];
   try {
@@ -173,7 +183,11 @@ export function prune(live: Set<string>): void {
   for (const name of files) {
     const sidecar = SIDECARS.find((suffix) => name.endsWith(suffix));
     if (sidecar !== undefined) {
-      if (!live.has(name.slice(0, -sidecar.length))) rmSync(blockPath(name), { force: true });
-    } else if (!live.has(name) || resolve(name) === undefined) rmSync(blockPath(name), { force: true });
+      if (!live.has(name.slice(0, -sidecar.length))) {
+        rmSync(blockPath(name), { force: true });
+      }
+    } else if (!live.has(name) || resolve(name) === undefined) {
+      rmSync(blockPath(name), { force: true });
+    }
   }
 }

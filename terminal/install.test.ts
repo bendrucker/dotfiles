@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { quote, repoRoot, run, sandbox, type Sandbox } from "#harness";
+import { quote, repoRoot, run, sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 
 const installer = join(repoRoot, "terminal", "install.sh");
 

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, sandbox, shell, type Sandbox } from "#harness";
+import { repoRoot, sandbox, shell } from "#harness";
+import type { Sandbox } from "#harness";
 
 const install = join(repoRoot, "claude", "install.sh");
 
@@ -16,8 +17,9 @@ beforeEach(() => {
     "platforms/local/platform.md",
     "platforms/remote/platform.md",
     "platforms/remote/settings.json",
-  ])
+  ]) {
     box.write(`repo/${file}`, "");
+  }
   box.mkdir(".claude");
 });
 
@@ -55,9 +57,12 @@ describe("install_claude_symlinks", () => {
 
     expect(call(`install_claude_symlinks ${platform}`).status).toBe(0);
 
-    for (const [target, source] of Object.entries(links))
+    for (const [target, source] of Object.entries(links)) {
       expect(readlinkSync(box.path(".claude", target))).toBe(box.path("repo", source));
-    if (existing) expect(readdirSync(box.path(".claude/skills")).toSorted()).toEqual(["ship", "synced"]);
+    }
+    if (existing) {
+      expect(readdirSync(box.path(".claude/skills")).toSorted()).toEqual(["ship", "synced"]);
+    }
   });
 
   test("writes settings.json instead of linking it where an MDM profile outranks the drop-ins", () => {

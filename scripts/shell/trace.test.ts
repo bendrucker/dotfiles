@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { quote, repoRoot, run, sandbox, type RunOptions, type Sandbox } from "#harness";
+import { quote, repoRoot, run, sandbox } from "#harness";
+import type { RunOptions, Sandbox } from "#harness";
 
 const lib = join(repoRoot, "scripts", "shell", "trace.sh");
 
@@ -59,8 +60,12 @@ describe.each(shells)("trace.sh under %s", (_, interpreter) => {
       ["X", undefined],
     ]);
     const times = events.map(([, ns]) => BigInt(ns ?? "0"));
-    for (const ns of times) expect(String(ns)).toMatch(/^\d{19}$/);
-    for (let i = 1; i < times.length; i++) expect(times[i]).toBeGreaterThanOrEqual(times[i - 1] ?? 0n);
+    for (const ns of times) {
+      expect(String(ns)).toMatch(/^\d{19}$/);
+    }
+    for (let i = 1; i < times.length; i++) {
+      expect(times[i]).toBeGreaterThanOrEqual(times[i - 1] ?? 0n);
+    }
   });
 
   test("strips tabs from a span name, which would split its field", () => {

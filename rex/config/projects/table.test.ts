@@ -40,7 +40,9 @@ describe("columns", () => {
   test("shrinks only the flex column to fit the width", () => {
     const lines = columns([["#1", "a title long enough to need cutting down", "branch"], ["#22", "short", "b"]], 40, 1);
     expect(lines).toEqual(["  #1   a title long enough to n…  branch", "  #22  short                      b"]);
-    for (const line of lines) expect(Bun.stringWidth(line)).toBeLessThanOrEqual(40);
+    for (const line of lines) {
+      expect(Bun.stringWidth(line)).toBeLessThanOrEqual(40);
+    }
   });
 });
 

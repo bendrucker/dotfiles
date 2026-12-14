@@ -9,7 +9,8 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { log } from "#gum";
-import { type Context, contains, exists, linkTarget } from "#migrations/migration";
+import { contains, exists, linkTarget } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export async function up(context: Context): Promise<void> {
   const confd = join(context.config, "mise", "conf.d");
@@ -21,15 +22,21 @@ export async function up(context: Context): Promise<void> {
   }
   // A conf.d pointing at a removed worktree leaves nothing to reroute through.
   const linked = resolved(confd);
-  if (linked === undefined) return;
+  if (linked === undefined) {
+    return;
+  }
 
   for (const link of candidates(context)) {
     const target = linkTarget(link);
-    if (target === undefined) continue;
+    if (target === undefined) {
+      continue;
+    }
     // Only a tree conf.d resolves to, so a rerouted link opens the same file.
     // A link already through conf.d is done.
     const tree = context.installed.find((root) => root !== confd && contains(root, target) && resolved(root) === linked);
-    if (tree === undefined) continue;
+    if (tree === undefined) {
+      continue;
+    }
 
     if (!existsSync(target)) {
       rmSync(link);

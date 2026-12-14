@@ -17,13 +17,16 @@
     "#gum": "./packages/gum.ts",
     "#history-secrets": "./packages/history-secrets.ts",
     "#jobs/*": "./packages/jobs/*.ts",
+    "#json": "./packages/json.ts",
     "#migrations/*": "./packages/migrations/*.ts",
     "#worktree/*": "./packages/worktree/*.ts",
     "#pipe": "./packages/pipe.ts",
     "#plugins": "./packages/plugins.ts",
     "#program-status": "./packages/program-status.ts",
     "#trace/*": "./packages/trace/*.ts",
+    "#columns": "./packages/columns.ts",
     "#forges": "./packages/forges.ts",
+    "#spinner": "./packages/spinner.ts",
     "#rex-project/*": "./packages/rex-project/*.ts",
     "#rex-claude/*": "./packages/rex-claude/*.ts"
   }

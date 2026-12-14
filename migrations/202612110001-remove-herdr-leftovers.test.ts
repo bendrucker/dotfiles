@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { sandbox, type Sandbox } from "#harness";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
-import { type Context, exists } from "#migrations/migration";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 import { COLLIE, up } from "./202612110001-remove-herdr-leftovers";
 
 let box: Sandbox;

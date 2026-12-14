@@ -8,14 +8,17 @@ import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
 import { log } from "#gum";
-import { type Context, exists } from "#migrations/migration";
+import { exists } from "#migrations/migration";
+import type { Context } from "#migrations/migration";
 
 export const platform = "darwin";
 export const AGENT = "dev.mise.colima";
 
 export async function up(context: Context): Promise<void> {
   const legacy = join(context.home, ".colima");
-  if (!exists(legacy)) return;
+  if (!exists(legacy)) {
+    return;
+  }
 
   const target = join(context.config, "colima");
   if (exists(target)) {

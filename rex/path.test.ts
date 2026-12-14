@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { quote, repoRoot, sandbox, shell, type Sandbox } from "#harness";
+import { quote, repoRoot, sandbox, shell } from "#harness";
+import type { Sandbox } from "#harness";
 
 const pathFile = join(repoRoot, "rex", "path.zsh");
 const bundle = "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS";

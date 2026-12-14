@@ -16,7 +16,9 @@ const REFRESH = join("plugins", "observability", "skills", "session", "scripts",
 export async function main(): Promise<number> {
   const repoDir = claudeRepoHome();
   const script = join(repoDir, REFRESH);
-  if (!existsSync(script)) return 0;
+  if (!existsSync(script)) {
+    return 0;
+  }
 
   const run = await $`${process.execPath} ${script} --compact < /dev/null`.cwd(repoDir).nothrow().quiet();
   const output = `${run.stdout.toString()}${run.stderr.toString()}`;
@@ -39,4 +41,6 @@ export async function main(): Promise<number> {
   return 0;
 }
 
-if (import.meta.main) process.exit(await main());
+if (import.meta.main) {
+  process.exit(await main());
+}
