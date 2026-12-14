@@ -1,0 +1,24 @@
+# Serves Rex over MCP for Tailgate to publish. Loads only where
+# mise/miserc.toml.tera finds the Rex server, so CI and machines without Rex
+# skip the install and the agent.
+
+# rex-mcp is a private module, so go install fetches it with git, through the
+# gh credential helper, instead of the public proxy and checksum database.
+# install_env keeps GOPRIVATE out of the shell, where it would replace any value
+# set for other modules.
+[tools."go:github.com/bendrucker/rex-mcp/cmd/rex-mcp"]
+version = "0.0.0-20261214045619-568d56a9a7a2"
+os = ["macos"]
+install_env = { GOPRIVATE = "github.com/bendrucker/rex-mcp" }
+
+# Listens on 127.0.0.1:7298/mcp and reconnects to the Rex server on its own,
+# so it can start before Rex does. The loop waits for the first install, since
+# launchctl bootstrap fails outright on a missing Program.
+[bootstrap.macos.launchd.agents.rex-mcp]
+program = "/bin/zsh"
+args = ["-c", 'p="$HOME/.local/share/mise/shims/rex-mcp"; while [[ ! -x "$p" ]]; do sleep 60; done; exec "$p" -scopes read,write']
+run_at_load = true
+keep_alive = true
+throttle_interval = 60
+stdout_path = "~/Library/Logs/rex-mcp.log"
+stderr_path = "~/Library/Logs/rex-mcp.log"

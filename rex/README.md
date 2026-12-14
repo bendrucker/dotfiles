@@ -10,6 +10,19 @@ The app accepts these actions only while it's running with Remote Control on, un
 
 Window geometry, the sidebar's state, and server settings stay in `defaults` on each machine.
 
+## MCP Server
+
+`mise.rex-mcp.toml` installs [rex-mcp](https://github.com/bendrucker/rex-mcp) and runs it as a LaunchAgent on any Mac with the Rex server installed. It serves MCP on `http://127.0.0.1:7298/mcp` with `-scopes read,write`, so clients can list and read blocks and send input to them. It listens on loopback only. Tailgate publishes it once the machine's untracked `tailgate.hujson` has an upstream for it and a policy entry that allows you, since an upstream with no allow rules denies everyone:
+
+```jsonc
+// in "upstreams"
+{ "name": "rex", "transport": "http", "url": "http://127.0.0.1:7298/mcp" },
+// in "policy"
+{ "upstream": "rex", "allow": [ { "email": "you@example.com" } ] },
+```
+
+Logs go to `~/Library/Logs/rex-mcp.log`. rex-mcp is a private module, so the install fetches it through the gh credential helper.
+
 ## Keyboard Shortcuts
 
 `config/keys.lua` holds key bindings that belong to no plugin. Hyper+\` (`` ctrl+alt+shift+cmd+` ``) toggles the quick terminal from any app. Rex ignores the file's binding when the app's Settings record a shortcut for the same key, so leave the quick terminal's Shortcut row empty.
