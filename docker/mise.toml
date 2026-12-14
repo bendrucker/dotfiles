@@ -1,2 +1,2 @@
 [dotfiles]
-"~/.colima/_templates/default.yaml" = "colima.yaml"
+"~/.config/colima/_templates/default.yaml" = "colima.yaml"
