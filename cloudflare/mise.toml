@@ -1,5 +1,5 @@
 [tools]
-"npm:cf" = "1.0.0-beta.32"
+"npm:cf" = "1.0.0-rc.6"
 
 # Terraform is the only write path to Cloudflare, so cf logs in with read scopes
 # alone and Cloudflare rejects any write it attempts. read-scopes holds every
