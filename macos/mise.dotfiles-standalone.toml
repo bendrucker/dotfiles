@@ -44,9 +44,21 @@ stderr_path = "/tmp/worktree-prune.log"
 restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
 environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
 
+# Refreshes the session index every 4 hours, since otherwise only interactive
+# queries refresh it and the lake publish reads whatever is there.
+[bootstrap.macos.launchd.agents.session-index-refresh]
+program = "/bin/zsh"
+args = ["-lc", "$HOME/.dotfiles/bin/session-index-refresh"]
+start_interval = 14400
+process_type = "Background"
+stdout_path = "/tmp/session-index-refresh.log"
+stderr_path = "/tmp/session-index-refresh.log"
+restart_when = { run = "false", interval = "1s", timeout = "1s", on_timeout = "skip" }
+environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+
 [bootstrap.macos.launchd.agents.session-index-compact]
 program = "/bin/zsh"
-args = ["-lc", "$HOME/.dotfiles/bin/session-index-compact"]
+args = ["-lc", "$HOME/.dotfiles/bin/session-index-refresh --compact"]
 start_calendar_interval = { weekday = 0, hour = 4, minute = 30 }
 stdout_path = "/tmp/session-index-compact.log"
 stderr_path = "/tmp/session-index-compact.log"
