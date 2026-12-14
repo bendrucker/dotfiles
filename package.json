@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@bendrucker/oxlint-config": "0.1.3",
-    "oxlint": "1.97.0"
+    "oxlint": "1.98.0"
   },
   "imports": {
     "#harness": "./packages/harness/index.ts",
