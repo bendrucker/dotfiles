@@ -8,6 +8,7 @@ vim.pack.add({
   "https://github.com/nvim-lualine/lualine.nvim",
   "https://github.com/lewis6991/gitsigns.nvim",
   "https://github.com/folke/which-key.nvim",
+  "https://github.com/coder/claudecode.nvim",
 })
 
 require("config.options")
@@ -22,3 +23,4 @@ require("config.treesitter")
 require("config.lsp")
 require("config.completion")
 require("config.diagnostics")
+require("config.claude")
