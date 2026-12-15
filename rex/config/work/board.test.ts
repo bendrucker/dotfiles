@@ -59,6 +59,11 @@ test.each<{ query: string; id: string | undefined }>([
   expect(findTask([makeTask(), mr], query)?.id).toBe(id);
 });
 
+test("pickItems name the project and state only when they vary", () => {
+  const rows = board([makeTask({ state: "Todo" }), { ...mr, project: "Other", state: "opened" }], [], new Map(), [], {});
+  expect(pickItems(rows).map((item) => item.subtitle)).toEqual(["ENG-123 · Work · Todo", "group/api!7 · Other · opened"]);
+});
+
 test("pickItems describe the task and where its agent is", () => {
   const rows = board([makeTask(), mr], [], new Map(), [], {});
   const agent = makeAgent({ name: "auth" });

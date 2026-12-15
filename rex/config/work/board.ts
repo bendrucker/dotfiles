@@ -148,13 +148,20 @@ export interface PickItem {
   agent?: string;
 }
 
+// A field every row shares tells the person nothing, so the subtitle leaves it out.
+function varies(rows: Row[], field: (row: Row) => string | undefined): boolean {
+  return new Set(rows.map(field)).size > 1;
+}
+
 export function pickItems(rows: Row[]): PickItem[] {
+  const project = varies(rows, (row) => row.project);
+  const state = varies(rows, (row) => row.state);
   return rows.map((row) => {
     const agent = row.agents?.[0];
     return {
       id: row.url,
       title: row.title,
-      subtitle: [row.id, row.project, row.state].filter((part) => part !== undefined && part !== "").join(" · "),
+      subtitle: [row.id, project ? row.project : undefined, state ? row.state : undefined].filter((part) => part !== undefined && part !== "").join(" · "),
       ...(agent === undefined ? null : { detail: `${agent.detail ?? agent.status} · ${place(agent)}` }),
       icon: icon(row),
       url: row.url,
