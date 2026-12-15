@@ -222,7 +222,7 @@ rex do work claim=ENG-123 block="$REX_BLOCK"    # link the agent in that pane
 rex do work open=group/api!7                    # open the task in the browser
 ```
 
-A task is named by its key (`ENG-123`, `owner/repo#12`, `group/api!7`) or its URL.
+A task is named by its key (`ENG-123`, `owner/repo#12`, `group/api!7`) or its URL. An empty value, like `go=`, asks for the task, and `go=` offers only tasks with an agent.
 
 ## Agent Resume
 

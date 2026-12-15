@@ -39,29 +39,44 @@ local function verbs(ctx, item)
   return list
 end
 
-local function palette(ctx)
+-- The picked task's item, or nil when the person cancelled. linked keeps only
+-- tasks with an agent to go to.
+local function pick_task(ctx, linked)
   local items = cli.json(CLI, { "items" }, opts(ctx))
-  if #items == 0 then
-    error("no tasks: add sources to ~/.config/rex/sessions.toml", 0)
-  end
   local by_id, choices = {}, {}
   for _, item in ipairs(items) do
-    by_id[item.id] = item
-    choices[#choices + 1] = { id = item.id, title = item.title, subtitle = item.subtitle, detail = item.detail, icon = item.icon }
+    if item.agent or not linked then
+      by_id[item.id] = item
+      choices[#choices + 1] = { id = item.id, title = item.title, subtitle = item.subtitle, detail = item.detail, icon = item.icon }
+    end
+  end
+  if #choices == 0 then
+    error(linked and "no task has an agent in Rex" or "no tasks: add sources to ~/.config/rex/sessions.toml", 0)
   end
   local id = cli.answered(rex.ui.pick{ title = "Work", placeholder = "Filter tasks", items = choices })
-  if id == nil then return end
-  local item = by_id[id]
+  return id and by_id[id]
+end
+
+local function palette(ctx)
+  local item = pick_task(ctx)
+  if item == nil then return end
   local verb = cli.answered(rex.ui.pick{ title = item.title, items = verbs(ctx, item) })
   if verb == "go" then return go(ctx, item.url) end
   if verb == "open" then return open(item.url) end
   if verb == "claim" then claim(ctx, item.url) end
 end
 
+-- The task an argument names, asking for one when it's empty.
+local function named(ctx, value, linked)
+  if value ~= "" then return value end
+  local item = pick_task(ctx, linked)
+  return item and item.url
+end
+
 rex.action{
   name = "work",
   title = "Work",
-  description = "List your tasks from the sources in ~/.config/rex/sessions.toml as data, each with the Claude sessions working on it, where they show in Rex, and whether a ledger entry, the PR or MR branch, or the task key in the branch links them. go=TASK brings up the task's agent: its pane gets focus, and a background session opens in a tab. claim=TASK links the Claude session in block=BLOCK (default the focused block) to the task. open=TASK opens the task in the browser. TASK is a key like ENG-123, owner/repo#12, or group/api!7, or a URL. From the palette, it asks for a task, then what to do with it.",
+  description = "List your tasks from the sources in ~/.config/rex/sessions.toml as data, each with the Claude sessions working on it, where they show in Rex, and whether a ledger entry, the PR or MR branch, or the task key in the branch links them. go=TASK brings up the task's agent: its pane gets focus, and a background session opens in a tab. claim=TASK links the Claude session in block=BLOCK (default the focused block) to the task. open=TASK opens the task in the browser. TASK is a key like ENG-123, owner/repo#12, or group/api!7, or a URL, and an empty one asks for the task. From the palette, it asks for a task, then what to do with it.",
   category = "Work",
   keywords = "work tasks linear gitlab github things issues merge requests pull requests agents claude go attach claim link open board",
   args = { go = "string?", claim = "string?", open = "string?", block = "string?" },
@@ -74,10 +89,13 @@ rex.action{
     if #given > 1 then
       error("pass one of go, claim, or open, not " .. table.concat(given, " and "), 0)
     end
-    if args.go then return go(ctx, args.go) end
-    if args.claim then return claim(ctx, args.claim, args.block) end
-    if args.open then
-      local url = cli.run(CLI, { "url", args.open }, opts(ctx)):gsub("%s+$", "")
+    local verb = given[1]
+    if verb ~= nil then
+      local task = named(ctx, args[verb], verb == "go")
+      if task == nil then return end
+      if verb == "go" then return go(ctx, task) end
+      if verb == "claim" then return claim(ctx, task, args.block) end
+      local url = cli.run(CLI, { "url", task }, opts(ctx)):gsub("%s+$", "")
       return open(url)
     end
     if ctx.origin == "palette" then return palette(ctx) end
