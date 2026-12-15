@@ -146,7 +146,7 @@ exports[`show returns every section 1`] = `
 
 exports[`show passes each source's container to its CLI 1`] = `
 [
-  "gh api -X GET search/issues -f q=org:acme is:open -f per_page=50",
+  "gh api graphql -f query=<graphql> -f q=org:acme is:open",
   "gh pr list -R acme/api --state open --limit 50 --json number,title,url,headRefName,author,isDraft",
   "glab issue list -R group/infra -O json -P 50",
   "glab mr list -R group/infra -F json -P 50",

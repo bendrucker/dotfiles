@@ -7,7 +7,9 @@ import { z } from "zod";
 import { slugHost } from "#forges";
 import type { Host } from "#forges";
 
-const Source = z.discriminatedUnion("provider", [
+// A `mine` source lists what is assigned to, authored by, or awaiting review
+// from the signed-in user, so it names no container.
+const Linear = z.discriminatedUnion("type", [
   z.object({
     provider: z.literal("linear"),
     type: z.enum(["project", "issue", "team", "view"]),
@@ -16,17 +18,37 @@ const Source = z.discriminatedUnion("provider", [
     name: z.string().optional(),
   }),
   z.object({
-    provider: z.literal("github"),
-    type: z.enum(["repo", "search"]),
-    id: z.string().min(1),
+    provider: z.literal("linear"),
+    type: z.literal("mine"),
+    workspace: z.string().min(1).optional(),
     name: z.string().optional(),
   }),
+]);
+
+const Gitlab = z.discriminatedUnion("type", [
   z.object({
     provider: z.literal("gitlab"),
     type: z.enum(["project", "group"]),
     id: z.string().min(1),
     name: z.string().optional(),
   }),
+  z.object({
+    provider: z.literal("gitlab"),
+    type: z.literal("mine"),
+    hostname: z.string().min(1).optional(),
+    name: z.string().optional(),
+  }),
+]);
+
+const Source = z.discriminatedUnion("provider", [
+  Linear,
+  z.object({
+    provider: z.literal("github"),
+    type: z.enum(["repo", "search"]),
+    id: z.string().min(1),
+    name: z.string().optional(),
+  }),
+  Gitlab,
 ]);
 export type Source = z.infer<typeof Source>;
 

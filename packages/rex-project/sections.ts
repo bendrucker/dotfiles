@@ -202,8 +202,13 @@ export function requestsSection(exec: Exec, repos: readonly Repo[]): Promise<Sec
   });
 }
 
+/** The source as provider, type, and container, like `linear:issue:ENG-1` or `gitlab:mine`. */
+export function sourceKey(source: Source): string {
+  return source.type === "mine" ? `${source.provider}:mine` : `${source.provider}:${source.type}:${source.id}`;
+}
+
 export function sourceLabel(source: Source): string {
-  return source.name ?? `${source.provider}:${source.type}:${source.id}`;
+  return source.name ?? sourceKey(source);
 }
 
 export { json };

@@ -157,6 +157,8 @@ name = "Platform"                        # optional label for the source's items
 | `github` | `search` | A search query, passed as written | Matching issues and pull requests |
 | `gitlab` | `project` | Project path | Open merge requests and issues |
 | `gitlab` | `group` | Group path | Open merge requests and issues |
+| `linear` | `mine` | None | Your assigned issues that are started or unstarted |
+| `gitlab` | `mine` | None, with an optional `hostname` | Open merge requests you authored or review |
 
 The plugin skips an invalid record, names it in the output's `errors`, and keeps the valid records.
 
@@ -196,6 +198,31 @@ A Claude session belongs to the project when a pane in the project's Rex session
 ### Inspect Project
 
 **Inspect Project** (`inspect=`) picks a project from the same list and opens its sections as aligned tables in a floating pane over the active window of the action's session. The pane pages through `less` and closes when you quit it.
+
+## Work
+
+`config/work/` lists your tasks from every project's `[[session.source]]` and ties each one to the Claude sessions working on it. A `mine` source, or a GitHub search such as `is:open author:@me`, gives the tasks that are yours. Every source is read live on the machine. Nothing caches task titles.
+
+Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
+
+A task and a Claude session are linked by, in order:
+
+| Link | When |
+| --- | --- |
+| `ledger` | `~/.local/state/rex-work/links.json` maps the session id to the task URL, written by **Link Focused Agent** or `rex do work claim=<task>` |
+| `branch` | The session's checkout is on the head branch of the task's PR or MR, in the same repo |
+| `key` | The session's branch names the Linear key, as in `ben/eng-123-fix` |
+
+The ledger stores only task URLs and session ids, and drops sessions `claude agents` no longer lists on each claim.
+
+```sh
+rex do work                                     # tasks with their agents, as JSON
+rex do work go=ENG-123                          # bring up the task's agent
+rex do work claim=ENG-123 block="$REX_BLOCK"    # link the agent in that pane
+rex do work open=group/api!7                    # open the task in the browser
+```
+
+A task is named by its key (`ENG-123`, `owner/repo#12`, `group/api!7`) or its URL.
 
 ## Agent Resume
 
