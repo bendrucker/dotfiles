@@ -123,7 +123,7 @@ export function render(view: View): string[] {
   } else {
     const keyWidth = Math.min(24, Math.max(...shown.map((row) => [...row.id].length)));
     const top = Math.min(Math.max(0, view.selected - room + 1), Math.max(0, shown.length - room));
-    body = shown.slice(top, top + room).map((row, index) => line(row, view.width, keyWidth, top + index === view.selected));
+    body = shown.slice(top, top + room).map((row, index) => line(row, view.width - 1, keyWidth, top + index === view.selected));
   }
   const padded = [...body, ...Array.from({ length: Math.max(0, room - body.length) }, () => "")].slice(0, room);
   return [header(view, shown), rule, ...padded, ...errors, rule, footer(view)];
