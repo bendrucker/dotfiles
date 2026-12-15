@@ -1,0 +1,93 @@
+import { expect, test } from "bun:test";
+import { makeAgent, makePane } from "#rex-claude/fixtures";
+import type { Agent } from "#rex-claude/sessions";
+import { board } from "./board";
+import type { Checkout, Row, Task } from "./board";
+import { filtered, render } from "./render";
+import type { View } from "./render";
+import { onKey } from "./tui";
+import type { State } from "./tui";
+
+function makeTask(overrides: Partial<Task> = {}): Task {
+  return {
+    source: "mine",
+    kind: "issue",
+    id: "ENG-123",
+    title: "Refactor auth",
+    url: "https://linear.app/acme/issue/ENG-123",
+    project: "Work",
+    provider: "linear",
+    ...overrides,
+  };
+}
+
+function rows(): Row[] {
+  const waiting = makeAgent({ id: "aaaa", sessionId: "aaaa-1", name: "keys", state: "blocked", status: "waiting", waitingFor: "permission", kind: "interactive", pid: 7 });
+  const background = makeAgent({ name: "auth" });
+  const mr = makeTask({ kind: "mr", id: "group/api!7", title: "Rotate the signing keys before the audit", url: "https://gitlab.com/group/api/-/merge_requests/7", provider: "gitlab", repo: "group/api", branch: "rotate-keys" });
+  const checkouts = new Map<Agent, Checkout>([
+    [waiting, { slug: "group/api", branch: "rotate-keys" }],
+    [background, { branch: "eng-123-auth" }],
+  ]);
+  const idle = makeTask({ id: "ENG-9", title: "Write the runbook", url: "https://linear.app/acme/issue/ENG-9" });
+  return board([idle, makeTask(), mr], [waiting, background], checkouts, [makePane({ pid: 7, tab: "Api" })], {});
+}
+
+// oxlint-disable-next-line no-control-regex -- ESC is what the pattern is for.
+const plain = (lines: string[]) => lines.map((line) => line.replaceAll(/\u001B\[[0-9;?]*[A-Za-z]/g, ""));
+
+function makeView(overrides: Partial<View> = {}): View {
+  return { rows: rows(), width: 90, height: 9, selected: 0, ...overrides };
+}
+
+test.each<{ name: string; view: Partial<View> }>([
+  { name: "wide", view: {} },
+  { name: "narrow drops the agent column", view: { width: 60 } },
+  { name: "very narrow drops the key", view: { width: 40 } },
+  { name: "filtered", view: { filter: "eng" } },
+  { name: "typing a filter", view: { filter: "rot", filtering: true } },
+  { name: "help", view: { help: true } },
+  { name: "empty while loading", view: { rows: [], loading: true } },
+  { name: "an error line", view: { errors: ["sources: Work: linear:mine: linear is not installed"] } },
+])("render $name", ({ view }) => {
+  const lines = render(makeView(view));
+  expect(lines).toHaveLength(view.height ?? 9);
+  expect(plain(lines)).toMatchSnapshot();
+});
+
+test("render scrolls to keep the selected row visible", () => {
+  const many = Array.from({ length: 20 }, (_, i) => makeTask({ id: `ENG-${i}`, title: `Task ${i}`, url: `https://x/${i}` }));
+  const lines = plain(render(makeView({ rows: many, selected: 15 })));
+  expect(lines.some((line) => line.includes("Task 15"))).toBe(true);
+  expect(lines.some((line) => line.includes("Task 0 "))).toBe(false);
+});
+
+test("filtered matches key, title, or project, case ignored", () => {
+  expect(filtered(rows(), "ROTATE").map((row) => row.id)).toEqual(["group/api!7"]);
+  expect(filtered(rows(), " ").map((row) => row.id)).toHaveLength(3);
+});
+
+function makeState(overrides: Partial<State> = {}): State {
+  return { rows: rows(), width: 90, height: 9, selected: 0, ...overrides };
+}
+
+test.each<{ name: string; state: Partial<State>; keys: string[]; selected: number; filter?: string; action?: string }>([
+  { name: "down twice, clamped", state: {}, keys: ["j", "j", "j"], selected: 2 },
+  { name: "up at the top", state: {}, keys: ["k"], selected: 0 },
+  { name: "type a filter and accept it", state: {}, keys: ["/", "a", "u", "\r"], selected: 0, filter: "au" },
+  { name: "escape clears a filter", state: { filter: "x" }, keys: ["\u001B"], selected: 0, filter: undefined },
+  { name: "backspace in a filter", state: { filtering: true, filter: "ab" }, keys: ["\u007F"], selected: 0, filter: "a" },
+  { name: "a click selects the clicked row", state: {}, keys: ["\u001B[<0;10;4M"], selected: 1 },
+  { name: "a click below the rows does nothing", state: {}, keys: ["\u001B[<0;10;9M"], selected: 0 },
+  { name: "enter goes", state: {}, keys: ["\r"], selected: 0, action: "go" },
+  { name: "q quits", state: {}, keys: ["q"], selected: 0, action: "quit" },
+])("onKey $name", ({ state, keys, selected, filter, action }) => {
+  let current = makeState(state);
+  let last: string | undefined;
+  for (const key of keys) {
+    const result = onKey(current, key);
+    current = result.state;
+    last = result.action;
+  }
+  expect({ selected: current.selected, filter: current.filter, action: last }).toEqual({ selected, filter, action });
+});

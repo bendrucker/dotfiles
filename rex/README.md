@@ -205,6 +205,8 @@ A Claude session belongs to the project when a pane in the project's Rex session
 
 Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
 
+**Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. `↩` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
+
 A task and a Claude session are linked by, in order:
 
 | Link | When |
@@ -220,6 +222,7 @@ rex do work                                     # tasks with their agents, as JS
 rex do work go=ENG-123                          # bring up the task's agent
 rex do work claim=ENG-123 block="$REX_BLOCK"    # link the agent in that pane
 rex do work open=group/api!7                    # open the task in the browser
+rex do work board=float                         # the interactive board
 ```
 
 A task is named by its key (`ENG-123`, `owner/repo#12`, `group/api!7`) or its URL. An empty value, like `go=`, asks for the task, and `go=` offers only tasks with an agent.

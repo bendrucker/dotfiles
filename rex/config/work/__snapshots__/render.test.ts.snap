@@ -1,0 +1,113 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`render wide 1`] = `
+[
+  " Work                                                             3 tasks · 2 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  "▌ ● group/api!7  Rotate the signing keys before the…  needs input: permission · Work › Api",
+  "  ◐ ENG-123      Refactor auth                                        working · background",
+  "  · ENG-9        Write the runbook                                                        ",
+  "",
+  "",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
+exports[`render narrow drops the agent column 1`] = `
+[
+  " Work                               3 tasks · 2 with agents ",
+  "────────────────────────────────────────────────────────────",
+  "▌ ● group/api!7  Rotate the signing keys before the audit   ",
+  "  ◐ ENG-123      Refactor auth                              ",
+  "  · ENG-9        Write the runbook                          ",
+  "",
+  "",
+  "────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
+exports[`render very narrow drops the key 1`] = `
+[
+  " Work           3 tasks · 2 with agents ",
+  "────────────────────────────────────────",
+  "▌ ● Rotate the signing keys before the …",
+  "  ◐ Refactor auth                       ",
+  "  · Write the runbook                   ",
+  "",
+  "",
+  "────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
+exports[`render filtered 1`] = `
+[
+  " Work                                                             2 tasks · 2 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  "▌ ◐ ENG-123  Refactor auth                                            working · background",
+  "  · ENG-9    Write the runbook                                                            ",
+  "",
+  "",
+  "",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " /eng  ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
+exports[`render typing a filter 1`] = `
+[
+  " Work                                                              1 task · 2 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  "▌ ● group/api!7  Rotate the signing keys before the…  needs input: permission · Work › Api",
+  "",
+  "",
+  "",
+  "",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " /rot▏",
+]
+`;
+
+exports[`render help 1`] = `
+[
+  " Work                                                             3 tasks · 2 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " Keys",
+  "",
+  "   ↩        go to the task's agent                                                       ",
+  "   o        open the task in the browser                                                 ",
+  "   j k ↑ ↓  move                                                                         ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
+exports[`render empty while loading 1`] = `
+[
+  " Work                                                                         refreshing… ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " Loading tasks…",
+  "",
+  "",
+  "",
+  "",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
+exports[`render an error line 1`] = `
+[
+  " Work                                                             3 tasks · 2 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  "▌ ● group/api!7  Rotate the signing keys before the…  needs input: permission · Work › Api",
+  "  ◐ ENG-123      Refactor auth                                        working · background",
+  "  · ENG-9        Write the runbook                                                        ",
+  "",
+  " sources: Work: linear:mine: linear is not installed                                     ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;

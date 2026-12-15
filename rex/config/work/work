@@ -7,84 +7,19 @@
 //   work go <task>                             bring up the task's agent in Rex
 //   work url <task>                            print the task's URL
 //   work claim <task> [--block B | --agent ID] link an agent to the task
+//   work board                                 the interactive board, for a Rex pane
 //
 // A task is named by its key (ENG-123, owner/repo#12, group/api!7) or its URL.
 // claim links the agent the block shows, $REX_BLOCK by default.
 
-import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { $ } from "bun";
-import { parseRemote } from "#forges";
-import { createExec, messageOf } from "#rex-project/exec";
-import type { Exec } from "#rex-project/exec";
-import { defaultEnvironment, defaultRecordsFile, loadRecords } from "#rex-project/records";
-import { sourceLabel } from "#rex-project/sections";
-import { sourcesSection } from "#rex-project/sources";
-import { listAgents, listPanes, showsAgent } from "#rex-claude/sessions";
-import type { Agent, Pane } from "#rex-claude/sessions";
-import { agentKey, board, findTask, pickItems } from "./board";
-import type { Checkout, Row, Task } from "./board";
-import { claim, ledgerFile, readLedger } from "./ledger";
+import { showsAgent } from "#rex-claude/sessions";
+import { agentKey, findTask, pickItems } from "./board";
+import { claim, ledgerFile } from "./ledger";
+import { goTo, load } from "./load";
+import { runBoard } from "./tui";
 
-const USAGE = "usage: work list | items | go <task> | url <task> | claim <task> [--block BLOCK | --agent ID]";
-
-// Each external call gets this long. A whole listing has to finish inside the 30s Rex gives the CLI.
-const TIMEOUT_MS = 8000;
-
-const CLAUDE = join(import.meta.dir, "..", "claude", "claude");
-
-async function tasks(exec: Exec, errors: string[]): Promise<Task[]> {
-  const records = await loadRecords(defaultRecordsFile(), defaultEnvironment());
-  errors.push(...records.errors.map((e) => `records: ${e}`));
-  const perProject = await Promise.all(
-    records.projects.map(async (project) => {
-      const section = await sourcesSection(exec, project.sources);
-      errors.push(...section.errors.map((e) => `sources: ${project.name}: ${e.target}: ${e.message}`));
-      return section.data.map((item) => ({
-        ...item,
-        project: project.name,
-        provider: project.sources.find((s) => sourceLabel(s) === item.source)?.provider ?? "",
-      }));
-    }),
-  );
-  return perProject.flat();
-}
-
-async function checkout(exec: Exec, agent: Agent): Promise<Checkout> {
-  const [branch, remote] = await Promise.all([
-    exec(["git", "-C", agent.cwd, "branch", "--show-current"]).catch(() => undefined),
-    exec(["git", "-C", agent.cwd, "remote", "get-url", "origin"]).catch(() => undefined),
-  ]);
-  const name = branch?.code === 0 ? branch.stdout.trim() : "";
-  const slug = remote?.code === 0 ? parseRemote(remote.stdout)?.slug : undefined;
-  return { ...(name === "" ? null : { branch: name }), ...(slug === undefined ? null : { slug }) };
-}
-
-interface Loaded {
-  rows: Row[];
-  agents: Agent[];
-  panes: Pane[];
-  errors: string[];
-}
-
-async function load(): Promise<Loaded> {
-  const exec = createExec(TIMEOUT_MS);
-  const errors: string[] = [];
-  const [found, agents, panes, ledger] = await Promise.all([
-    tasks(exec, errors),
-    listAgents(exec).catch((error: unknown) => {
-      errors.push(`claude: ${messageOf(error)}`);
-      return [];
-    }),
-    listPanes(exec, errors).catch((error: unknown) => {
-      errors.push(`rex: ${messageOf(error)}`);
-      return [];
-    }),
-    readLedger(ledgerFile()),
-  ]);
-  const checkouts = new Map(await Promise.all(agents.map(async (a) => [a, await checkout(exec, a)] as const)));
-  return { rows: board(found, agents, checkouts, panes, ledger), agents, panes, errors };
-}
+const USAGE = "usage: work list | items | board | go <task> | url <task> | claim <task> [--block BLOCK | --agent ID]";
 
 function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -96,18 +31,15 @@ function fail(message: string): number {
 }
 
 async function go(query: string): Promise<number> {
-  const { rows } = await load();
-  const row = findTask(rows, query);
+  const row = findTask((await load()).rows, query);
   if (row === undefined) {
     return fail(`no task ${query}`);
   }
-  const agent = row.agents?.find((a) => a.where !== "elsewhere");
-  if (agent === undefined) {
-    return fail(row.agents === undefined ? `no agent works on ${row.id}` : `${row.id}'s agent runs outside Rex`);
+  const { code, message } = await goTo(row);
+  if (message !== undefined) {
+    process.stderr.write(`${message}\n`);
   }
-  // A pane already showing the session gets focus. A background one opens in a tab of its repo's Rex session.
-  const result = await $`${CLAUDE} attach ${agent.id} --as tab`.nothrow();
-  return result.exitCode;
+  return code;
 }
 
 async function claimTask(query: string, block: string | undefined, id: string | undefined): Promise<number> {
@@ -141,6 +73,9 @@ export async function main(argv: string[]): Promise<number> {
     }
     print(errors.length === 0 ? { tasks: rows } : { tasks: rows, errors });
     return 0;
+  }
+  if (command === "board") {
+    return runBoard();
   }
   if (command === "url" && task !== undefined) {
     const row = findTask((await load()).rows, task);

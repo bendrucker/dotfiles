@@ -1,0 +1,130 @@
+// The Work board as terminal lines: one row per task, its agent's state and place on the right.
+
+import type { Group } from "#rex-claude/sessions";
+import type { Row, Worker } from "./board";
+
+export interface View {
+  rows: Row[];
+  width: number;
+  height: number;
+  selected: number;
+  filter?: string;
+  /** Set while the person types a filter. */
+  filtering?: boolean;
+  help?: boolean;
+  loading?: boolean;
+  errors?: string[];
+}
+
+const ESC = "\u001B[";
+const reset = `${ESC}0m`;
+const paint = (code: string) => (text: string) => `${ESC}${code}m${text}${reset}`;
+const dim = paint("2");
+const bold = paint("1");
+const selectedBg = (text: string) => `${ESC}48;5;237m${text}${reset}`;
+
+const GLYPHS: Record<Group | "none", { glyph: string; color: (text: string) => string }> = {
+  waiting: { glyph: "●", color: paint("33") },
+  working: { glyph: "◐", color: paint("34") },
+  failed: { glyph: "✕", color: paint("31") },
+  idle: { glyph: "○", color: paint("37") },
+  done: { glyph: "✓", color: paint("32") },
+  none: { glyph: "·", color: dim },
+};
+
+/** The rows whose key, title, or project contain the filter, case ignored. */
+export function filtered(rows: Row[], filter: string | undefined): Row[] {
+  const wanted = filter?.trim().toLowerCase();
+  if (!wanted) {
+    return rows;
+  }
+  return rows.filter((row) => `${row.id} ${row.title} ${row.project}`.toLowerCase().includes(wanted));
+}
+
+function fit(text: string, width: number): string {
+  if (width <= 0) {
+    return "";
+  }
+  const chars = [...text];
+  return chars.length <= width ? text.padEnd(width) : `${chars.slice(0, width - 1).join("")}…`;
+}
+
+function place(agent: Worker): string {
+  if (agent.where === "pane") {
+    return agent.tab === undefined ? (agent.session ?? "pane") : `${agent.session} › ${agent.tab}`;
+  }
+  return agent.where === "background" ? "background" : "outside Rex";
+}
+
+function agentText(agent: Worker | undefined): string {
+  return agent === undefined ? "" : `${agent.detail ?? agent.status} · ${place(agent)}`;
+}
+
+function line(row: Row, width: number, keyWidth: number, selected: boolean): string {
+  const agent = row.agents?.[0];
+  const { glyph, color } = GLYPHS[agent?.status ?? "none"];
+  const right = width >= 70 ? agentText(agent) : "";
+  const rightWidth = right === "" ? 0 : Math.min([...right].length, Math.floor(width * 0.4));
+  const key = width >= 50 ? keyWidth : 0;
+  const titleWidth = width - 4 - (key === 0 ? 0 : key + 2) - (rightWidth === 0 ? 0 : rightWidth + 2);
+  const bar = selected ? color("▌") : " ";
+  const parts = [
+    `${bar} ${color(glyph)} `,
+    key === 0 ? "" : `${dim(fit(row.id, key))}  `,
+    selected ? bold(fit(row.title, titleWidth)) : fit(row.title, titleWidth),
+    rightWidth === 0 ? "" : `  ${color(fit(right, rightWidth))}`,
+  ];
+  const text = parts.join("");
+  return selected ? selectedBg(text) : text;
+}
+
+const KEYS: [string, string][] = [
+  ["↩", "go to the task's agent"],
+  ["o", "open the task in the browser"],
+  ["j k ↑ ↓", "move"],
+  ["/", "filter, esc to clear"],
+  ["r", "refresh now"],
+  ["?", "show or hide keys"],
+  ["q", "quit"],
+];
+
+function help(width: number): string[] {
+  return [bold(" Keys"), "", ...KEYS.map(([key, text]) => `   ${bold(key.padEnd(9))}${fit(text, width - 13)}`)];
+}
+
+function header(view: View, shown: Row[]): string {
+  const agents = view.rows.filter((row) => row.agents !== undefined).length;
+  const tasks = shown.length === 1 ? "1 task" : `${shown.length} tasks`;
+  const status = view.loading ? "refreshing…" : `${tasks} · ${agents} with agents`;
+  const title = " Work";
+  const gap = Math.max(1, view.width - title.length - status.length - 1);
+  return `${bold(title)}${" ".repeat(gap)}${dim(status)} `;
+}
+
+function footer(view: View): string {
+  if (view.filtering) {
+    return ` /${view.filter ?? ""}▏`;
+  }
+  const filter = view.filter ? `${bold("/")}${view.filter}  ` : "";
+  return dim(` ${filter}↩ go  o open  / filter  ? keys  q quit`);
+}
+
+/** Exactly `height` lines, scrolled so the selected row is visible. */
+export function render(view: View): string[] {
+  const shown = filtered(view.rows, view.filter);
+  const rule = dim("─".repeat(view.width));
+  const errors = (view.errors ?? []).map((error) => paint("31")(` ${fit(error, view.width - 2)}`));
+  const room = Math.max(1, view.height - 4 - errors.length);
+  let body: string[];
+  if (view.help) {
+    body = help(view.width);
+  } else if (shown.length === 0) {
+    body = [dim(view.loading ? " Loading tasks…" : " No tasks")];
+  } else {
+    const keyWidth = Math.min(24, Math.max(...shown.map((row) => [...row.id].length)));
+    const top = Math.min(Math.max(0, view.selected - room + 1), Math.max(0, shown.length - room));
+    body = shown.slice(top, top + room).map((row, index) => line(row, view.width, keyWidth, top + index === view.selected));
+  }
+  const padded = [...body, ...Array.from({ length: Math.max(0, room - body.length) }, () => "")].slice(0, room);
+  return [header(view, shown), rule, ...padded, ...errors, rule, footer(view)];
+}
