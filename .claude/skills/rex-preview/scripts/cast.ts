@@ -63,7 +63,7 @@ async function rex(iso: Isolated, args: string[], stdin?: string): Promise<strin
 /** Opens the cast's session on the isolated server, sized as the script asks, and returns its block. */
 export async function openBlock(iso: Isolated, script: Script, label: string, worktree: string): Promise<string> {
   const cwd = resolve(worktree, script.cwd ?? ".");
-  await rex(iso, ["session", "new", label, "-c", cwd, ...(script.command ? ["--", ...script.command] : [])]);
+  await rex(iso, ["session", "new", label, "-c", cwd, ...(script.command ? ["--keep-open", "--", ...script.command] : [])]);
   const block = firstBlock(await rex(iso, ["block", "ls", "-s", label, "--json"]));
   const { columns, rows } = parseSize(script.size);
   await rex(iso, ["block", "call", "-b", block, "resize", JSON.stringify({ columns, rows })]);
