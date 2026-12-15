@@ -121,7 +121,7 @@ Picking a session focuses the pane already showing it. Otherwise a second picker
 
 ## Projects
 
-A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. The projects plugin reads it.
+A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. The projects plugin reads it. `$REX_SESSIONS` names another file in its place, for a preview on fixture projects.
 
 ### Records
 

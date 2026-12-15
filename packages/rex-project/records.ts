@@ -100,8 +100,9 @@ export function defaultEnvironment(env: Readonly<Record<string, string | undefin
   return { home, projects: env.PROJECTS ?? join(home, "src") };
 }
 
-export function defaultRecordsFile(): string {
-  return join(homedir(), ".config", "rex", "sessions.toml");
+/** $REX_SESSIONS names another records file, so a preview can run on fixture projects with live sources. */
+export function defaultRecordsFile(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  return env.REX_SESSIONS ?? join(homedir(), ".config", "rex", "sessions.toml");
 }
 
 export function expandHome(path: string, home: string): string {

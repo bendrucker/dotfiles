@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox } from "#harness";
 import type { Sandbox } from "#harness";
-import { ownerOf, parseRecords, repoFromRef } from "#rex-project/records";
+import { defaultRecordsFile, ownerOf, parseRecords, repoFromRef } from "#rex-project/records";
 import type { Environment, Location, Project } from "#rex-project/records";
 import type { Json } from "#json";
 
@@ -69,6 +69,11 @@ test.each<{ name: string; toml: string }>([
   expect(parsed.projects.map((p) => p.name)).toEqual(["Good"]);
   expect(parsed.errors).toHaveLength(1);
   expect(parsed.errors[0]).toMatch(/^session ("A"|#1): \S/);
+});
+
+test("REX_SESSIONS names another records file", () => {
+  expect(defaultRecordsFile({ REX_SESSIONS: "/fixtures/sessions.toml" })).toBe("/fixtures/sessions.toml");
+  expect(defaultRecordsFile({})).toEndWith(join(".config", "rex", "sessions.toml"));
 });
 
 test("a mine source needs no id", () => {
