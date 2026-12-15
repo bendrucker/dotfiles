@@ -32,19 +32,15 @@ export function parseSize(size: string): { columns: number; rows: number } {
   return { columns, rows };
 }
 
-const BlockList = z.union([
-  z.array(z.object({ id: z.string() }).loose()),
-  z.object({ blocks: z.array(z.object({ id: z.string() }).loose()) }).loose(),
-]);
+const BlockList = z.object({ blocks: z.array(z.object({ block_id: z.string() })) });
 
 /** The first block id that `rex block ls` lists. */
 export function firstBlock(stdout: string): string {
-  const parsed = BlockList.parse(JSON.parse(stdout));
-  const blocks = Array.isArray(parsed) ? parsed : parsed.blocks;
-  if (blocks.length === 0) {
+  const [block] = BlockList.parse(JSON.parse(stdout)).blocks;
+  if (!block) {
     throw new Error("the cast session has no block");
   }
-  return blocks[0].id;
+  return block.block_id;
 }
 
 async function rex(iso: Isolated, args: string[], stdin?: string): Promise<string> {
@@ -70,30 +66,10 @@ export async function openBlock(iso: Isolated, script: Script, label: string, wo
   return block;
 }
 
-/** Finds the first object with numeric columns and rows, wherever the size call nests it. */
-export function findSize(value: unknown): { columns: number; rows: number } | undefined {
-  const size = z.object({ columns: z.number(), rows: z.number() }).safeParse(value);
-  if (size.success) {
-    return size.data;
-  }
-  if (value && typeof value === "object") {
-    for (const child of Object.values(value)) {
-      const found = findSize(child);
-      if (found) {
-        return found;
-      }
-    }
-  }
-  return undefined;
-}
+const Size = z.object({ columns: z.number(), rows: z.number() });
 
 export async function blockSize(iso: Isolated, block: string): Promise<{ columns: number; rows: number }> {
-  const stdout = await rex(iso, ["block", "call", "-b", block, "size"]);
-  const size = findSize(JSON.parse(stdout));
-  if (!size) {
-    throw new Error(`no columns and rows in the size of ${block}: ${stdout.trim()}`);
-  }
-  return size;
+  return Size.parse(JSON.parse(await rex(iso, ["block", "call", "-b", block, "size"])));
 }
 
 export function capture(iso: Isolated, block: string, format: "vt" | "text" = "vt"): Promise<string> {

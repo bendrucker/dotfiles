@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { concatList, findSize, firstBlock, parseSize, Recorder, Script } from "./cast.ts";
+import { concatList, firstBlock, parseSize, Recorder, Script } from "./cast.ts";
 
 test("Script fills defaults and refuses an unknown step", () => {
   const script = Script.parse({ steps: [{ type: "ls" }, { send: "q", submit: true }, { key: ["ctrl+c"] }] });
@@ -13,15 +13,9 @@ test("parseSize reads columns by rows", () => {
   expect(parseSize("120x36")).toEqual({ columns: 120, rows: 36 });
 });
 
-test("firstBlock reads a bare list or one under blocks", () => {
-  expect(firstBlock('[{"id":"b1","kind":"terminal"},{"id":"b2"}]')).toBe("b1");
-  expect(firstBlock('{"blocks":[{"id":"b3"}]}')).toBe("b3");
-  expect(() => firstBlock("[]")).toThrow("no block");
-});
-
-test("findSize finds columns and rows nested in a response", () => {
-  expect(findSize({ terminal: { size: { columns: 80, rows: 24, owner: null } } })).toEqual({ columns: 80, rows: 24 });
-  expect(findSize({ columns: "80" })).toBeUndefined();
+test("firstBlock reads the first block_id rex block ls lists", () => {
+  expect(firstBlock('{"blocks":[{"block_id":"block:1","label":"shell"},{"block_id":"block:2"}]}')).toBe("block:1");
+  expect(() => firstBlock('{"blocks":[]}')).toThrow("no block");
 });
 
 test("Recorder drops a frame identical to the last and points a shot at the latest frame", () => {
