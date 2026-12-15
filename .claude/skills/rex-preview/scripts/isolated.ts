@@ -61,7 +61,7 @@ export function clientArgs(iso: Isolated): string[] {
   return ["rex", "--autostart=false", "-S", iso.endpoint];
 }
 
-async function reachable(iso: Isolated): Promise<boolean> {
+export async function reachable(iso: Isolated): Promise<boolean> {
   const proc = Bun.spawn([...clientArgs(iso), "whoami", "--json"], { stdout: "ignore", stderr: "ignore" });
   return (await proc.exited) === 0;
 }

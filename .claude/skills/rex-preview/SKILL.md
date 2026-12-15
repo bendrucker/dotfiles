@@ -1,6 +1,6 @@
 ---
 name: rex-preview
-description: Produce pictures of a Rex mod's palette prompts (rex.ui.pick and rex.ui.input) and the Plannotator Inbox message that offers them for review, plus a live trial of the worktree's config. Use when a change to rex/config adds or changes a picker, a prompt, or an action someone should see before it merges.
+description: Produce pictures of a Rex mod's palette prompts (rex.ui.pick and rex.ui.input), screenshots and screencasts of a pane or prototype TUI running on an isolated Rex server, and the Plannotator Inbox message that offers them for review, plus a live trial of the worktree's config. Use when a change to rex/config or a Rex pane prototype should be seen before it merges or before someone tries it by hand.
 ---
 
 # Rex Preview
@@ -32,7 +32,7 @@ Run the script from the worktree root, outside the sandbox (agent-browser launch
 
 `draw` runs the action headlessly against this worktree's config, records the prompt it asks, and renders it as `tmp/<scene>.drawing.png`, styled like the palette under a banner saying it is a drawing. It works without `rex:try` and never touches the screen. It prints `{"kind":"drawing","path":...}`. `record` prints the recorded prompt as JSON instead, to check what a scene shows.
 
-Get pictures only from `draw`. Running a prompting action through `rex do`, typing into the palette, or screenshotting a Rex window each puts a live prompt in front of the person, where a stray keystroke acts on their sessions.
+Get palette pictures only from `draw`. Running a prompting action through `rex do`, typing into the palette, or screenshotting a Rex window each puts a live prompt in front of the person, where a stray keystroke acts on their sessions.
 
 ## Isolated Server
 
@@ -54,9 +54,42 @@ The server loads the worktree's config through a wrapper that hides the `rex:try
 
 No app connects to it. An action that calls `rex.ui.pick` or `rex.ui.input` fails at once with `no answer: no_client`, so pass the arguments that skip its prompts. Run `rex-preview server stop` when done, which stops the server and removes `tmp/rex-isolated/`. Run both outside the sandbox.
 
+## Pane Screenshots and Screencasts
+
+`shoot` and `cast` picture what a block on the isolated server shows: `rex capture --format vt` replayed into xterm.js with the palette and font from `rex/settings.json`, at 2x. They show one block's terminal, not the Mac app's tabs, splits, or palette.
+
+A cast script is a JSON file under `tmp/`:
+
+```json
+{
+  "size": "110x32",
+  "command": ["bun", "rex/config/work/board.ts"],
+  "steps": [
+    { "until": "Work board" },
+    { "shot": "board" },
+    { "key": "down" }, { "wait": 400 },
+    { "type": "fix", "delay": 80 },
+    { "send": "q", "submit": true }
+  ]
+}
+```
+
+- `size`: columns x rows of the block. `cwd` is relative to the worktree, and `command` replaces the shell.
+- Steps: `type` sends text a character at a time, `send` pastes it (`submit` presses Enter), `key` takes `rex send-key` names such as `enter`, `down`, or `ctrl+c`, `wait` sleeps in ms, `until` waits for a regex on the screen text, `shot` writes `<name>.png` beside the output, and `rex` runs a `rex` command on the isolated server, such as `["do", "-s", "<session>", "work"]`.
+- `interval` (100 ms) is how often the screen is sampled. `hold` (1500 ms) is how long the last frame stays.
+
+```bash
+.claude/skills/rex-preview/scripts/rex-preview cast tmp/board.cast.json
+.claude/skills/rex-preview/scripts/rex-preview shoot -b <block> -o tmp/board.png
+```
+
+`cast` starts the isolated server when none is running, and stops it after. It prints `{"kind":"cast","mp4","gif","shots"}` and keeps the rendered frames in `tmp/<name>.frames/`. `shoot` needs a running server and prints `{"kind":"pane","path"}`. Both need `agent-browser`, and `cast` needs `ffmpeg`. Run both outside the sandbox, since the server needs a pseudo-terminal.
+
+Script the prototype with demo data. A screen holding real tokens or work data ends up in the pictures.
+
 ## Inbox Message
 
-Load the `plannotator` skill before sending. Show each screen as a picture choice, with absolute paths, and say which pictures are drawings:
+Load the `plannotator` skill before sending. Show each screen as a picture choice, with absolute paths, and say which pictures are drawings. Link a cast's GIF the same way, and its MP4 beside it:
 
 ```markdown
 :::question
