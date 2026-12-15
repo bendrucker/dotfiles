@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { z } from "zod";
+import { record, optionalString } from "./shapes.ts";
 
 export interface Frame {
   /** Milliseconds since the recording started. */
@@ -27,20 +27,15 @@ const PALETTES: Record<string, Record<string, string>> = {
   },
 };
 
-const Settings = z.object({
-  "themes.dark.palette": z.string().optional(),
-  "terminal.typography.font": z.string().optional(),
-});
-
 /** The dark palette and font the worktree's rex/settings.json gives the Mac app. */
 export function lookFor(worktree: string): Look {
-  const settings = Settings.parse(JSON.parse(readFileSync(resolve(worktree, "rex/settings.json"), "utf8")));
-  const palette = settings["themes.dark.palette"] ?? "Catppuccin Mocha";
+  const settings = record(JSON.parse(readFileSync(resolve(worktree, "rex/settings.json"), "utf8")), "rex/settings.json");
+  const palette = optionalString(settings["themes.dark.palette"], "themes.dark.palette") ?? "Catppuccin Mocha";
   const theme = PALETTES[palette];
   if (!theme) {
     throw new Error(`no colors for the Rex palette "${palette}"; add it to PALETTES in terminal.ts`);
   }
-  return { palette, font: settings["terminal.typography.font"] ?? "monospace", theme };
+  return { palette, font: optionalString(settings["terminal.typography.font"], "terminal.typography.font") ?? "monospace", theme };
 }
 
 /** `rex capture` always ends with a newline, which would scroll a full screen up a row. */
@@ -48,15 +43,30 @@ export function screenText(vt: string): string {
   return vt.endsWith("\n") ? vt.slice(0, -1) : vt;
 }
 
-function asset(specifier: string): string {
+function read(specifier: string): string {
   return readFileSync(Bun.resolveSync(specifier, import.meta.dir), "utf8");
 }
 
+export interface Xterm {
+  css: string;
+  js: string;
+  unicode11: string;
+}
+
+/** xterm.js from the pinned packages, which bun installs on first use in a checkout without node_modules. */
+export function loadXterm(): Xterm {
+  return {
+    css: read("@xterm/xterm/css/xterm.css"),
+    js: read("@xterm/xterm/lib/xterm.js"),
+    unicode11: read("@xterm/addon-unicode11/lib/addon-unicode11.js"),
+  };
+}
+
 /** A page with one xterm.js terminal the size of the block, and show(i) to draw frame i into it. */
-export function terminalHtml(look: Look, columns: number, rows: number): string {
+export function terminalHtml(xterm: Xterm, look: Look, size: { columns: number; rows: number }): string {
   const options = {
-    cols: columns,
-    rows,
+    cols: size.columns,
+    rows: size.rows,
     fontFamily: `"${look.font}", monospace`,
     fontSize: 14,
     theme: look.theme,
@@ -66,12 +76,12 @@ export function terminalHtml(look: Look, columns: number, rows: number): string 
     scrollback: 0,
   };
   return `<!doctype html>
-<html><head><meta charset="utf-8"><style>${asset("@xterm/xterm/css/xterm.css")}
+<html><head><meta charset="utf-8"><style>${xterm.css}
 body { margin: 0; background: ${look.theme.background}; }
 #t { display: inline-block; padding: 10px; background: ${look.theme.background}; }
 </style></head><body><div id="t"></div>
-<script>${asset("@xterm/xterm/lib/xterm.js")}</script>
-<script>${asset("@xterm/addon-unicode11/lib/addon-unicode11.js")}</script>
+<script>${xterm.js}</script>
+<script>${xterm.unicode11}</script>
 <script src="frames.js"></script>
 <script>
 const term = new Terminal(${JSON.stringify(options)});
@@ -121,7 +131,7 @@ export async function renderFrames(frames: string[], shots: { frame: number; pat
   const dir = mkdtempSync(join(tmpdir(), "rex-preview-terminal-"));
   const page = join(dir, "terminal.html");
   writeFileSync(join(dir, "frames.js"), `window.FRAMES = ${JSON.stringify(frames.map(screenText))};\n`);
-  writeFileSync(page, terminalHtml(options.look, options.columns, options.rows));
+  writeFileSync(page, terminalHtml(loadXterm(), options.look, options));
   try {
     await browserBatch(batchCommands(page, shots));
   } finally {

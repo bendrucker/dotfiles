@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
-import { concatList, firstBlock, parseSize, Recorder, Script } from "./cast.ts";
+import { concatList, firstBlock, parseScript, parseSize, Recorder } from "./cast.ts";
 
 test("Script fills defaults and refuses an unknown step", () => {
-  const script = Script.parse({ steps: [{ type: "ls" }, { send: "q", submit: true }, { key: ["ctrl+c"] }] });
-  expect(script.size).toBe("100x30");
-  expect(script.steps[0]).toEqual({ type: "ls", delay: 60 });
-  expect(() => Script.parse({ steps: [{ click: "x" }] })).toThrow();
-  expect(() => Script.parse({ size: "wide", steps: [] })).toThrow();
+  const script = parseScript({ steps: [{ type: "ls" }, { send: "q", submit: true }, { key: "enter" }, { until: String.raw`\$` }] });
+  expect(script).toEqual({
+    size: "100x30", cwd: undefined, command: undefined, interval: 100, hold: 1500,
+    steps: [{ type: "ls", delay: 60 }, { send: "q", submit: true }, { key: ["enter"] }, { until: String.raw`\$`, timeout: 10_000 }],
+  });
+  expect(() => parseScript({ steps: [{ click: "x" }] })).toThrow("name no step");
+  expect(() => parseScript({ steps: [{ wait: 1, shot: "x" }] })).toThrow("name no step");
+  expect(() => parseScript({ size: "wide", steps: [] })).toThrow("COLUMNSxROWS");
 });
 
 test("parseSize reads columns by rows", () => {

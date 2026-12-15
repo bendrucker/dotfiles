@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
-import { blockSize, capture, encode, openBlock, record, Script } from "./cast.ts";
+import { blockSize, capture, encode, openBlock, parseScript, recordBlock } from "./cast.ts";
 import { draw } from "./drawing.ts";
 import { clientArgs, isolatedFor, reachable, startIsolated, stopIsolated } from "./isolated.ts";
 import { parseScene, recordScene, shownPrompt } from "./scene.ts";
@@ -54,7 +54,7 @@ async function shoot(block: string): Promise<void> {
 }
 
 async function cast(path: string): Promise<void> {
-  const script = Script.parse(await Bun.file(path).json());
+  const script = parseScript(await Bun.file(path).json());
   const iso = isolatedFor(worktree);
   const started = !(await reachable(iso));
   if (started) {
@@ -62,7 +62,7 @@ async function cast(path: string): Promise<void> {
   }
   try {
     const block = await openBlock(iso, script, `cast-${process.pid}`, worktree);
-    const recorder = await record(iso, block, script);
+    const recorder = await recordBlock(iso, block, script);
     const out = resolve(values.out ?? path.replace(/(\.cast)?\.json$/, ".mp4"));
     const result = await encode(recorder, out, lookFor(worktree), script);
     process.stdout.write(`${JSON.stringify({ kind: "cast", frames: recorder.frames.length, ...result })}\n`);

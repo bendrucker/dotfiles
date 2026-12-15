@@ -26,10 +26,11 @@ test("screenText drops only the newline capture always appends", () => {
   expect(screenText("a\n\n")).toBe("a\n");
 });
 
-test("terminalHtml sizes the terminal to the block and inlines xterm.js", () => {
-  const html = terminalHtml({ palette: "x", font: "Mono NF", theme: { background: "#000" } }, 120, 36);
+test("terminalHtml sizes the terminal to the block and inlines the xterm.js it is given", () => {
+  const xterm = { css: "/* css */", js: "/* xterm */", unicode11: "/* unicode11 */" };
+  const html = terminalHtml(xterm, { palette: "x", font: "Mono NF", theme: { background: "#000" } }, { columns: 120, rows: 36 });
   expect(html.match(/^const term = .*$/m)?.[0]).toMatchInlineSnapshot(`"const term = new Terminal({"cols":120,"rows":36,"fontFamily":"\\"Mono NF\\", monospace","fontSize":14,"theme":{"background":"#000"},"convertEol":true,"cursorInactiveStyle":"none","allowProposedApi":true,"scrollback":0});"`);
-  expect(html.includes("@license MIT")).toBe(true);
+  expect(["/* css */", "/* xterm */", "/* unicode11 */"].every((asset) => html.includes(asset))).toBe(true);
 });
 
 test("batchCommands draws then screenshots each shot in order", () => {

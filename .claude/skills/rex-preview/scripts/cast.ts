@@ -1,46 +1,86 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { z } from "zod";
 import { clientArgs } from "./isolated.ts";
+import { array, number, optionalString, record, ShapeError, string, strings } from "./shapes.ts";
 import type { Isolated } from "./isolated.ts";
 import { renderFrames } from "./terminal.ts";
 import type { Frame, Look } from "./terminal.ts";
 
-const Step = z.union([
-  z.object({ type: z.string(), delay: z.number().default(60) }).strict(),
-  z.object({ send: z.string(), submit: z.boolean().default(false) }).strict(),
-  z.object({ key: z.union([z.string(), z.array(z.string())]) }).strict(),
-  z.object({ wait: z.number() }).strict(),
-  z.object({ until: z.string(), timeout: z.number().default(10_000) }).strict(),
-  z.object({ shot: z.string() }).strict(),
-  z.object({ rex: z.array(z.string()) }).strict(),
-]);
-export type Step = z.infer<typeof Step>;
+export type Step =
+  | { type: string; delay: number }
+  | { send: string; submit: boolean }
+  | { key: string[] }
+  | { wait: number }
+  | { until: string; timeout: number }
+  | { shot: string }
+  | { rex: string[] };
 
-export const Script = z.object({
-  size: z.string().regex(/^\d+x\d+$/).default("100x30"),
-  cwd: z.string().optional(),
-  command: z.array(z.string()).optional(),
-  interval: z.number().default(100),
-  hold: z.number().default(1500),
-  steps: z.array(Step),
-});
-export type Script = z.infer<typeof Script>;
+export interface Script {
+  size: string;
+  cwd?: string;
+  command?: string[];
+  interval: number;
+  hold: number;
+  steps: Step[];
+}
+
+/** One step, with its defaults filled in. Each step has exactly one action key. */
+export function parseStep(value: unknown, what: string): Step {
+  const step = record(value, what);
+  const keys = Object.keys(step);
+  const has = (key: string, ...options: string[]) => key in step && keys.every((k) => k === key || options.includes(k));
+  if (has("type", "delay")) {
+    return { type: string(step.type, `${what}.type`), delay: step.delay === undefined ? 60 : number(step.delay, `${what}.delay`) };
+  }
+  if (has("send", "submit")) {
+    return { send: string(step.send, `${what}.send`), submit: step.submit === true };
+  }
+  if (has("key")) {
+    return { key: typeof step.key === "string" ? [step.key] : strings(step.key, `${what}.key`) };
+  }
+  if (has("wait")) {
+    return { wait: number(step.wait, `${what}.wait`) };
+  }
+  if (has("until", "timeout")) {
+    return { until: string(step.until, `${what}.until`), timeout: step.timeout === undefined ? 10_000 : number(step.timeout, `${what}.timeout`) };
+  }
+  if (has("shot")) {
+    return { shot: string(step.shot, `${what}.shot`) };
+  }
+  if (has("rex")) {
+    return { rex: strings(step.rex, `${what}.rex`) };
+  }
+  throw new ShapeError(`${what} has keys ${keys.join(", ")}, which name no step`);
+}
+
+export function parseScript(value: unknown): Script {
+  const script = record(value, "script");
+  const size = optionalString(script.size, "script.size") ?? "100x30";
+  if (!/^\d+x\d+$/.test(size)) {
+    throw new ShapeError(`script.size ${size} isn't COLUMNSxROWS`);
+  }
+  return {
+    size,
+    cwd: optionalString(script.cwd, "script.cwd"),
+    command: script.command === undefined ? undefined : strings(script.command, "script.command"),
+    interval: script.interval === undefined ? 100 : number(script.interval, "script.interval"),
+    hold: script.hold === undefined ? 1500 : number(script.hold, "script.hold"),
+    steps: array(script.steps, "script.steps").map((step, i) => parseStep(step, `script.steps[${i}]`)),
+  };
+}
 
 export function parseSize(size: string): { columns: number; rows: number } {
   const [columns, rows] = size.split("x").map(Number);
   return { columns, rows };
 }
 
-const BlockList = z.object({ blocks: z.array(z.object({ block_id: z.string() })) });
-
 /** The first block id that `rex block ls` lists. */
 export function firstBlock(stdout: string): string {
-  const [block] = BlockList.parse(JSON.parse(stdout)).blocks;
-  if (!block) {
+  const [block] = array(record(JSON.parse(stdout), "block list").blocks, "block list.blocks");
+  if (block === undefined) {
     throw new Error("the cast session has no block");
   }
-  return block.block_id;
+  return string(record(block, "block").block_id, "block.block_id");
 }
 
 async function rex(iso: Isolated, args: string[], stdin?: string): Promise<string> {
@@ -66,10 +106,9 @@ export async function openBlock(iso: Isolated, script: Script, label: string, wo
   return block;
 }
 
-const Size = z.object({ columns: z.number(), rows: z.number() });
-
 export async function blockSize(iso: Isolated, block: string): Promise<{ columns: number; rows: number }> {
-  return Size.parse(JSON.parse(await rex(iso, ["block", "call", "-b", block, "size"])));
+  const size = record(JSON.parse(await rex(iso, ["block", "call", "-b", block, "size"])), "block size");
+  return { columns: number(size.columns, "block size.columns"), rows: number(size.rows, "block size.rows") };
 }
 
 export function capture(iso: Isolated, block: string, format: "vt" | "text" = "vt"): Promise<string> {
@@ -119,7 +158,7 @@ export async function runStep(iso: Isolated, block: string, step: Step, recorder
   } else if ("send" in step) {
     await rex(iso, ["send", "-b", block, ...(step.submit ? ["--submit"] : [])], step.send);
   } else if ("key" in step) {
-    await rex(iso, ["send-key", "-b", block, ...[step.key].flat()]);
+    await rex(iso, ["send-key", "-b", block, ...step.key]);
   } else if ("wait" in step) {
     await Bun.sleep(step.wait);
   } else if ("until" in step) {
@@ -133,7 +172,7 @@ export async function runStep(iso: Isolated, block: string, step: Step, recorder
 }
 
 /** Runs the steps while sampling the block's screen every interval, and returns what changed. */
-export async function record(iso: Isolated, block: string, script: Script): Promise<Recorder> {
+export async function recordBlock(iso: Isolated, block: string, script: Script): Promise<Recorder> {
   const recorder = new Recorder();
   const stop = new AbortController();
   const sampler = (async () => {
