@@ -18,7 +18,8 @@ vim.keymap.set("x", "p", "P", { desc = "Paste over selection" })
 -- clipboard back is explicit. Insert-mode Cmd-V still works through the terminal.
 vim.keymap.set({ "n", "x" }, "<leader>p", '"+p', { desc = "Paste from clipboard" })
 
--- These move between nvim splits only, never into a neighbouring terminal pane.
+-- Outside Rex these move between nvim splits only. config.navigator takes
+-- them over inside Rex.
 for _, key in ipairs({ "h", "j", "k", "l" }) do
   vim.keymap.set("n", "<C-" .. key .. ">", "<C-w>" .. key, { desc = "Go to the split " .. key })
 end
