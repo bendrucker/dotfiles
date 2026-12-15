@@ -1,4 +1,4 @@
-// The task each Claude session was started for or claimed, by session id. It
+// The task each agent was started for or claimed, by `<adapter>:<id>`. It
 // stores only task URLs, so no task title or work content is written to disk.
 
 import { mkdir, rename, writeFile } from "node:fs/promises";
@@ -7,7 +7,10 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { Ledger } from "./board";
 
-const File = z.record(z.string(), z.string());
+// Keys written before agents carried an adapter are Claude session ids.
+const File = z
+  .record(z.string(), z.string())
+  .transform((links) => Object.fromEntries(Object.entries(links).map(([key, url]) => [key.includes(":") ? key : `claude:${key}`, url])));
 
 export function ledgerFile(env: Readonly<Record<string, string | undefined>> = process.env): string {
   return env.REX_WORK_LEDGER ?? join(homedir(), ".local", "state", "rex-work", "links.json");

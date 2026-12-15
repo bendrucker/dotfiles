@@ -28,7 +28,7 @@ const mr = makeTask({
 });
 
 test.each<{ name: string; task: Task; checkout: Checkout; ledger: Ledger; link: Link | undefined }>([
-  { name: "a ledger entry for the session", task: makeTask(), checkout: {}, ledger: { "cf37276a-0794-4a4e-b841-b970e2645a07": makeTask().url }, link: "ledger" },
+  { name: "a ledger entry for the session", task: makeTask(), checkout: {}, ledger: { "claude:cf37276a-0794-4a4e-b841-b970e2645a07": makeTask().url }, link: "ledger" },
   { name: "the MR head branch in its repo", task: mr, checkout: { slug: "group/api", branch: "rotate-keys" }, ledger: {}, link: "branch" },
   { name: "the head branch in another repo", task: mr, checkout: { slug: "group/web", branch: "rotate-keys" }, ledger: {}, link: undefined },
   { name: "the Linear key in the branch", task: makeTask(), checkout: { branch: "ben/eng-123-refactor-auth" }, ledger: {}, link: "key" },

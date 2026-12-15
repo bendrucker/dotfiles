@@ -39,9 +39,9 @@ export interface Row extends Task {
 
 export type Ledger = Record<string, string>;
 
-/** The ledger key for an agent: its full session id, which stays the same when its pane closes or the server restarts. */
+/** The ledger key for an agent, `claude:<session id>`, the same key dispatch records. It survives a closed pane or a server restart. */
 export function agentKey(agent: Agent): string {
-  return agent.sessionId ?? agent.id ?? agent.name ?? "";
+  return `claude:${agent.sessionId ?? agent.id ?? agent.name ?? ""}`;
 }
 
 const DEFAULT_BRANCHES = new Set(["main", "master", "trunk", "develop"]);

@@ -211,7 +211,7 @@ A task and a Claude session are linked by, in order:
 
 | Link | When |
 | --- | --- |
-| `ledger` | `~/.local/state/rex-work/links.json` maps the session id to the task URL, written by **Link Focused Agent** or `rex do work claim=<task>` |
+| `ledger` | `~/.local/state/rex-work/links.json` maps `claude:<session id>` to the task URL, written by **Link Focused Agent** or `rex do work claim=<task>` |
 | `branch` | The session's checkout is on the head branch of the task's PR or MR, in the same repo |
 | `key` | The session's branch names the Linear key, as in `ben/eng-123-fix` |
 
