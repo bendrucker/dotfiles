@@ -24,6 +24,10 @@
       "rev": "506338434fec5ad19cb1f8d45bf92d66c4917393",
       "src": "https://github.com/nvim-telescope/telescope.nvim"
     },
+    "vim-rex-navigator": {
+      "rev": "54c07b13b47648a8767d5402897ca41c0f9902ed",
+      "src": "https://github.com/pankrashin/vim-rex-navigator"
+    },
     "which-key.nvim": {
       "rev": "3aab2147e74890957785941f0c1ad87d0a44c15a",
       "src": "https://github.com/folke/which-key.nvim"
