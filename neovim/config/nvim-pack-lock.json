@@ -20,13 +20,13 @@
       "rev": "74b06c6c75e4eeb3108ec01852001636d85a932b",
       "src": "https://github.com/nvim-lua/plenary.nvim"
     },
+    "rex-navigator.nvim": {
+      "rev": "f119e181a27030efda5a167e46fb58de4201ccbe",
+      "src": "https://github.com/baggiponte/rex-navigator.nvim"
+    },
     "telescope.nvim": {
       "rev": "506338434fec5ad19cb1f8d45bf92d66c4917393",
       "src": "https://github.com/nvim-telescope/telescope.nvim"
-    },
-    "vim-rex-navigator": {
-      "rev": "54c07b13b47648a8767d5402897ca41c0f9902ed",
-      "src": "https://github.com/pankrashin/vim-rex-navigator"
     },
     "which-key.nvim": {
       "rev": "3aab2147e74890957785941f0c1ad87d0a44c15a",

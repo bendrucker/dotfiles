@@ -8,7 +8,7 @@ vim.pack.add({
   "https://github.com/nvim-lualine/lualine.nvim",
   "https://github.com/lewis6991/gitsigns.nvim",
   "https://github.com/folke/which-key.nvim",
-  "https://github.com/pankrashin/vim-rex-navigator",
+  "https://github.com/baggiponte/rex-navigator.nvim",
 })
 
 require("config.options")
@@ -16,6 +16,7 @@ require("config.colorscheme")
 require("config.statusline")
 require("config.gitsigns")
 require("config.keymaps")
+require("config.navigator")
 require("config.clipboard")
 require("config.whichkey")
 require("config.prose")

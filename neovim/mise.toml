@@ -1,2 +1,6 @@
 [dotfiles]
 "~/.config/nvim" = "config"
+
+[tasks."neovim:install"]
+run = "./neovim/install.sh"
+dir = "{{config_root}}/.."
