@@ -7,11 +7,10 @@ import { parseRemote } from "#forges";
 import { createExec, messageOf } from "#rex-project/exec";
 import type { Exec } from "#rex-project/exec";
 import { defaultEnvironment, defaultRecordsFile, loadRecords } from "#rex-project/records";
-import { sourceLabel } from "#rex-project/sections";
 import { sourcesSection } from "#rex-project/sources";
 import { listAgents, listPanes } from "#rex-claude/sessions";
 import type { Agent, Pane } from "#rex-claude/sessions";
-import { board } from "./board";
+import { board, reachable } from "./board";
 import type { Checkout, Row, Task } from "./board";
 import { ledgerFile, readLedger } from "./ledger";
 
@@ -27,11 +26,7 @@ async function tasks(exec: Exec, errors: string[]): Promise<Task[]> {
     records.projects.map(async (project) => {
       const section = await sourcesSection(exec, project.sources);
       errors.push(...section.errors.map((e) => `sources: ${project.name}: ${e.target}: ${e.message}`));
-      return section.data.map((item) => ({
-        ...item,
-        project: project.name,
-        provider: project.sources.find((s) => sourceLabel(s) === item.source)?.provider ?? "",
-      }));
+      return section.data.map((item) => ({ ...item, project: project.name }));
     }),
   );
   return perProject.flat();
@@ -73,14 +68,21 @@ export async function load(): Promise<Loaded> {
   return { rows: board(found, agents, checkouts, panes, ledger), agents, panes, errors };
 }
 
-/** Bring up the row's agent: its pane gets focus, and a background session opens in a tab of its repo's Rex session. */
-export async function goTo(row: Row, env: Record<string, string | undefined> = process.env): Promise<{ code: number; message?: string }> {
-  const agent = row.agents?.find((a) => a.where !== "elsewhere");
+type Env = Record<string, string | undefined>;
+
+/** Bring up an agent by id: its pane gets focus, and a background session opens in a tab of its repo's Rex session. */
+export async function attach(id: string, env: Env = process.env): Promise<{ code: number; message?: string }> {
+  const result = await $`${CLAUDE} attach ${id} --as tab`.env(env).nothrow().quiet();
+  return { code: result.exitCode, ...(result.exitCode === 0 ? null : { message: result.stderr.toString().trim() }) };
+}
+
+/** Bring up the row's agent, as attach does. */
+export async function goTo(row: Row, env: Env = process.env): Promise<{ code: number; message?: string }> {
+  const agent = reachable(row);
   if (agent === undefined) {
     return { code: 1, message: row.agents === undefined ? `no agent works on ${row.id}` : `${row.id}'s agent runs outside Rex` };
   }
-  const result = await $`${CLAUDE} attach ${agent.id} --as tab`.env(env).nothrow().quiet();
-  return { code: result.exitCode, ...(result.exitCode === 0 ? null : { message: result.stderr.toString().trim() }) };
+  return attach(agent.id, env);
 }
 
 const Inspect = z.object({ block: z.object({ owner: z.string().nullish() }) });

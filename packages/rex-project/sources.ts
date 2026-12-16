@@ -11,6 +11,7 @@ import type { Json } from "#json";
 
 export interface Item {
   source: string;
+  provider: Source["provider"];
   kind: "issue" | "pr" | "mr";
   id: string;
   title: string;
@@ -22,6 +23,9 @@ export interface Item {
   /** A PR's or MR's head branch. */
   branch?: string;
 }
+
+// An item as a provider lists it, before sourcesSection adds the provider.
+type Found = Omit<Item, "provider">;
 
 const NODE = "identifier title url state { name } assignee { displayName }";
 const NODES = `nodes { ${NODE} }`;
@@ -75,7 +79,7 @@ function tryJson(text: string): Json | undefined {
   }
 }
 
-async function linearItems(exec: Exec, source: LinearSource): Promise<Item[]> {
+async function linearItems(exec: Exec, source: LinearSource): Promise<Found[]> {
   const workspace = source.workspace === undefined ? [] : ["--workspace", source.workspace];
   const variables = source.type === "mine" ? [] : ["--variables-json", JSON.stringify({ id: source.id })];
   const result = await exec(["linear", ...workspace, "api", LINEAR_QUERIES[source.type], ...variables]);
@@ -121,7 +125,7 @@ const GhSearch = z.object({
 });
 
 // GraphQL search, because REST search omits a pull request's head branch.
-async function githubItems(exec: Exec, source: Extract<Source, { provider: "github" }>): Promise<Item[]> {
+async function githubItems(exec: Exec, source: Extract<Source, { provider: "github" }>): Promise<Found[]> {
   const query = source.type === "repo" ? `repo:${source.id} is:open` : source.id;
   const out = await output(exec, ["gh", "api", "graphql", "-f", `query=${GH_SEARCH}`, "-f", `q=${query}`]);
   return GhSearch.parse(json(out)).data.search.nodes.flatMap((node) => {
@@ -130,7 +134,7 @@ async function githubItems(exec: Exec, source: Extract<Source, { provider: "gith
       return [];
     }
     const assignee = node.assignees?.nodes[0]?.login;
-    const item: Item = {
+    const item: Found = {
       source: sourceLabel(source),
       kind: node.__typename === "PullRequest" ? "pr" : "issue",
       id: `${repository.nameWithOwner}#${number}`,
@@ -154,7 +158,7 @@ const GlabItem = z.object({
   source_branch: z.string().optional(),
 });
 
-function glabItems(source: Source, text: string, kind: "mr" | "issue"): Item[] {
+function glabItems(source: Source, text: string, kind: "mr" | "issue"): Found[] {
   return z.array(GlabItem).parse(json(text)).map((item) => ({
     source: sourceLabel(source),
     kind,
@@ -174,7 +178,7 @@ type GitlabSource = Extract<Source, { provider: "gitlab" }>;
 const GlabUser = z.object({ username: z.string() });
 
 // Open MRs the user authored or is a reviewer on, deduplicated by reference.
-async function gitlabMine(exec: Exec, source: Extract<GitlabSource, { type: "mine" }>): Promise<Item[]> {
+async function gitlabMine(exec: Exec, source: Extract<GitlabSource, { type: "mine" }>): Promise<Found[]> {
   const host = source.hostname === undefined ? [] : ["--hostname", source.hostname];
   const api = (path: string) => output(exec, ["glab", "api", ...host, path]);
   const { username } = GlabUser.parse(json(await api("user")));
@@ -186,7 +190,7 @@ async function gitlabMine(exec: Exec, source: Extract<GitlabSource, { type: "min
   return items.filter((item, index) => items.findIndex((other) => other.id === item.id) === index);
 }
 
-async function gitlabItems(exec: Exec, source: GitlabSource): Promise<Item[]> {
+async function gitlabItems(exec: Exec, source: GitlabSource): Promise<Found[]> {
   if (source.type === "mine") {
     return gitlabMine(exec, source);
   }
@@ -198,14 +202,16 @@ async function gitlabItems(exec: Exec, source: GitlabSource): Promise<Item[]> {
   return [...glabItems(source, mrs, "mr"), ...glabItems(source, issues, "issue")];
 }
 
+function found(exec: Exec, source: Source): Promise<Found[]> {
+  if (source.provider === "linear") {
+    return linearItems(exec, source);
+  }
+  if (source.provider === "github") {
+    return githubItems(exec, source);
+  }
+  return gitlabItems(exec, source);
+}
+
 export function sourcesSection(exec: Exec, sources: readonly Source[]): Promise<Section<Item[]>> {
-  return gather(sources, sourceLabel, (source) => {
-    if (source.provider === "linear") {
-      return linearItems(exec, source);
-    }
-    if (source.provider === "github") {
-      return githubItems(exec, source);
-    }
-    return gitlabItems(exec, source);
-  });
+  return gather(sources, sourceLabel, async (source) => (await found(exec, source)).map((item) => ({ ...item, provider: source.provider })));
 }

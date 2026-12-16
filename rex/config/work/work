@@ -4,22 +4,24 @@
 //
 //   work list                                  compact JSON for agents
 //   work items                                 rows for the Work palette picker
-//   work go <task>                             bring up the task's agent in Rex
+//   work go <task> [--agent ID]                bring up the task's agent in Rex
 //   work url <task>                            print the task's URL
 //   work claim <task> [--block B | --agent ID] link an agent to the task
 //   work board                                 the interactive board, for a Rex pane
 //
 // A task is named by its key (ENG-123, owner/repo#12, group/api!7) or its URL.
-// claim links the agent the block shows, $REX_BLOCK by default.
+// claim links the agent the block shows, $REX_BLOCK by default. go --agent
+// brings up that agent without reading the sources again, for a caller that
+// already listed the task.
 
 import { parseArgs } from "node:util";
 import { showsAgent } from "#rex-claude/sessions";
 import { agentKey, findTask, pickItems } from "./board";
 import { claim, ledgerFile } from "./ledger";
-import { goTo, load } from "./load";
+import { attach, goTo, load } from "./load";
 import { runBoard } from "./tui";
 
-const USAGE = "usage: work list | items | board | go <task> | url <task> | claim <task> [--block BLOCK | --agent ID]";
+const USAGE = "usage: work list | items | board | go <task> [--agent ID] | url <task> | claim <task> [--block BLOCK | --agent ID]";
 
 function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -30,12 +32,16 @@ function fail(message: string): number {
   return 1;
 }
 
-async function go(query: string): Promise<number> {
-  const row = findTask((await load()).rows, query);
-  if (row === undefined) {
-    return fail(`no task ${query}`);
+async function bringUp(query: string, id: string | undefined): Promise<{ code: number; message?: string }> {
+  if (id !== undefined) {
+    return attach(id);
   }
-  const { code, message } = await goTo(row);
+  const row = findTask((await load()).rows, query);
+  return row === undefined ? { code: 1, message: `no task ${query}` } : goTo(row);
+}
+
+async function go(query: string, id: string | undefined): Promise<number> {
+  const { code, message } = await bringUp(query, id);
   if (message !== undefined) {
     process.stderr.write(`${message}\n`);
   }
@@ -86,7 +92,7 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === "go" && task !== undefined) {
-    return go(task);
+    return go(task, values.agent);
   }
   if (command === "claim" && task !== undefined) {
     return claimTask(task, values.block ?? process.env.REX_BLOCK, values.agent);

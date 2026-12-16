@@ -29,8 +29,3 @@ test("a claim replaces the agent's task and drops sessions that are gone", async
   await claim(file, "claude:a", "https://x/3", ["claude:a"]);
   expect(await readLedger(file)).toEqual({ "claude:a": "https://x/3" });
 });
-
-test("a key without an adapter reads as a Claude session", async () => {
-  await Bun.write(file, JSON.stringify({ a: "https://x/1", "codex:b": "https://x/2" }));
-  expect(await readLedger(file)).toEqual({ "claude:a": "https://x/1", "codex:b": "https://x/2" });
-});

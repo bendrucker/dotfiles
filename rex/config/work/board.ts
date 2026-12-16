@@ -6,7 +6,6 @@ import type { Item } from "#rex-project/sources";
 
 export interface Task extends Item {
   project: string;
-  provider: string;
 }
 
 /** Where an agent's checkout is: its forge slug and branch. */
@@ -39,7 +38,7 @@ export interface Row extends Task {
 
 export type Ledger = Record<string, string>;
 
-/** The ledger key for an agent, `claude:<session id>`, the same key dispatch records. It survives a closed pane or a server restart. */
+/** The ledger key for an agent, `claude:<session id>`. A session id survives a closed pane or a server restart. */
 export function agentKey(agent: Agent): string {
   return `claude:${agent.sessionId ?? agent.id ?? agent.name ?? ""}`;
 }
@@ -89,6 +88,11 @@ function worker(agent: Agent, link: Link, panes: Pane[]): Worker {
   };
 }
 
+/** The row's first agent that Rex can bring up: one in a pane, or a background session to attach. */
+export function reachable(row: Row): Worker | undefined {
+  return row.agents?.find((agent) => agent.where !== "elsewhere");
+}
+
 function rank(row: Row): number {
   const best = Math.min(...(row.agents ?? []).map((a) => GROUPS.indexOf(a.status)));
   return Number.isFinite(best) ? best : GROUPS.length;
@@ -130,14 +134,16 @@ function icon(row: Row): string {
   return row.kind === "issue" ? "document" : "branch";
 }
 
-function place(agent: Worker): string {
+/** Where the person finds the agent: its Rex session and tab, or why it has no pane. */
+export function place(agent: Worker): string {
   if (agent.where === "pane") {
     return agent.tab === undefined ? (agent.session ?? "pane") : `${agent.session} › ${agent.tab}`;
   }
   return agent.where === "background" ? "background" : "outside Rex";
 }
 
-// A rex.ui.pick item, plus what the action needs to offer its verbs.
+// A rex.ui.pick item, plus what the action needs to offer its verbs. agent is
+// the id of the agent Go brings up, so going needs no second load.
 export interface PickItem {
   id: string;
   title: string;
@@ -158,6 +164,7 @@ export function pickItems(rows: Row[]): PickItem[] {
   const state = varies(rows, (row) => row.state);
   return rows.map((row) => {
     const agent = row.agents?.[0];
+    const target = reachable(row);
     return {
       id: row.url,
       title: row.title,
@@ -165,7 +172,7 @@ export function pickItems(rows: Row[]): PickItem[] {
       ...(agent === undefined ? null : { detail: `${agent.detail ?? agent.status} · ${place(agent)}` }),
       icon: icon(row),
       url: row.url,
-      ...(agent === undefined ? null : { agent: agent.id }),
+      ...(target === undefined ? null : { agent: target.id }),
     };
   });
 }

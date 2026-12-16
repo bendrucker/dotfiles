@@ -7,10 +7,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { Ledger } from "./board";
 
-// Keys written before agents carried an adapter are Claude session ids.
-const File = z
-  .record(z.string(), z.string())
-  .transform((links) => Object.fromEntries(Object.entries(links).map(([key, url]) => [key.includes(":") ? key : `claude:${key}`, url])));
+const File = z.record(z.string(), z.string());
 
 export function ledgerFile(env: Readonly<Record<string, string | undefined>> = process.env): string {
   return env.REX_WORK_LEDGER ?? join(homedir(), ".local", "state", "rex-work", "links.json");

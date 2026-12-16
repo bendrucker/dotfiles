@@ -17,15 +17,21 @@ local function open(url)
   rex.client.queue("client.url.open", { url = url })
 end
 
-local function go(ctx, task)
-  cli.run(CLI, { "go", task }, opts(ctx))
+-- With agent, from a task the picker listed, go skips reading every source again.
+local function go(ctx, task, agent)
+  local argv = { "go", task }
+  if agent then
+    argv[#argv + 1] = "--agent"
+    argv[#argv + 1] = agent
+  end
+  cli.run(CLI, argv, opts(ctx))
 end
 
 local function claim(ctx, task, block)
   cli.run(CLI, { "claim", task, "--block", block or ctx.block_id or "" }, opts(ctx))
 end
 
--- The verbs a picked task offers. Go needs an agent on the task, and Link
+-- The verbs a picked task offers. Go needs an agent Rex can bring up, and Link
 -- needs the focused pane.
 local function verbs(ctx, item)
   local list = {}
@@ -63,6 +69,7 @@ local function show_board(ctx, where)
     if err ~= nil then error(err, 0) end
     return
   end
+  if where ~= "float" then error("board is float or pane, not " .. tostring(where), 0) end
   local _, err = rex.session.new_layer{ bounds = { 0.56, 0.06, 0.42, 0.88 }, focus = true, layout = board_layout() }
   if err ~= nil then error(err, 0) end
 end
@@ -99,16 +106,18 @@ local function palette(ctx)
   if item == nil then return end
   if type(item) == "string" then return show_board(ctx, item:match("^board:(.*)$")) end
   local verb = cli.answered(rex.ui.pick{ title = item.title, items = verbs(ctx, item) })
-  if verb == "go" then return go(ctx, item.url) end
+  if verb == "go" then return go(ctx, item.url, item.agent) end
   if verb == "open" then return open(item.url) end
   if verb == "claim" then claim(ctx, item.url) end
 end
 
--- The task an argument names, asking for one when it's empty.
+-- The task an argument names, asking for one when it's empty. A picked task
+-- also gives its URL and the agent Go brings up.
 local function named(ctx, value, linked)
   if value ~= "" then return value end
   local item = pick_task(ctx, linked)
-  return item and item.url
+  if item == nil then return nil end
+  return item.url, item.agent
 end
 
 rex.action{
@@ -129,10 +138,11 @@ rex.action{
     end
     local verb = given[1]
     if verb ~= nil and verb ~= "board" then
-      local task = named(ctx, args[verb], verb == "go")
+      local task, agent = named(ctx, args[verb], verb == "go")
       if task == nil then return end
-      if verb == "go" then return go(ctx, task) end
+      if verb == "go" then return go(ctx, task, agent) end
       if verb == "claim" then return claim(ctx, task, args.block) end
+      if task:match("^https?://") then return open(task) end
       local url = cli.run(CLI, { "url", task }, opts(ctx)):gsub("%s+$", "")
       return open(url)
     end

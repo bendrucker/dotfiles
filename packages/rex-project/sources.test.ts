@@ -47,7 +47,7 @@ test("a Linear mine source asks for the viewer's assigned issues without variabl
   const issue = { identifier: "ENG-1", title: "Do it", url: "https://linear.app/a/issue/ENG-1", state: { name: "Todo" } };
   const { exec, ran } = fakeExec({ "linear api": { data: { viewer: { assignedIssues: { nodes: [issue] } } } } });
   const { data } = await sourcesSection(exec, [{ provider: "linear", type: "mine" }]);
-  expect(data).toEqual([{ source: "linear:mine", kind: "issue", id: "ENG-1", title: "Do it", url: issue.url, state: "Todo" }]);
+  expect(data).toEqual([{ source: "linear:mine", provider: "linear", kind: "issue", id: "ENG-1", title: "Do it", url: issue.url, state: "Todo" }]);
   expect(ran[0]).not.toContain("--variables-json");
 });
 
@@ -65,6 +65,23 @@ test("a GitHub search keeps a pull request's head branch and skips nodes it can'
   const { exec } = fakeExec({ "gh api graphql": { data: { search: { nodes: [pr, { __typename: "Discussion" }] } } } });
   const { data } = await sourcesSection(exec, [{ provider: "github", type: "search", id: "is:open author:@me" }]);
   expect(data).toEqual([
-    { source: "github:search:is:open author:@me", kind: "pr", id: "o/r#4", title: "Fix", url: pr.url, state: "open", assignee: "ben", repo: "o/r", branch: "fix-it" },
+    { source: "github:search:is:open author:@me", provider: "github", kind: "pr", id: "o/r#4", title: "Fix", url: pr.url, state: "open", assignee: "ben", repo: "o/r", branch: "fix-it" },
+  ]);
+});
+
+test("each item carries its own source's provider, even when two sources share a name", async () => {
+  const issue = { identifier: "ENG-1", title: "Do it", url: "https://linear.app/a/issue/ENG-1", state: { name: "Todo" } };
+  const { exec } = fakeExec({
+    "linear api": { data: { viewer: { assignedIssues: { nodes: [issue] } } } },
+    "glab api --hostname git.example.com user": { username: "ben" },
+    "glab api --hostname git.example.com merge_requests": [mr(1, "one")],
+  });
+  const { data } = await sourcesSection(exec, [
+    { provider: "gitlab", type: "mine", hostname: "git.example.com", name: "work" },
+    { provider: "linear", type: "mine", name: "work" },
+  ]);
+  expect(data.map((item) => [item.source, item.id, item.provider])).toEqual([
+    ["work", "group/api!1", "gitlab"],
+    ["work", "ENG-1", "linear"],
   ]);
 });

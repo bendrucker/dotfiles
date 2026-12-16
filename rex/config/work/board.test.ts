@@ -70,3 +70,16 @@ test("pickItems describe the task and where its agent is", () => {
   const linked = board([makeTask(), mr], [agent], new Map([[agent, { branch: "eng-123" }]]), [], {});
   expect({ unlinked: pickItems(rows), linked: pickItems(linked) }).toMatchSnapshot();
 });
+
+test("pickItems give Go the agent Rex can bring up, not one outside Rex", () => {
+  const outside = makeAgent({ id: "out", name: "outside", kind: "interactive", pid: 9 });
+  const background = makeAgent({ id: "bg", name: "auth" });
+  const checkouts = new Map<Agent, Checkout>([
+    [outside, { branch: "eng-123" }],
+    [background, { branch: "eng-123" }],
+  ]);
+  const only = board([makeTask()], [outside], checkouts, [], {});
+  const both = board([makeTask()], [outside, background], checkouts, [], {});
+  expect(pickItems(only)[0]?.agent).toBeUndefined();
+  expect(pickItems(both)[0]?.agent).toBe("bg");
+});
