@@ -27,6 +27,7 @@
     "#program-status": "./packages/program-status.ts",
     "#trace/*": "./packages/trace/*.ts",
     "#cells": "./packages/cells.ts",
+    "#claude-sync/*": "./packages/claude-sync/*.ts",
     "#columns": "./packages/columns.ts",
     "#forges": "./packages/forges.ts",
     "#fs-probe": "./packages/fs-probe.ts",
