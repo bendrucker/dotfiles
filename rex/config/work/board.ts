@@ -51,8 +51,15 @@ function namesKey(branch: string, key: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${escaped}($|[^0-9])`).test(branch.toLowerCase());
 }
 
+// The task the ledger gives the agent under any of its ids. A claim keys the session id, which comes first, so it
+// wins over a background dispatch keyed by the `claude --bg` id.
+function ledgerTask(agent: Agent, ledger: Ledger): string | undefined {
+  const ids = [agent.sessionId, agent.id, agent.name].filter((id) => id !== undefined && id !== "");
+  return ids.map((id) => ledger[`claude:${id}`]).find((url) => url !== undefined);
+}
+
 export function linkOf(task: Task, agent: Agent, checkout: Checkout, ledger: Ledger): Link | undefined {
-  if (ledger[agentKey(agent)] === task.url) {
+  if (ledgerTask(agent, ledger) === task.url) {
     return "ledger";
   }
   const { slug, branch } = checkout;

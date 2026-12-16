@@ -211,11 +211,11 @@ A task and a Claude session are linked by, in order:
 
 | Link | When |
 | --- | --- |
-| `ledger` | The ledger file maps `claude:<session id>` to the task URL, written by **Link Focused Agent** or `rex do work claim=<task>` |
+| `ledger` | A claim in the ledger file, written by **Link Focused Agent** or `rex do work claim=<task>`, maps `claude:<session id>` to the task URL. Otherwise a `dispatch-agent --task-url` row does, keyed by the session or background id |
 | `branch` | The session's checkout is on the head branch of the task's PR or MR, in the same repo |
 | `key` | The session's branch names the Linear key, as in `ben/eng-123-fix` |
 
-The ledger is `$REX_WORK_LEDGER`, or `~/.local/state/rex-work/links.json` when that is unset. It stores only task URLs and session ids, and drops sessions `claude agents` no longer lists on each claim.
+The ledger is `$REX_WORK_LEDGER`, or `~/.local/state/rex-work/links.json` when that is unset. It stores only task URLs and session ids, and drops sessions `claude agents` no longer lists on each claim. The board reads dispatch rows from `$XDG_STATE_HOME/dispatch-agent/dispatches.jsonl` and never writes them.
 
 ```sh
 rex do work                                     # tasks with their agents, as JSON

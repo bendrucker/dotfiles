@@ -12,7 +12,7 @@ import { listAgents, listPanes } from "#rex-claude/sessions";
 import type { Agent, Pane } from "#rex-claude/sessions";
 import { board, reachable } from "./board";
 import type { Checkout, Row, Task } from "./board";
-import { ledgerFile, readLedger } from "./ledger";
+import { dispatchFile, ledgerFile, readDispatches, readLedger } from "./ledger";
 
 // Each external call gets this long. A whole listing has to finish inside the 30s Rex gives the CLI.
 const TIMEOUT_MS = 8000;
@@ -52,7 +52,7 @@ export interface Loaded {
 export async function load(): Promise<Loaded> {
   const exec = createExec(TIMEOUT_MS);
   const errors: string[] = [];
-  const [found, agents, panes, ledger] = await Promise.all([
+  const [found, agents, panes, claims, dispatches] = await Promise.all([
     tasks(exec, errors),
     listAgents(exec).catch((error: unknown) => {
       errors.push(`claude: ${messageOf(error)}`);
@@ -63,7 +63,9 @@ export async function load(): Promise<Loaded> {
       return [];
     }),
     readLedger(ledgerFile()),
+    readDispatches(dispatchFile()),
   ]);
+  const ledger = { ...dispatches, ...claims };
   const checkouts = new Map(await Promise.all(agents.map(async (a) => [a, await checkout(exec, a)] as const)));
   return { rows: board(found, agents, checkouts, panes, ledger), agents, panes, errors };
 }
