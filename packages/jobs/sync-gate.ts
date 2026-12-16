@@ -15,15 +15,14 @@ import {
   closeSync,
   mkdtempSync,
   openSync,
-  readFileSync,
   readSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isDirectory, isFile, readText } from "#fs-probe";
 import { choose, log } from "#gum";
 import { report } from "#program-status";
 import { writeAll } from "#pipe";
@@ -600,26 +599,3 @@ export function stripNewlines(text: string): string {
   return text.replace(/\n+$/, "");
 }
 
-export function readText(path: string): string {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-}
-
-export function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
-export function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}

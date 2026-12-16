@@ -3,9 +3,10 @@
 // plugins.
 
 import { $ } from "bun";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isDirectory, isFile } from "#fs-probe";
 import { byCodeUnit } from "#jobs/json";
 import { isJsonObject } from "#json";
 import type { Json, JsonObject } from "#json";
@@ -552,22 +553,6 @@ function text(value: unknown, what: string): string {
   return value;
 }
 
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

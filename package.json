@@ -26,8 +26,10 @@
     "#plugins": "./packages/plugins.ts",
     "#program-status": "./packages/program-status.ts",
     "#trace/*": "./packages/trace/*.ts",
+    "#cells": "./packages/cells.ts",
     "#columns": "./packages/columns.ts",
     "#forges": "./packages/forges.ts",
+    "#fs-probe": "./packages/fs-probe.ts",
     "#spinner": "./packages/spinner.ts",
     "#rex-project/*": "./packages/rex-project/*.ts",
     "#rex-claude/*": "./packages/rex-claude/*.ts"

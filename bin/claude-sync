@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { closeSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isDirectory, isFile, readText } from "#fs-probe";
 import { log } from "#gum";
 import { writeAll } from "#pipe";
 import {
@@ -39,10 +40,7 @@ import {
 import {
   gitQuiet,
   httpsEnv,
-  isDirectory,
-  isFile,
   lines,
-  readText,
   reviewDirty,
   stripNewlines,
   syncNotify,
