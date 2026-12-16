@@ -1,4 +1,7 @@
 if OS.mac?
+  # The migration off qu8n/tap's mddog needs the tap trusted, and a forced
+  # `brew bundle` cleanup fails to untap it while that formula is installed.
+  # Remove this line with migrations/202612160001-mddog-to-core.ts.
   tap 'qu8n/tap', trusted: true
-  brew 'qu8n/tap/mddog'
+  brew 'mddog'
 end
