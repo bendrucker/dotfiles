@@ -166,6 +166,23 @@ describe("readers over capture", () => {
     expect(await prState("feature", host)).toEqual(expected);
   });
 
+  // The stubs above answer whatever they are asked, so they cannot catch a flag
+  // glab rejects. Real glab exits on an unknown flag, which made every GitLab
+  // lookup UNKNOWN and left every dirty survivor deferred.
+  test("prState asks glab with flags its mr list accepts", async () => {
+    box.stub("glab", String.raw`printf '%s\n' "$@" > "${box.path("glab.args")}"; printf '[{"state":"merged","iid":3}]'`);
+    expect(await prState("feature", "gitlab.example.com")).toEqual({ state: "MERGED", number: "3" });
+    expect(box.read("glab.args").trim().split("\n")).toEqual([
+      "mr",
+      "list",
+      "--source-branch",
+      "feature",
+      "--all",
+      "--output",
+      "json",
+    ]);
+  });
+
   test("prState is unknown when the forge CLI is absent", async () => {
     process.env.PATH = box.bin;
     expect(await prState("feature", "github.com")).toEqual({ state: UNKNOWN, number: "" });

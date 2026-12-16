@@ -9,10 +9,16 @@
 //
 // Prints "<branch>\t<reason>\t<path>" for each linked, non-current worktree that
 // a healthy prune should already have removed:
-//   - its state is empty or integrated and it has outlived the grace period:
-//     `wt list` already knows the work landed into the default branch, so no
-//     forge call is needed.
+//   - it is clean, its state is empty or integrated, and it has outlived the
+//     grace period: `wt list` already knows the work landed into the default
+//     branch, so no forge call is needed.
 //   - otherwise the branch has a MERGED PR that outlived the prune.
+//
+// A dirty tree is never removed by the integration pass, whatever `wt list`
+// says its commits are, so it is judged on the forge rule alone. The pruner
+// keeps one with an open PR, defers one the forge cannot answer for, and only
+// archives one with no PR after it has idled for weeks.
+//
 // Prints nothing when there is no drift. Dispatched fleet-wide via
 // `wt all prune-audit`, so a clean repo emits nothing and is skipped.
 //
@@ -37,7 +43,8 @@ import type { Worktree } from "#worktree/state";
 
 // What `wt list` says when it has already resolved the work into the default
 // branch. "empty" is a clean worktree carrying no commits of its own. Its dirty
-// twin, "same_commit", is left out: the prune never removes uncommitted work.
+// twin, "same_commit", is left out, but "integrated" says nothing about the
+// tree, so the rule also checks that it is clean.
 const INTEGRATED = new Set(["empty", "integrated"]);
 
 // One nightly run, added to the pruner's own age floor.
@@ -72,6 +79,8 @@ export function graceSeconds(): number | undefined {
 
 export interface Facts {
   mainState: string;
+  // No uncommitted changes. `wt step prune` skips a dirty worktree.
+  clean: boolean;
   grace: number;
   // Seconds since the worktree was created. Resolved only when the integration
   // rule applies, since it costs a git call per worktree.
@@ -91,7 +100,7 @@ export async function classify(facts: Facts): Promise<string | undefined> {
   // fall through to the forge: a merged PR is removed at any age, so grace does
   // not apply to it and a young merged worktree that survived the prune is
   // still a real miss.
-  if (INTEGRATED.has(facts.mainState) && ((await facts.age()) ?? facts.grace) >= facts.grace) {
+  if (facts.clean && INTEGRATED.has(facts.mainState) && ((await facts.age()) ?? facts.grace) >= facts.grace) {
     return `integrated (${facts.mainState})`;
   }
 
@@ -142,6 +151,7 @@ export async function audit(): Promise<Outcome> {
 
     const reason = await classify({
       mainState: worktree.mainState,
+      clean: worktree.clean,
       grace,
       age: () => worktreeAgeSecs(worktree.path),
       forge: async () => (await prState(worktree.branch, host))?.state ?? "",
