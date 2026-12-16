@@ -55,9 +55,12 @@ test.each<{ name: string; view: Partial<View> }>([
   expect(plain(lines)).toMatchSnapshot();
 });
 
+function manyRows(): Row[] {
+  return Array.from({ length: 20 }, (_, i) => makeTask({ id: `ENG-${i}`, title: `Task ${i}`, url: `https://x/${i}` }));
+}
+
 test("render scrolls to keep the selected row visible", () => {
-  const many = Array.from({ length: 20 }, (_, i) => makeTask({ id: `ENG-${i}`, title: `Task ${i}`, url: `https://x/${i}` }));
-  const lines = plain(render(makeView({ rows: many, selected: 15 })));
+  const lines = plain(render(makeView({ rows: manyRows(), selected: 15 })));
   expect(lines.some((line) => line.includes("Task 15"))).toBe(true);
   expect(lines.some((line) => line.includes("Task 0 "))).toBe(false);
 });
@@ -79,6 +82,10 @@ test.each<{ name: string; state: Partial<State>; keys: string[]; selected: numbe
   { name: "backspace in a filter", state: { filtering: true, filter: "ab" }, keys: ["\u007F"], selected: 0, filter: "a" },
   { name: "a click selects the clicked row", state: {}, keys: ["\u001B[<0;10;4M"], selected: 1 },
   { name: "a click below the rows does nothing", state: {}, keys: ["\u001B[<0;10;9M"], selected: 0 },
+  // Nine lines leave five for rows, so selecting row 15 of 20 scrolls rows 11 to 15 into view.
+  { name: "a click after scrolling selects the row drawn there", state: { rows: manyRows(), selected: 15 }, keys: ["\u001B[<0;10;4M"], selected: 12 },
+  { name: "the wheel does not select", state: {}, keys: ["\u001B[<64;10;4M", "\u001B[<65;10;4M"], selected: 0 },
+  { name: "a click on the help overlay does nothing", state: { help: true }, keys: ["\u001B[<0;10;4M"], selected: 0 },
   { name: "enter goes", state: {}, keys: ["\r"], selected: 0, action: "go" },
   { name: "q quits", state: {}, keys: ["q"], selected: 0, action: "quit" },
 ])("onKey $name", ({ state, keys, selected, filter, action }) => {

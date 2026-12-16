@@ -3,7 +3,7 @@
 import { $ } from "bun";
 import type { Row } from "./board";
 import { goTo, load, ownerOf } from "./load";
-import { filtered, render } from "./render";
+import { filtered, render, rowAt } from "./render";
 import type { View } from "./render";
 
 const REFRESH_MS = 30_000;
@@ -11,12 +11,18 @@ const REFRESH_MS = 30_000;
 const ESC = "\u001B[";
 const ENTER_SCREEN = `${ESC}?1049h${ESC}?25l${ESC}?1000h${ESC}?1006h`;
 const LEAVE_SCREEN = `${ESC}?1006l${ESC}?1000l${ESC}?25h${ESC}?1049l`;
-// An SGR mouse press: button, column, row, then M for press.
+// An SGR press of the left button, alone: button 0, column, row, then M for press.
+// Wheel events and modified clicks carry other button numbers.
 // oxlint-disable-next-line no-control-regex -- ESC is what the pattern is for.
-const MOUSE = /^\u001B\[<(\d+);(\d+);(\d+)M$/;
+const MOUSE = /^\u001B\[<0;(\d+);(\d+)M$/;
 
 export interface State extends View {
   status?: string;
+}
+
+// The view as drawn: the status line shows below the errors.
+function drawn(state: State): View {
+  return state.status === undefined ? state : { ...state, errors: [...(state.errors ?? []), state.status] };
 }
 
 type Action = "go" | "open" | "refresh" | "quit";
@@ -36,8 +42,8 @@ function typing(state: State, key: string): State {
 function moved(state: State, key: string, count: number): State {
   const click = MOUSE.exec(key);
   if (click !== null) {
-    const index = Number(click[3]) - 3;
-    return index >= 0 && index < count ? { ...state, selected: index } : state;
+    const index = rowAt(drawn(state), Number(click[2]));
+    return index === undefined ? state : { ...state, selected: index };
   }
   if (key === "j" || key === `${ESC}B`) {
     return { ...state, selected: Math.min(state.selected + 1, Math.max(0, count - 1)) };
@@ -83,7 +89,7 @@ export async function runBoard(): Promise<number> {
   const env = { ...process.env, ...(owner === undefined ? null : { REX_CLIENT: owner }) };
 
   const draw = () => {
-    const lines = render({ ...state, errors: state.status === undefined ? state.errors : [...(state.errors ?? []), state.status] });
+    const lines = render(drawn(state));
     process.stdout.write(`${ESC}H${lines.map((l) => `${l}${ESC}K`).join("\r\n")}${ESC}J`);
   };
 
@@ -114,8 +120,8 @@ export async function runBoard(): Promise<number> {
   void refresh();
 
   for await (const chunk of process.stdin) {
-    const { state: next, action } = onKey({ ...state, status: undefined }, String(chunk));
-    state = next;
+    const { state: next, action } = onKey(state, String(chunk));
+    state = { ...next, status: undefined };
     draw();
     const row = selectedRow(state);
     if (action === "quit") {

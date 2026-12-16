@@ -1,6 +1,7 @@
 // The Work board as terminal lines: one row per task, its agent's state and place on the right.
 
 import type { Group } from "#rex-claude/sessions";
+import { place } from "./board";
 import type { Row, Worker } from "./board";
 
 export interface View {
@@ -47,13 +48,6 @@ function fit(text: string, width: number): string {
   }
   const chars = [...text];
   return chars.length <= width ? text.padEnd(width) : `${chars.slice(0, width - 1).join("")}…`;
-}
-
-function place(agent: Worker): string {
-  if (agent.where === "pane") {
-    return agent.tab === undefined ? (agent.session ?? "pane") : `${agent.session} › ${agent.tab}`;
-  }
-  return agent.where === "background" ? "background" : "outside Rex";
 }
 
 function agentText(agent: Worker | undefined): string {
@@ -109,12 +103,39 @@ function footer(view: View): string {
   return dim(` ${filter}↩ go  o open  / filter  ? keys  q quit`);
 }
 
+// The header and its rule take the first two lines, and errors, a rule, and the footer the last.
+const BODY_LINE = 3;
+
+function roomOf(view: View): number {
+  return Math.max(1, view.height - 4 - (view.errors?.length ?? 0));
+}
+
+// The first shown row the body draws, so the selected row is visible.
+function topOf(view: View, shown: number, room: number): number {
+  return Math.min(Math.max(0, view.selected - room + 1), Math.max(0, shown - room));
+}
+
+/** The index into the shown rows of the task drawn on a screen line, counted from 1, if one is drawn there. */
+export function rowAt(view: View, line: number): number | undefined {
+  if (view.help) {
+    return undefined;
+  }
+  const shown = filtered(view.rows, view.filter).length;
+  const room = roomOf(view);
+  const offset = line - BODY_LINE;
+  if (offset < 0 || offset >= room) {
+    return undefined;
+  }
+  const index = topOf(view, shown, room) + offset;
+  return index < shown ? index : undefined;
+}
+
 /** Exactly `height` lines, scrolled so the selected row is visible. */
 export function render(view: View): string[] {
   const shown = filtered(view.rows, view.filter);
   const rule = dim("─".repeat(view.width));
   const errors = (view.errors ?? []).map((error) => paint("31")(` ${fit(error, view.width - 2)}`));
-  const room = Math.max(1, view.height - 4 - errors.length);
+  const room = roomOf(view);
   let body: string[];
   if (view.help) {
     body = help(view.width);
@@ -122,7 +143,7 @@ export function render(view: View): string[] {
     body = [dim(view.loading ? " Loading tasks…" : " No tasks")];
   } else {
     const keyWidth = Math.min(24, Math.max(...shown.map((row) => [...row.id].length)));
-    const top = Math.min(Math.max(0, view.selected - room + 1), Math.max(0, shown.length - room));
+    const top = topOf(view, shown.length, room);
     body = shown.slice(top, top + room).map((row, index) => line(row, view.width - 1, keyWidth, top + index === view.selected));
   }
   const padded = [...body, ...Array.from({ length: Math.max(0, room - body.length) }, () => "")].slice(0, room);
