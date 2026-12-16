@@ -1,5 +1,3 @@
-// The Work board as terminal lines: one row per task, its agent's state and place on the right.
-
 import type { Group } from "#rex-claude/sessions";
 import { place } from "./board";
 import type { Row, Worker } from "./board";
@@ -33,7 +31,6 @@ const GLYPHS: Record<Group | "none", { glyph: string; color: (text: string) => s
   none: { glyph: "·", color: dim },
 };
 
-/** The rows whose key, title, or project contain the filter, case ignored. */
 export function filtered(rows: Row[], filter: string | undefined): Row[] {
   const wanted = filter?.trim().toLowerCase();
   if (!wanted) {
@@ -110,7 +107,6 @@ function roomOf(view: View): number {
   return Math.max(1, view.height - 4 - (view.errors?.length ?? 0));
 }
 
-// The first shown row the body draws, so the selected row is visible.
 function topOf(view: View, shown: number, room: number): number {
   return Math.min(Math.max(0, view.selected - room + 1), Math.max(0, shown - room));
 }

@@ -1,5 +1,4 @@
-// The task each agent was claimed for, by `<adapter>:<id>`, and the task dispatch-agent started it for. The
-// claims file stores only task URLs, so no task title or work content is written to disk.
+// Claims store only task URLs, so no task title or work content is written to disk.
 
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -20,7 +19,6 @@ export function dispatchFile(env: Env = process.env): string {
   return join(env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "dispatch-agent", "dispatches.jsonl");
 }
 
-// A dispatch row's link as a ledger entry, or none for a row without a key or task URL, or a line that isn't JSON.
 function dispatchLink(line: string): [string, string][] {
   try {
     const row = DispatchRow.safeParse(JSON.parse(line));
@@ -30,7 +28,7 @@ function dispatchLink(line: string): [string, string][] {
   }
 }
 
-/** The task each dispatch was started for, from dispatch-agent's ledger. A later dispatch under the same key wins. */
+/** The task each dispatch-agent row was started for. A later row under the same key wins. */
 export async function readDispatches(file: string): Promise<Ledger> {
   const handle = Bun.file(file);
   if (!(await handle.exists())) {

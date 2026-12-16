@@ -8,16 +8,13 @@ export interface Task extends Item {
   project: string;
 }
 
-/** Where an agent's checkout is: its forge slug and branch. */
 export interface Checkout {
   slug?: string;
   branch?: string;
 }
 
-/** The evidence tying a task to an agent: a ledger entry, the PR or MR head branch, or the task key in the branch name. */
 export type Link = "ledger" | "branch" | "key";
 
-/** Where the agent can be seen: a Rex pane, a background session with none, or an interactive session outside Rex. */
 export type Where = "pane" | "background" | "elsewhere";
 
 export interface Worker {
@@ -38,7 +35,7 @@ export interface Row extends Task {
 
 export type Ledger = Record<string, string>;
 
-/** The ledger key for an agent, `claude:<session id>`. A session id survives a closed pane or a server restart. */
+/** The ledger key a claim writes, `claude:<session id>`, which survives a closed pane or a server restart. */
 export function agentKey(agent: Agent): string {
   return `claude:${agent.sessionId ?? agent.id ?? agent.name ?? ""}`;
 }
@@ -51,8 +48,7 @@ function namesKey(branch: string, key: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${escaped}($|[^0-9])`).test(branch.toLowerCase());
 }
 
-// The task the ledger gives the agent under any of its ids. A claim keys the session id, which comes first, so it
-// wins over a background dispatch keyed by the `claude --bg` id.
+// The session id comes first, so a claim wins over a background dispatch keyed by the `claude --bg` id.
 function ledgerTask(agent: Agent, ledger: Ledger): string | undefined {
   const ids = [agent.sessionId, agent.id, agent.name].filter((id) => id !== undefined && id !== "");
   return ids.map((id) => ledger[`claude:${id}`]).find((url) => url !== undefined);
@@ -119,7 +115,6 @@ export function board(tasks: Task[], agents: Agent[], checkouts: Map<Agent, Chec
   return rows.toSorted((a, b) => rank(a) - rank(b));
 }
 
-/** The task a query names, by its key, case ignored, or its URL. */
 export function findTask<T extends Task>(rows: T[], query: string): T | undefined {
   const wanted = query.toLowerCase();
   return rows.find((row) => row.url === query || row.id.toLowerCase() === wanted);
@@ -141,7 +136,6 @@ function icon(row: Row): string {
   return row.kind === "issue" ? "document" : "branch";
 }
 
-/** Where the person finds the agent: its Rex session and tab, or why it has no pane. */
 export function place(agent: Worker): string {
   if (agent.where === "pane") {
     return agent.tab === undefined ? (agent.session ?? "pane") : `${agent.session} › ${agent.tab}`;
@@ -149,8 +143,7 @@ export function place(agent: Worker): string {
   return agent.where === "background" ? "background" : "outside Rex";
 }
 
-// A rex.ui.pick item, plus what the action needs to offer its verbs. agent is
-// the id of the agent Go brings up, so going needs no second load.
+// agent is the id Go brings up, so going needs no second load.
 export interface PickItem {
   id: string;
   title: string;
