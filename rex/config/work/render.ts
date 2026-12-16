@@ -116,13 +116,13 @@ function topOf(view: View, shown: number, room: number): number {
 }
 
 /** The index into the shown rows of the task drawn on a screen line, counted from 1, if one is drawn there. */
-export function rowAt(view: View, line: number): number | undefined {
+export function rowAt(view: View, screenLine: number): number | undefined {
   if (view.help) {
     return undefined;
   }
   const shown = filtered(view.rows, view.filter).length;
   const room = roomOf(view);
-  const offset = line - BODY_LINE;
+  const offset = screenLine - BODY_LINE;
   if (offset < 0 || offset >= room) {
     return undefined;
   }
