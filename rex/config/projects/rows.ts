@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
-import { sep } from "node:path";
 import type { Project } from "#rex-project/records";
+import { tilde } from "./compact";
 
 export interface Live {
   id: string;
@@ -42,10 +42,6 @@ export function entries(projects: readonly Project[], live: readonly Live[]): En
 /** The directory a new session's first tab opens in. */
 export function startDir(project: Project | undefined): string | undefined {
   return project?.path ?? project?.repos.find((r) => r.path !== undefined)?.path;
-}
-
-function tilde(path: string, home: string): string {
-  return path === home || path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path;
 }
 
 function plural(count: number, noun: string): string {

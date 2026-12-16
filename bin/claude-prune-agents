@@ -14,10 +14,11 @@
 // agent's own summary text. Removal is `claude rm`, which owns the worktree and
 // refuses when there are unpushed commits.
 
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
+import { isDirectory } from "#fs-probe";
 import { choose, log } from "#gum";
 import { mrRows, gitlabState, parseRemote, slugHost, summaryMrRefs } from "#forges";
 import type { Host, Repo } from "#forges";
@@ -298,14 +299,6 @@ async function lookup(cmd: string[], cwd?: string): Promise<Capture> {
 
 function lines(text: string): string[] {
   return text.split("\n").filter((line) => line !== "");
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 export interface Forge {
