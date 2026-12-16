@@ -16,7 +16,7 @@
 
 import { $ } from "bun";
 import { createHash } from "node:crypto";
-import { closeSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { log } from "#gum";
@@ -40,7 +40,9 @@ import {
   gitQuiet,
   httpsEnv,
   isDirectory,
+  isFile,
   lines,
+  readText,
   reviewDirty,
   stripNewlines,
   syncNotify,
@@ -735,22 +737,6 @@ async function sortedBlob(repoDir: string, file: string): Promise<string | undef
     return undefined;
   }
   return await canonicalJson(blob.stdout);
-}
-
-function readText(path: string): string {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-}
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
 }
 
 if (import.meta.main) {

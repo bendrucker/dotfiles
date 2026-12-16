@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 import { z } from "zod";
 import { isJsonObject } from "#json";
+import { text } from "#worktree/forge";
 
 // `wt step prune` refuses to remove a worktree younger than this, because a
 // worktree just branched off main points at main's commit and so reads as
@@ -337,10 +338,6 @@ function stat(path: string) {
   }
 }
 
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function scalar(value: unknown): string {
   if (typeof value === "string") {

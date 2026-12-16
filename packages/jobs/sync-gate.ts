@@ -515,11 +515,7 @@ export async function httpsEnv(): Promise<Record<string, string>> {
 // rather than with \b, which answers for the match's own edge characters and
 // would let a name ending in punctuation match mid-word.
 function wholeWord(name: string): RegExp {
-  return new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?![A-Za-z0-9_])`, "i");
-}
-
-function escapeRegExp(value: string): string {
-  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  return new RegExp(`(?<![A-Za-z0-9_])${RegExp.escape(name)}(?![A-Za-z0-9_])`, "i");
 }
 
 // A changed .json renders as the difference between its sorted form at HEAD and
@@ -604,7 +600,7 @@ export function stripNewlines(text: string): string {
   return text.replace(/\n+$/, "");
 }
 
-function readText(path: string): string {
+export function readText(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch {
@@ -612,7 +608,7 @@ function readText(path: string): string {
   }
 }
 
-function isFile(path: string): boolean {
+export function isFile(path: string): boolean {
   try {
     return statSync(path).isFile();
   } catch {

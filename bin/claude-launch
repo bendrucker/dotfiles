@@ -33,8 +33,6 @@ const MODELS = ["default", "opus", "sonnet", "haiku"];
 const SEED_LIMIT = 4000;
 
 // A dispatch answers with "backgrounded · <id> · <name>" in color.
-// oxlint-disable-next-line no-control-regex -- ESC is what the pattern is for.
-const ANSI = /\u001b\[[0-9;]*m/g;
 const SEPARATOR = " · ";
 
 // In-flight agent directories ahead of zoxide's frecency ranking, first
@@ -99,7 +97,7 @@ export function launchCommand(launch: Launch): string[] {
 }
 
 export function agentId(dispatched: string): string {
-  const first = (dispatched.split("\n")[0] ?? "").replaceAll(ANSI, "");
+  const first = Bun.stripANSI(dispatched.split("\n")[0] ?? "");
   return first.split(SEPARATOR)[1] ?? "";
 }
 
