@@ -7,7 +7,7 @@
 // It reverts a cosmetic rewrite of a tracked settings file, syncs the repo, relinks ~/.claude, installs the repo's
 // dependencies, reinstalls the vendor hooks, then brings the installed plugins
 // to what the synced settings.json declares: uninstall what it no longer names,
-// refresh every marketplace, and update every plugin installed at user scope,
+// apply the marketplaces it declares, refresh every marketplace, and update every plugin installed at user scope,
 // disabled ones included. `claude plugin enable` does not update, so a plugin
 // skipped while disabled would come back stale months later.
 //
@@ -34,6 +34,7 @@ import {
   pluginMarketplaces,
   pluginSource,
   splitPluginId,
+  unappliedMarketplaces,
 } from "#plugins";
 import {
   gitQuiet,
@@ -152,6 +153,37 @@ export async function installDependencies(repoDir: string, env: Env): Promise<bo
     return false;
   }
   return true;
+}
+
+// Claude Code hides a registered marketplace whose source no longer matches its
+// declaration, so after a ref bump in settings.json `marketplace update` answers
+// "not found" for it and `plugin update` for each of its plugins, until a session
+// applies the declaration again. A declared marketplace never added fails the
+// same way. A session started with CLAUDE_CODE_SYNC_PLUGIN_INSTALL applies them
+// before it returns, which is what the CLI's own error names, and /usage spends
+// no tokens. Only the user tier, so no project's declarations come along.
+export async function applyMarketplaces(env: Env): Promise<boolean> {
+  // Unreadable settings or registry are the prune's and the refresh's to report.
+  const pending = unappliedMarketplaces();
+  if (!pending.ok || pending.names.length === 0) {
+    return true;
+  }
+
+  await log("info", `Applying declared marketplaces: ${pending.names.join(", ")}...`);
+  await $`claude --setting-sources user -p /usage < /dev/null`
+    .cwd("/")
+    .env({ ...env, CLAUDE_CODE_SYNC_PLUGIN_INSTALL: "1" })
+    .nothrow()
+    .quiet();
+
+  const left = unappliedMarketplaces();
+  if (!left.ok) {
+    return true;
+  }
+  for (const name of left.names) {
+    await log("warn", `Could not apply ${name} as settings.json declares it`);
+  }
+  return left.names.length === 0;
 }
 
 export async function updateMarketplaces(env: Env): Promise<boolean> {
@@ -583,8 +615,9 @@ export async function sync(repoDir: string, options: SyncOptions = {}): Promise<
   const hooked = await installAtuinHooks(env);
 
   if (options.interactive) {
+    const applied = await applyMarketplaces(env);
     const refreshed = await updateMarketplaces(env);
-    return (await updatePlugins(env)) && refreshed && installed && linked && hooked ? 0 : 1;
+    return (await updatePlugins(env)) && applied && refreshed && installed && linked && hooked ? 0 : 1;
   }
 
   let status = linked && installed && hooked ? 0 : 1;
@@ -602,6 +635,11 @@ export async function sync(repoDir: string, options: SyncOptions = {}): Promise<
   // After the plugin prune so a marketplace losing its last plugin goes with it,
   // before the update so a clone on its way out is not fetched first.
   if (!(await pruneMarketplaces(env))) {
+    status = 1;
+  }
+
+  // Before the refresh, which cannot reach a marketplace the CLI is hiding.
+  if (!(await applyMarketplaces(env))) {
     status = 1;
   }
 

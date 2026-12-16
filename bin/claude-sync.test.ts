@@ -96,6 +96,13 @@ function settingsStatus(): "clean" | "dirty" {
 const claudeStub = [
   String.raw`[ "$1" = "--version" ] && { printf "claude 1.2.3\n"; exit 0; }`,
   '[ -n "$CLAUDE_DRAINS_STDIN" ] && cat >/dev/null',
+  // A session applies the declared marketplaces, which here is whatever registry
+  // the example left for it.
+  '[ "$1" = "--setting-sources" ] && {',
+  String.raw`  printf '%s %s\n' "$CLAUDE_CODE_SYNC_PLUGIN_INSTALL" "$*" >>"$HOME/apply.log"`,
+  '  [ -f "$HOME/applied.json" ] && cp "$HOME/applied.json" "$HOME/.claude/plugins/known_marketplaces.json"',
+  "  exit 0",
+  "}",
   'case "$2" in',
   '  list)   cat "$HOME/plugin-list.json" ;;',
   "  update)",
@@ -837,6 +844,50 @@ describe("updateMarketplaces", () => {
   });
 });
 
+describe("applyMarketplaces", () => {
+  const PINNED = { source: "github", repo: "owner/pinned", ref: "v2" };
+
+  // The registry as it stands, or, at applied.json, as a session leaves it.
+  function registerPinned(
+    source: JsonObject,
+    path = join(sandbox, ".claude", "plugins", "known_marketplaces.json"),
+  ): void {
+    writeFileSync(path, JSON.stringify({ first: { source: { source: "github" } }, pinned: { source } }));
+  }
+
+  test.each<{ name: string; registered: JsonObject | undefined }>([
+    { name: "adds a declared marketplace that was never added", registered: undefined },
+    { name: "reapplies a marketplace whose declared ref moved", registered: { ...PINNED, ref: "v1" } },
+  ])("$name", async ({ registered }) => {
+    writeSettings({}, { first: {}, pinned: { source: PINNED } });
+    if (registered === undefined) {
+      writeKnownMarketplaces(["first"]);
+    } else {
+      registerPinned(registered);
+    }
+    registerPinned(PINNED, join(sandbox, "applied.json"));
+
+    expect(await syncCall("applyMarketplaces", process.env)).toBe(true);
+    expect(readLog("apply.log")).toBe("1 --setting-sources user -p /usage\n");
+  });
+
+  test("starts no session when every declaration is applied", async () => {
+    writeSettings({}, { first: {}, pinned: { source: PINNED } });
+    registerPinned(PINNED);
+
+    expect(await syncCall("applyMarketplaces", process.env)).toBe(true);
+    expect(readLog("apply.log")).toBe("");
+  });
+
+  test("names a marketplace the session left unapplied", async () => {
+    writeSettings({}, { first: {}, pinned: { source: PINNED } });
+    registerPinned({ ...PINNED, ref: "v1" });
+
+    expect(await syncCall("applyMarketplaces", process.env)).toBe(false);
+    expect(output).toContain("Could not apply pinned as settings.json declares it");
+  });
+});
+
 describe("revertCosmeticJsonChanges", () => {
   // An app that rewrote a tracked settings file without changing anything in it
   // would otherwise stall the sync behind a diff with nothing in it.
@@ -1143,6 +1194,24 @@ describe("sync", () => {
       log.indexOf("Pruning undeclared marketplaces"),
     );
     expect(log.indexOf("Pruning undeclared marketplaces")).toBeLessThan(
+      log.indexOf("Updating marketplaces"),
+    );
+  });
+
+  test.each<{ name: string; interactive: boolean }>([
+    { name: "full", interactive: false },
+    { name: "interactive", interactive: true },
+  ])("applies the declared marketplaces before the refresh: $name", async ({ interactive }) => {
+    writeKnownMarketplaces(["first"]);
+    writeFileSync(
+      join(sandbox, "applied.json"),
+      JSON.stringify({ first: { source: { source: "github" } }, third: { source: { source: "github" } } }),
+    );
+
+    expect(await syncCall("sync", repo, { interactive })).toBe(0);
+    const log = output;
+    expect(readLog("apply.log")).toBe("1 --setting-sources user -p /usage\n");
+    expect(log.indexOf("Applying declared marketplaces: third")).toBeLessThan(
       log.indexOf("Updating marketplaces"),
     );
   });
