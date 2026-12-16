@@ -62,28 +62,31 @@ A cast script is a JSON file under `tmp/`:
 
 ```json
 {
-  "size": "110x32",
-  "command": ["bun", "rex/config/work/board.ts"],
+  "size": "90x16",
+  "command": ["sh", "-c", "printf 'alpha\\nbeta\\ngamma\\n' | gum filter --placeholder 'Pick one'"],
   "steps": [
-    { "until": "Work board" },
-    { "shot": "board" },
+    { "until": "Pick one" },
+    { "shot": "filter" },
+    { "type": "a", "delay": 80 },
     { "key": "down" }, { "wait": 400 },
-    { "type": "fix", "delay": 80 },
-    { "send": "q", "submit": true }
+    { "shot": "filtered" },
+    { "key": "enter" }
   ]
 }
 ```
 
 - `size`: columns x rows of the block. `cwd` is relative to the worktree, and `command` replaces the shell, and its block stays open after it exits.
-- Steps: `type` sends text a character at a time, `send` pastes it (`submit` presses Enter), `key` takes `rex send-key` names such as `enter`, `down`, or `ctrl+c`, `wait` sleeps in ms, `until` waits for a regex on the screen text, `shot` writes `<name>.png` beside the output, and `rex` runs a `rex` command on the isolated server, such as `["do", "-s", "<session>", "work"]`.
+- Steps: `type` sends text a character at a time, `send` pastes it (`submit` presses Enter), `key` takes `rex send-key` names such as `enter`, `down`, or `ctrl+c`, `wait` sleeps in ms, `until` waits for a regex on the screen text, `shot` writes `<name>.png` beside the output, and `rex` runs a `rex` command on the isolated server, such as `["do", "<action>", "<key>=<value>"]` for an action in the worktree's `rex/config/init.lua`.
 - `interval` (100 ms) is how often the screen is sampled. `hold` (1500 ms) is how long the last frame stays.
 
 ```bash
-.claude/skills/rex-preview/scripts/rex-preview cast tmp/board.cast.json
-.claude/skills/rex-preview/scripts/rex-preview shoot -b <block> -o tmp/board.png
+.claude/skills/rex-preview/scripts/rex-preview cast tmp/filter.cast.json
+.claude/skills/rex-preview/scripts/rex-preview shoot -b <block> -o tmp/filter.png
 ```
 
-`cast` starts the isolated server when none is running, and stops it after. It prints `{"kind":"cast","mp4","gif","shots"}` and keeps the rendered frames in `tmp/<name>.frames/`. `shoot` needs a running server and prints `{"kind":"pane","path"}`. Both need `agent-browser`, and `cast` needs `ffmpeg`. Run both outside the sandbox, since the server needs a pseudo-terminal.
+`cast` starts the isolated server when none is running, and stops it after. On a server that was already running, it closes its `cast-<pid>` session instead. It prints `{"kind":"cast","mp4","gif","shots"}` and keeps the rendered frames in `tmp/<name>.frames/`, emptied at the start of each cast. `shoot` needs a running server, writes `tmp/block-<n>.png` under the worktree when `-o` is left out, and prints `{"kind":"pane","path"}`. Both need `agent-browser`, and `cast` needs `ffmpeg`. Run both outside the sandbox, since the server needs a pseudo-terminal.
+
+Both render with the pinned `@xterm/xterm` packages, so run `bun install` in the worktree first. Bun auto-installs a missing package only in a checkout with no `node_modules`, so a checkout installed before these packages were pinned fails to load them.
 
 Script the prototype with demo data. A screen holding real tokens or work data ends up in the pictures.
 

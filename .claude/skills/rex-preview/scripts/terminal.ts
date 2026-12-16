@@ -53,7 +53,7 @@ export interface Xterm {
   unicode11: string;
 }
 
-/** xterm.js from the pinned packages, which bun installs on first use in a checkout without node_modules. */
+/** xterm.js from the pinned packages. Run `bun install` first: Bun auto-installs only in a checkout with no node_modules. */
 export function loadXterm(): Xterm {
   return {
     css: read("@xterm/xterm/css/xterm.css"),

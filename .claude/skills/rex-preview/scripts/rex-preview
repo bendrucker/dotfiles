@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
-import { blockSize, capture, encode, openBlock, parseScript, recordBlock } from "./cast.ts";
+import { blockSize, capture, closeSession, encode, openBlock, paneShotPath, parseScript, recordBlock } from "./cast.ts";
 import { draw } from "./drawing.ts";
 import { clientArgs, isolatedFor, reachable, startIsolated, stopIsolated } from "./isolated.ts";
 import { parseScene, recordScene, shownPrompt } from "./scene.ts";
@@ -47,7 +47,7 @@ async function runningServer() {
 
 async function shoot(block: string): Promise<void> {
   const iso = await runningServer();
-  const out = resolve(values.out ?? `tmp/${block}.png`);
+  const out = values.out ? resolve(values.out) : paneShotPath(worktree, block);
   const { columns, rows } = await blockSize(iso, block);
   await renderFrames([await capture(iso, block)], [{ frame: 0, path: out }], { look: lookFor(worktree), columns, rows });
   process.stdout.write(`${JSON.stringify({ kind: "pane", path: out })}\n`);
@@ -60,8 +60,9 @@ async function cast(path: string): Promise<void> {
   if (started) {
     await startIsolated(worktree);
   }
+  const label = `cast-${process.pid}`;
   try {
-    const block = await openBlock(iso, script, `cast-${process.pid}`, worktree);
+    const block = await openBlock(iso, script, label, worktree);
     const recorder = await recordBlock(iso, block, script);
     const out = resolve(values.out ?? path.replace(/(\.cast)?\.json$/, ".mp4"));
     const result = await encode(recorder, out, lookFor(worktree), script);
@@ -69,6 +70,10 @@ async function cast(path: string): Promise<void> {
   } finally {
     if (started) {
       await stopIsolated(worktree);
+    } else {
+      await closeSession(iso, label).catch((error) => {
+        process.stderr.write(`couldn't close the cast session ${label}: ${error instanceof Error ? error.message : String(error)}\n`);
+      });
     }
   }
 }

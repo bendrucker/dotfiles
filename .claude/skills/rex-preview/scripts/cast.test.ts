@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { concatList, firstBlock, parseScript, parseSize, Recorder } from "./cast.ts";
+import { castBase, concatList, firstBlock, paneShotPath, parseScript, parseSize, Recorder } from "./cast.ts";
 
 test("Script fills defaults and refuses an unknown step", () => {
   const script = parseScript({ steps: [{ type: "ls" }, { send: "q", submit: true }, { key: "enter" }, { until: String.raw`\$` }] });
@@ -35,4 +35,14 @@ test("Recorder drops a frame identical to the last and points a shot at the late
 test("concatList holds each frame until the next and the last for hold, repeating the last file", () => {
   const list = concatList([{ at: 0, vt: "" }, { at: 250, vt: "" }], ["/f/0.png", "/f/1.png"], 1500);
   expect(list).toBe("file '/f/0.png'\nduration 0.250\nfile '/f/1.png'\nduration 1.500\nfile '/f/1.png'\n");
+});
+
+test("castBase drops a media extension so -o x.png names x.mp4, not x.png.mp4", () => {
+  expect(castBase("/t/board.mp4")).toBe("/t/board");
+  expect(castBase("/t/board.png")).toBe("/t/board");
+  expect(castBase("/t/board")).toBe("/t/board");
+});
+
+test("paneShotPath writes under the worktree's tmp/ without a colon", () => {
+  expect(paneShotPath("/w", "block:3")).toBe("/w/tmp/block-3.png");
 });

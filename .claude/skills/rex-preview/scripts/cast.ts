@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { clientArgs } from "./isolated.ts";
 import { array, number, optionalString, record, ShapeError, string, strings } from "./shapes.ts";
@@ -104,6 +104,21 @@ export async function openBlock(iso: Isolated, script: Script, label: string, wo
   const { columns, rows } = parseSize(script.size);
   await rex(iso, ["block", "call", "-b", block, "resize", JSON.stringify({ columns, rows })]);
   return block;
+}
+
+/** Closes the cast's session, which outlives the cast on a server that was already running. */
+export async function closeSession(iso: Isolated, label: string): Promise<void> {
+  await rex(iso, ["kill", label]);
+}
+
+/** Where `shoot` writes when no -o is given: the worktree's tmp/, named for the block without its colon. */
+export function paneShotPath(worktree: string, block: string): string {
+  return join(resolve(worktree, "tmp"), `${block.replace(/[^\w.-]+/g, "-")}.png`);
+}
+
+/** The cast's output path without a media extension, so `-o x.png` and `-o x.mp4` both name x.mp4 and x.gif. */
+export function castBase(out: string): string {
+  return out.replace(/\.(mp4|gif|png|jpe?g|webm|mov)$/i, "");
 }
 
 export async function blockSize(iso: Isolated, block: string): Promise<{ columns: number; rows: number }> {
@@ -219,8 +234,9 @@ export interface CastOutput {
 
 /** Renders every frame, then encodes them at their recorded timing as MP4 and GIF beside the named shots. */
 export async function encode(recorder: Recorder, out: string, look: Look, script: Script): Promise<CastOutput> {
-  const base = out.replace(/\.(mp4|gif)$/, "");
+  const base = castBase(out);
   const framesDir = `${base}.frames`;
+  rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
   const paths = recorder.frames.map((_, i) => join(framesDir, `${String(i).padStart(5, "0")}.png`));
   const shots = recorder.shots.map(({ name, frame }) => ({ frame, path: join(dirname(out), `${name}.png`) }));

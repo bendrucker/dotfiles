@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { batchCommands, lookFor, screenText, terminalHtml } from "./terminal.ts";
 
 function worktreeWith(settings: object): string {
   const dir = mkdtempSync(join(tmpdir(), "rex-preview-look-"));
-  Bun.spawnSync(["mkdir", "-p", join(dir, "rex")]);
+  mkdirSync(join(dir, "rex"));
   writeFileSync(join(dir, "rex/settings.json"), JSON.stringify(settings));
   return dir;
 }
