@@ -598,4 +598,3 @@ export function lines(text: string): string[] {
 export function stripNewlines(text: string): string {
   return text.replace(/\n+$/, "");
 }
-
