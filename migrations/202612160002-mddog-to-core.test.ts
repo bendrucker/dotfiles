@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sandbox } from "#harness";
 import type { Sandbox } from "#harness";
 import { recorded, recordingStub } from "#harness/recorder";
-import { TAP, up } from "./202612160001-mddog-to-core";
+import { TAP, up } from "./202612160002-mddog-to-core";
 
 let box: Sandbox;
 const path = process.env.PATH;
