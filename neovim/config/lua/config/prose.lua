@@ -69,7 +69,7 @@ vim.api.nvim_create_autocmd("FileType", {
         vim.b[event.buf].prose_mtime = stat_mtime(event.buf)
       end,
     })
-    vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged", "CursorHold" }, {
+    vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged", "CursorHold", "CursorHoldI" }, {
       group = autosave,
       buffer = args.buf,
       callback = function(event)
