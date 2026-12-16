@@ -35,3 +35,14 @@ export function array(value: unknown, what: string): unknown[] {
   }
   return value;
 }
+
+export function number(value: unknown, what: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new ShapeError(`${what} isn't a number`);
+  }
+  return value;
+}
+
+export function strings(value: unknown, what: string): string[] {
+  return array(value, what).map((item, i) => string(item, `${what}[${i}]`));
+}
