@@ -313,7 +313,7 @@ async function sweepOrphans(wtAll: string, revision: string): Promise<number> {
       fingerprint: "",
     });
   } else {
-    reportSuccess("wt-orphan-sweep-failed");
+    await reportSuccess("wt-orphan-sweep-failed");
   }
 
   const orphans = auditRows(sweep.stdout)
@@ -345,7 +345,7 @@ async function sweepOrphans(wtAll: string, revision: string): Promise<number> {
 
 async function reportPrune(prune: Capture, revision: string): Promise<number> {
   if (prune.status === 0) {
-    reportSuccess("worktree-prune");
+    await reportSuccess("worktree-prune");
     await log("info", "Worktree prune completed successfully");
     return 0;
   }
@@ -403,11 +403,15 @@ export async function main(): Promise<number> {
       fingerprint: "",
     });
   } else {
-    reportSuccess("wt-prune-audit-failed");
+    await reportSuccess("wt-prune-audit-failed");
   }
 
   if (rows.length === 0) {
-    reportSuccess("wt-prune-drift");
+    // An audit that failed outright looked at nothing, so its silence does not
+    // clear the drift to-do.
+    if (audit.status === 0) {
+      await reportSuccess("wt-prune-drift");
+    }
     await log("info", "No prune drift");
     return refused(audited, swept);
   }

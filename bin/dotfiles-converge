@@ -97,7 +97,7 @@ async function converge(home: string, remote: string): Promise<number> {
       ? await step([join(home, "scripts", "install")], { HOMEBREW_BUNDLE_NO_UPGRADE: "1", HOMEBREW_NO_AUTO_UPDATE: "1" })
       : sync;
   if (install.status === 0) {
-    reportSuccess(JOB);
+    await reportSuccess(JOB);
     return 0;
   }
 

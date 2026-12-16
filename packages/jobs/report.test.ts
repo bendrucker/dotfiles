@@ -149,15 +149,16 @@ describe("reportFailure latch", () => {
     expect(added()).toHaveLength(1);
   });
 
-  test("files again after reportSuccess clears the latch", async () => {
+  // The success could not see the to-do to complete it, so it still stands.
+  test("stays quiet after a success that could not reach the store", async () => {
     await fail("one plugin stale");
-    reportSuccess("drift");
+    await reportSuccess("drift");
     await fail("one plugin stale");
-    expect(added()).toHaveLength(2);
+    expect(added()).toHaveLength(1);
   });
 
   test("records ok on success and the cause on a failure", async () => {
-    reportSuccess("drift");
+    await reportSuccess("drift");
     expect(readFileSync(statusFile("drift"), "utf8")).toBe("ok\n");
     await fail("one plugin stale", "alpha");
     expect(readFileSync(statusFile("drift"), "utf8")).toMatch(/^failed [0-9a-f]{12}\n$/);
@@ -324,7 +325,10 @@ describe("reportFailure append", () => {
   test("re-latches a cause returning to a to-do that still stands", async () => {
     await fail("boom");
     standInThings();
-    reportSuccess("drift");
+    // Without the token the success leaves the to-do open.
+    writeStub(stub("security"), "exit 1");
+    await reportSuccess("drift");
+    writeStub(stub("security"), String.raw`printf "token-abc\n"`);
     await fail("boom");
 
     process.env.THINGS_DATABASE = join(sandbox, "unreadable.sqlite");
@@ -419,6 +423,160 @@ describe("reportFailure escalation", () => {
     expect(field(updated().at(-1) ?? "", "id")).toBe("todo-2");
     expect(field(updated().at(-1) ?? "", "title")).toMatch(/\(3 runs\)$/);
     expect(field(updated().at(-1) ?? "", "when")).toBe("today");
+  });
+});
+
+// An alert lasts as long as its cause. The run that passes completes every
+// to-do the job has open on this machine, and touches nothing when none is.
+describe("reportSuccess", () => {
+  function completed(): string[] {
+    return updated().filter((url) => field(url, "completed") === "true");
+  }
+
+  test("completes the to-do standing for the job", async () => {
+    await fail("boom");
+    standInThings();
+    await reportSuccess("drift");
+
+    expect(completed()).toHaveLength(1);
+    expect(field(completed()[0], "id")).toBe("todo-1");
+    expect(field(completed()[0], "append-notes")).toMatch(/Cleared: drift passed on \d{4}-/);
+  });
+
+  test("completes every cause the job has open", async () => {
+    await fail("fatal: could not resolve host\n");
+    standInThings("todo-1");
+    await fail("error: cannot lock ref 'HEAD'\n");
+    standInThings("todo-2");
+    await reportSuccess("drift");
+
+    expect(completed().map((url) => field(url, "id")).toSorted()).toEqual(["todo-1", "todo-2"]);
+  });
+
+  test("calls nothing when no to-do is open", async () => {
+    standInThings("todo-1", "unrelated");
+    await reportSuccess("drift");
+    expect(urls()).toEqual([]);
+  });
+
+  test("calls nothing when the store cannot be read", async () => {
+    await fail("boom");
+    await reportSuccess("drift");
+    expect(updated()).toEqual([]);
+  });
+
+  test("leaves the to-do open without the token", async () => {
+    await fail("boom");
+    standInThings();
+    writeStub(stub("security"), "exit 1");
+    await reportSuccess("drift");
+    expect(updated()).toEqual([]);
+  });
+
+  // The closing slash in the prefix is what keeps `drift` from matching it.
+  test("leaves another job's to-do alone, even one whose name it prefixes", async () => {
+    await fail("boom");
+    standInThings("todo-1", filedNotes().replace("/drift/", "/drift-nightly/"));
+    await reportSuccess("drift");
+    expect(updated()).toEqual([]);
+  });
+
+  test("leaves another machine's to-do alone", async () => {
+    await fail("boom");
+    standInThings("todo-1", filedNotes().replace(/dotfiles-job [^/]+\//, "dotfiles-job ffffffff/"));
+    await reportSuccess("drift");
+    expect(updated()).toEqual([]);
+  });
+
+  // The count and the escalation were the completed to-do's, so a return starts
+  // a fresh one that has to earn its own move to Today.
+  test("starts the count over for a cause that returns", async () => {
+    await fail("boom");
+    for (let run = 2; run <= ESCALATE_AFTER; run += 1) {
+      standInThings();
+      await fail("boom");
+    }
+    standInThings();
+    await reportSuccess("drift");
+    standInThings("todo-1", filedNotes(), 3);
+
+    await fail("boom");
+    standInThings("todo-2");
+    await fail("boom");
+
+    expect(added()).toHaveLength(2);
+    expect(field(updated().at(-1) ?? "", "id")).toBe("todo-2");
+    expect(field(updated().at(-1) ?? "", "title")).toMatch(/\(2 runs\)$/);
+    expect(field(updated().at(-1) ?? "", "when")).toBe("");
+  });
+
+  test("completes the findings to-do once nothing stands", async () => {
+    await night(["alpha stale"]);
+    standInThings();
+    await night([]);
+    expect(completed()).toHaveLength(1);
+  });
+
+  test("keeps the findings to-do while a finding still stands", async () => {
+    await night(["alpha stale"]);
+    standInThings();
+    await night(["alpha stale"]);
+    await night(["beta stale"]);
+    expect(completed()).toEqual([]);
+  });
+
+  // An unreachable subject is no evidence its finding was fixed.
+  test("keeps the findings to-do while a finding is held over", async () => {
+    await night(["alpha stale"]);
+    standInThings();
+    await night([], ["alpha"]);
+    expect(completed()).toEqual([]);
+  });
+});
+
+// A night that cannot read the store has only local state to go on. The job's
+// latch holds one cause, and a success or a different cause overwrites it, so on
+// its own it let such a night file a second to-do beside one still open.
+describe("reportFailure on a night the store cannot be read", () => {
+  function blind(): void {
+    process.env.THINGS_DATABASE = join(sandbox, "unreadable.sqlite");
+  }
+
+  test("stays quiet for a cause filed after a success that left the to-do open", async () => {
+    await fail("boom");
+    standInThings();
+    await fail("boom");
+    blind();
+    await reportSuccess("drift");
+    await fail("boom");
+    expect(added()).toHaveLength(1);
+  });
+
+  test("stays quiet for a cause filed after another cause moved the latch", async () => {
+    await fail("fatal: could not resolve host\n");
+    standInThings();
+    await fail("error: cannot lock ref 'HEAD'\n");
+    blind();
+    await fail("fatal: could not resolve host\n");
+    expect(added()).toHaveLength(2);
+  });
+
+  test("files again once a night that can read the store saw it finished", async () => {
+    await fail("boom");
+    standInThings("todo-1", filedNotes(), 3);
+    await reportSuccess("drift");
+    blind();
+    await fail("boom");
+    expect(added()).toHaveLength(2);
+  });
+
+  test("files again once a success completed the to-do", async () => {
+    await fail("boom");
+    standInThings();
+    await reportSuccess("drift");
+    blind();
+    await fail("boom");
+    expect(added()).toHaveLength(2);
   });
 });
 
@@ -525,7 +683,9 @@ describe("reportFindings latch", () => {
 
   test("files again after a finding is fixed and comes back", async () => {
     await night(["alpha stale"]);
+    standInThings();
     await night([]);
+    standInThings("todo-1", filedNotes(), 3);
     await night(["alpha stale"]);
     expect(added()).toHaveLength(2);
   });
@@ -546,7 +706,9 @@ describe("reportFindings latch", () => {
   test("appends a returning finding set to the to-do standing for it", async () => {
     await night(["alpha stale"]);
     standInThings();
+    writeStub(stub("security"), "exit 1");
     await night([]);
+    writeStub(stub("security"), String.raw`printf "token-abc\n"`);
     await night(["alpha stale"]);
     expect(added()).toHaveLength(1);
     expect(updated()).toHaveLength(1);

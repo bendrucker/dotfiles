@@ -620,7 +620,7 @@ async function body(args: string[]): Promise<number> {
     return 1;
   }
 
-  reportSuccess(SYNC_JOB);
+  await reportSuccess(SYNC_JOB);
   await log("info", "Claude sync completed successfully");
   return 0;
 }
