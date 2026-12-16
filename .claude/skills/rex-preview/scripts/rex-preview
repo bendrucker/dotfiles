@@ -68,13 +68,11 @@ async function cast(path: string): Promise<void> {
     const result = await encode(recorder, out, lookFor(worktree), script);
     process.stdout.write(`${JSON.stringify({ kind: "cast", frames: recorder.frames.length, ...result })}\n`);
   } finally {
-    if (started) {
-      await stopIsolated(worktree);
-    } else {
-      await closeSession(iso, label).catch((error) => {
-        process.stderr.write(`couldn't close the cast session ${label}: ${error instanceof Error ? error.message : String(error)}\n`);
-      });
-    }
+    await (started
+      ? stopIsolated(worktree)
+      : closeSession(iso, label).catch((error) => {
+          process.stderr.write(`couldn't close the cast session ${label}: ${error instanceof Error ? error.message : String(error)}\n`);
+        }));
   }
 }
 

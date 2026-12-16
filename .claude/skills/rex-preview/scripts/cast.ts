@@ -113,7 +113,7 @@ export async function closeSession(iso: Isolated, label: string): Promise<void> 
 
 /** Where `shoot` writes when no -o is given: the worktree's tmp/, named for the block without its colon. */
 export function paneShotPath(worktree: string, block: string): string {
-  return join(resolve(worktree, "tmp"), `${block.replace(/[^\w.-]+/g, "-")}.png`);
+  return join(resolve(worktree, "tmp"), `${block.replaceAll(/[^\w.-]+/g, "-")}.png`);
 }
 
 /** The cast's output path without a media extension, so `-o x.png` and `-o x.mp4` both name x.mp4 and x.gif. */
