@@ -141,8 +141,7 @@ export interface PullRequest {
 export const UNKNOWN = "UNKNOWN";
 
 // The exact PR/MR state for a branch on the forge, undefined when the forge
-// confirms the branch has none. gh is the tested path; glab mirrors it (newest
-// MR wins).
+// confirms the branch has none. glab mirrors gh, with the newest MR winning.
 export async function prState(branch: string, host: string): Promise<PullRequest | undefined> {
   return host.includes("gitlab") ? mergeRequest(branch) : pullRequest(branch);
 }
@@ -176,14 +175,15 @@ async function pullRequest(branch: string): Promise<PullRequest | undefined> {
 }
 
 async function mergeRequest(branch: string): Promise<PullRequest | undefined> {
+  // `mr list` has no --state flag, and glab exits on any flag it does not know,
+  // so every MR state comes from --all.
   const captured = await capture([
     "glab",
     "mr",
     "list",
     "--source-branch",
     branch,
-    "--state",
-    "all",
+    "--all",
     "--output",
     "json",
   ]);
