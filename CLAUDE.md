@@ -7,7 +7,7 @@ Personal dotfiles for macOS. Everything outside `macos/` must also work on Linux
 `bin/dotfiles-upgrade` runs `scripts/install` unattended at 3am on a locked Mac. Every step it reaches must follow these rules:
 
 - Never block on input. Gate any `sudo` or prompt on an interactive terminal and skip it otherwise, as `ssh/install.sh` does.
-- Never fetch over SSH, because Secretive refuses to sign while the Mac is locked. When an installer clones from GitHub, wrap the clone in a subshell that calls `git_https_env owner/repo ...` from `scripts/shell/git-sync.sh`, as `terminal/install.sh` does.
+- Never fetch over SSH, because Secretive refuses to sign while the Mac is locked. When an installer clones from GitHub, wrap the clone in a subshell that calls `git_https_env owner/repo ...` from `scripts/shell/git-sync.sh`, as `terminal/install.sh` does. `mise/install.sh` does this for every `go:github.com/...` tool, since go fetches a private module with git.
 - Never uninstall or delete on an ambiguous finding. Report it through `#jobs/report` instead.
 - Downgrade a failing post-install step (reload, drift, migration) to a warning rather than failing the run.
 
