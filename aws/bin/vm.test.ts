@@ -37,8 +37,7 @@ describe("kinds", () => {
       tailnet: {
         tag: "tag:vm",
         role: "/managed/vm-launcher",
-        clientIdParameter: "/vm/tailscale-client-id",
-        audienceParameter: "/vm/tailscale-audience",
+        secret: "vm/tailscale",
       },
       tools: {},
     });
@@ -73,12 +72,12 @@ template = "performance"
     { name: "no default", toml: `[kinds.a]\nprofile = "p"\nregion = "r"\ntemplate = "t"\n`, error: /no default kind/ },
     {
       name: "a tailnet without its role",
-      toml: `default = "a"\n[kinds.a]\nprofile = "p"\nregion = "r"\ntemplate = "t"\n[kinds.a.tailnet]\nclient_id_parameter = "/c"\naudience_parameter = "/a"\n`,
+      toml: `default = "a"\n[kinds.a]\nprofile = "p"\nregion = "r"\ntemplate = "t"\n[kinds.a.tailnet]\nsecret = "s"\n`,
       error: /role/,
     },
     {
       name: "a role that is not an IAM path",
-      toml: `default = "a"\n[kinds.a]\nprofile = "p"\nregion = "r"\ntemplate = "t"\n[kinds.a.tailnet]\nrole = "vm-launcher"\nclient_id_parameter = "/c"\naudience_parameter = "/a"\n`,
+      toml: `default = "a"\n[kinds.a]\nprofile = "p"\nregion = "r"\ntemplate = "t"\n[kinds.a.tailnet]\nrole = "vm-launcher"\nsecret = "s"\n`,
       error: /IAM path and name/,
     },
     {
@@ -412,7 +411,7 @@ describe("rows", () => {
 function stubs(box: Sandbox): void {
   const log = box.path("calls.log");
   const state = box.path("instance.json");
-  const parameters = box.path("tailnet-parameters");
+  const secret = box.path("tailnet-secret");
   box.stub(
     "aws",
     `echo "aws $*" >> ${log}
@@ -441,9 +440,9 @@ case "$1 $2" in
     if [ -f ${box.path("unready")} ]; then echo '{"Status":"Failed","StandardErrorContent":"no keys"}'
     elif grep -q tools-status ${box.path("sent")}; then printf '{"Status":"Success","StandardOutputContent":"%s"}' "$(cat ${box.path("tools-status")} 2>/dev/null || echo 0)"
     else echo '{"Status":"Success","StandardOutputContent":"100.64.0.9"}'; fi ;;
-  "ssm get-parameters")
-    if [ -f ${parameters} ]; then echo '{"Parameters":[{"Name":"/vm/tailscale-client-id","Value":"client-fake"},{"Name":"/vm/tailscale-audience","Value":"audience-fake"}],"InvalidParameters":[]}'
-    else echo '{"Parameters":[],"InvalidParameters":["/vm/tailscale-client-id","/vm/tailscale-audience"]}'; fi ;;
+  "secretsmanager get-secret-value")
+    if [ -f ${secret} ]; then echo '{"SecretString":"{\\"client_id\\":\\"client-fake\\",\\"audience\\":\\"audience-fake\\"}"}'
+    else echo "An error occurred (ResourceNotFoundException) when calling the GetSecretValue operation: Secrets Manager can't find the specified secret." >&2; exit 254; fi ;;
   "sts get-caller-identity") echo '{"Account":"000000000000"}' ;;
   "sts assume-role") echo '{"Credentials":{"AccessKeyId":"ASIAROLE","SecretAccessKey":"s","SessionToken":"t"}}' ;;
   "sts get-web-identity-token")
@@ -508,8 +507,7 @@ template = "performance"
 
 [kinds.performance.tailnet]
 role = "/managed/vm-launcher"
-client_id_parameter = "/vm/tailscale-client-id"
-audience_parameter = "/vm/tailscale-audience"
+secret = "vm/tailscale"
 `;
 
 describe("commands", () => {
@@ -559,7 +557,8 @@ describe("commands", () => {
     expect(log).toContain("ecdsa-sha2-nistp256 AAAAfake test@example");
     expect(log).toContain("--profile test-profile --region us-east-1");
     expect(box.read("state/vm/t1.conf")).toContain("HostName i-0abc");
-    expect(launched.stderr).toContain("no /vm/tailscale-client-id or /vm/tailscale-audience parameter, so this VM is reachable through Session Manager only");
+    expect(launched.stderr).toContain("(ResourceNotFoundException) when calling the GetSecretValue operation");
+    expect(launched.stderr).toContain("falling back to Session Manager only");
     expect(launched.stdout).toContain("tailnet: none");
     expect(log).not.toContain("tailscale up");
     expect(box.read("state/vm/t1.json")).toBe('{"kind":"performance"}\n');
@@ -592,13 +591,13 @@ describe("commands", () => {
   });
 
   test("launch joins the tailnet through the role's exchanged identity token", async () => {
-    box.write("tailnet-parameters", "");
+    box.write("tailnet-secret", "");
     tailscaleRequests.length = 0;
     const launched = await perf("launch", "--name", "t1");
     expect(launched.status).toBe(0);
     expect(launched.stdout).toContain("tailnet: 100.64.0.9\n");
     const log = calls();
-    expect(log).toContain("aws ssm get-parameters --names /vm/tailscale-client-id /vm/tailscale-audience --profile test-profile");
+    expect(log).toContain("aws secretsmanager get-secret-value --secret-id vm/tailscale --profile test-profile");
     expect(log).toContain(
       "aws sts assume-role --role-arn arn:aws:iam::000000000000:role/managed/vm-launcher --role-session-name vm-t1 --profile test-profile",
     );
@@ -619,7 +618,7 @@ describe("commands", () => {
   });
 
   test("launch falls back to Session Manager when Tailscale refuses the token", async () => {
-    box.write("tailnet-parameters", "");
+    box.write("tailnet-secret", "");
     box.write("foreign-jwt", "");
     const launched = await perf("launch", "--name", "t1");
     expect(launched.status).toBe(0);
