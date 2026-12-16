@@ -40,7 +40,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     });
     return 1;
   }
-  reportSuccess(job);
+  await reportSuccess(job);
   return 0;
 }
 

@@ -6,7 +6,7 @@
 // seen, which diverges from the archive's length once a completed cause returns.
 // That is the number the title shows and the escalation to Today fires on.
 
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TRAILING_NEWLINES, stateDir } from "#jobs/state";
 
@@ -48,6 +48,54 @@ export function recordRun(job: string, cause: string, run: { at: string; output:
 export function resetRuns(job: string, cause: string): void {
   writeCount(job, cause, 1);
   releaseEscalation(job, cause);
+}
+
+// Forgets the count and the escalation, which closing the to-do does. The next
+// run of this cause is the first of whatever is filed for it.
+export function clearRuns(job: string, cause: string): void {
+  try {
+    rmSync(countPath(job, cause), { force: true });
+  } catch {
+    // The count survives, and the next filing resets it anyway.
+  }
+  releaseEscalation(job, cause);
+}
+
+// Which causes have a to-do filed that no run has yet seen finished. This is
+// what answers for a cause when the Things store cannot be read: the job's latch
+// holds one cause and a success overwrites it, so on its own it lets a night
+// that cannot see the store file a second to-do beside one still standing.
+function filedDir(job: string): string {
+  return join(stateDir(), RUNS, "filed", job);
+}
+
+export function markFiled(job: string, cause: string): void {
+  try {
+    mkdirSync(filedDir(job), { recursive: true });
+    writeFileSync(join(filedDir(job), cause), "");
+  } catch {
+    // Costs a duplicate on a night the store cannot be read, as a lost latch does.
+  }
+}
+
+export function forgetFiled(job: string, cause: string): void {
+  try {
+    rmSync(join(filedDir(job), cause), { force: true });
+  } catch {
+    // The cause stays quiet on unreadable nights until a readable one clears it.
+  }
+}
+
+export function filedCauses(job: string): string[] {
+  try {
+    return readdirSync(filedDir(job));
+  } catch {
+    return [];
+  }
+}
+
+export function isFiled(job: string, cause: string): boolean {
+  return filedCauses(job).includes(cause);
 }
 
 // Hands the claim back where the run that took it could not use it. A removal

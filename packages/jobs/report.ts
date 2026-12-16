@@ -1,7 +1,8 @@
 // Failure reporting for the unattended (3am launchd) jobs: one Things to-do per
 // cause per machine, with the runs after the first appended to it. The to-do is
 // the record, carrying a marker that names the machine, the job and the cause.
-// Completing it says the cause was dealt with, so its return files again.
+// Completing it says the cause was dealt with, so its return files again. The
+// next run that passes completes it, where the store can be read.
 //
 // They land in Anytime rather than Today, which is the working list Ben builds
 // each morning. A cause that survives ESCALATE_AFTER runs moves to Today.
@@ -12,6 +13,11 @@ import { causeFingerprint, causeOf, distinctiveLine } from "#jobs/cause";
 import { machineKey, machineName } from "#jobs/machine";
 import {
   claimEscalation,
+  clearRuns,
+  filedCauses,
+  forgetFiled,
+  isFiled,
+  markFiled,
   recordRun,
   releaseEscalation,
   resetRuns,
@@ -24,6 +30,7 @@ import {
   authToken,
   editTodo,
   findOpenTodo,
+  findOpenTodos,
   markerQuery,
 } from "#jobs/things";
 
@@ -95,8 +102,14 @@ function isLowSurrogate(unit: number): boolean {
   return unit >= 0xdc_00 && unit <= 0xdf_ff;
 }
 
+// What every cause marker of one job on one machine starts with. The closing
+// slash keeps a job from matching another whose name it prefixes.
+export function jobMarker(machine: string, job: string): string {
+  return `${MARKER_PREFIX} ${machine}/${job}/`;
+}
+
 export function causeMarker(machine: string, job: string, cause: string): string {
-  return `${MARKER_PREFIX} ${machine}/${job}/${cause}`;
+  return `${jobMarker(machine, job)}${cause}`;
 }
 
 export interface FailureNote {
@@ -199,8 +212,63 @@ export function latchValue(fingerprint: string): string {
   return fingerprint ? `failed ${fingerprint.replace(TRAILING_NEWLINES, "")}` : "failed";
 }
 
-export function reportSuccess(job: string): void {
+// A passing run completes every to-do still open for the job on this machine,
+// so an alert lasts as long as its cause and no longer.
+export async function reportSuccess(job: string): Promise<void> {
   writeLatch(job, "ok");
+  await closeStanding(job);
+}
+
+const CAUSE_IN_MARKER = /^[0-9a-f]+/;
+
+// LIKE matches ASCII case-insensitively, so a note can match the query without
+// holding the prefix as written.
+function causeIn(notes: string, prefix: string): string | undefined {
+  const at = notes.indexOf(prefix);
+  return at === -1 ? undefined : notes.slice(at + prefix.length).match(CAUSE_IN_MARKER)?.[0];
+}
+
+async function closeStanding(job: string): Promise<void> {
+  const prefix = jobMarker(await machineKeyOf(), job);
+  const lookup = findOpenTodos(markerQuery(prefix));
+  if (!lookup.readable) {
+    // The to-do stays filed in the record, so a return on a night that cannot
+    // see the store appends nothing and files nothing beside it.
+    if (filedCauses(job).length > 0) {
+      await log("info", `${job} passed, but Things could not be read to complete its to-do`);
+    }
+    return;
+  }
+
+  const open = lookup.todos.map((todo) => ({ id: todo.id, cause: causeIn(todo.notes, prefix) }));
+  // A cause filed and no longer open was completed by hand.
+  for (const cause of filedCauses(job)) {
+    if (!open.some((todo) => todo.cause === cause)) {
+      forgetFiled(job, cause);
+    }
+  }
+  if (open.length === 0) {
+    return;
+  }
+
+  if (!(await authToken())) {
+    await log("warn", `${job} passed, but its to-do stays open: ${TOKEN_REMEDY}`);
+    return;
+  }
+
+  const cleared = `\n\n---\n\nCleared: ${job} passed on ${timestamp()}`;
+  let closed = 0;
+  for (const todo of open) {
+    if (!(await editTodo({ id: todo.id, appendNotes: cleared, completed: true }))) {
+      continue;
+    }
+    closed += 1;
+    if (todo.cause) {
+      forgetFiled(job, todo.cause);
+      clearRuns(job, todo.cause);
+    }
+  }
+  await log("info", `${job} passed - completed ${closed} of ${open.length} open to-dos`);
 }
 
 export interface FailureReport {
@@ -252,6 +320,7 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
   const lookup = findOpenTodo(markerQuery(marker));
   const standing = lookup.readable ? lookup.todo : undefined;
   if (standing) {
+    markFiled(report.job, cause);
     // A refused append leaves the standing to-do alone. It already names this
     // cause and the log holding every run, so a second one only adds noise.
     const appended = await appendRun(standing, { report, machine }, { at, runs, cause });
@@ -263,6 +332,17 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
     );
     // The latch follows the to-do it can see, so a later night that cannot read
     // the store holds the same answer instead of filing what it is blind to.
+    if (latchJob) {
+      writeLatch(latchJob, latchValue(cause));
+    }
+    return 0;
+  }
+
+  if (lookup.readable) {
+    forgetFiled(report.job, cause);
+  } else if (isFiled(report.job, cause)) {
+    // Filed, and never seen finished, whatever the latch says since.
+    await log("info", `${report.job} still failing - to-do already filed, staying quiet`);
     if (latchJob) {
       writeLatch(latchJob, latchValue(cause));
     }
@@ -304,6 +384,7 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
     return filed;
   }
 
+  markFiled(report.job, cause);
   await notify(title, `${report.job} failed - see Things`);
   return 0;
 }
@@ -447,6 +528,12 @@ export async function reportFindings(report: FindingsReport): Promise<number> {
   writeLatch(report.job, encodeFindings(decision.latched));
 
   if (decision.fresh.length === 0) {
+    // Nothing standing and nothing held over is the findings job passing. A
+    // finding still standing keeps every to-do open, since which of them it
+    // belongs to is not recorded.
+    if (decision.latched.length === 0) {
+      await closeStanding(report.job);
+    }
     await log("info", `${report.job} has nothing newly standing - staying quiet`);
     return 0;
   }

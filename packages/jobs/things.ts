@@ -32,7 +32,8 @@ export const THINGS_NOTES_LIMIT = 10_000;
 // The notes come back whole rather than as a `length(notes)`, which SQLite counts
 // in Unicode code points where Things counts UTF-16 code units. A note carrying
 // an emoji would read shorter than it is and the append would overrun the limit.
-const FIND_OPEN = String.raw`select uuid as id, notes from TMTask where type = 0 and trashed = 0 and status = 0 and notes like ?1 escape '\' order by creationDate desc limit 1`;
+const OPEN_TODOS = String.raw`select uuid as id, notes from TMTask where type = 0 and trashed = 0 and status = 0 and notes like ?1 escape '\' order by creationDate desc`;
+const FIND_OPEN = `${OPEN_TODOS} limit 1`;
 
 // A marker goes into LIKE as a pattern, where _ matches any character and % any
 // run of them. Both are legal in a job name, and either would widen the match
@@ -97,10 +98,36 @@ function modifiedAt(path: string): number | undefined {
 // finished, while one that could not be read leaves the caller's latch to decide.
 export type TodoLookup = { readable: false } | { readable: true; todo?: Todo };
 
-// The open to-do whose notes match `pattern`, which markerQuery builds. Read-only
-// and WAL-aware. Never with `immutable=1`, which skips the write-ahead log where
-// Things leaves recent edits, reporting a completed to-do as open.
+// The open to-do whose notes match `pattern`, which markerQuery builds.
 export function findOpenTodo(pattern: string): TodoLookup {
+  return readStore((db) => ({ readable: true, todo: toTodo(db.query(FIND_OPEN).get(pattern)) }));
+}
+
+export interface OpenTodo {
+  id: string;
+  notes: string;
+}
+
+export type OpenTodos = { readable: false } | { readable: true; todos: OpenTodo[] };
+
+// Every open to-do whose notes match `pattern`, newest first.
+export function findOpenTodos(pattern: string): OpenTodos {
+  return readStore((db) => ({
+    readable: true,
+    todos: db.query(OPEN_TODOS).all(pattern).flatMap((row) => {
+      const fields = openFields(row);
+      return fields ? [fields] : [];
+    }),
+  }));
+}
+
+// Read-only and WAL-aware. Never with `immutable=1`, which skips the write-ahead
+// log where Things leaves recent edits, reporting a completed to-do as open.
+//
+// A read-only open of a WAL store creates -shm and -wal when they are missing,
+// and throws where this process may not, so a container it cannot write reads
+// as unreadable rather than as a store holding nothing.
+function readStore<T extends { readable: true }>(read: (db: Database) => T): T | { readable: false } {
   const path = thingsDatabase();
   if (!path) {
     return { readable: false };
@@ -109,8 +136,7 @@ export function findOpenTodo(pattern: string): TodoLookup {
   let db: Database | undefined;
   try {
     db = new Database(path, { readonly: true });
-    const row = db.query(FIND_OPEN).get(pattern);
-    return { readable: true, todo: toTodo(row) };
+    return read(db);
   } catch {
     return { readable: false };
   } finally {
@@ -118,7 +144,7 @@ export function findOpenTodo(pattern: string): TodoLookup {
   }
 }
 
-function toTodo(row: unknown): Todo | undefined {
+function openFields(row: unknown): OpenTodo | undefined {
   if (typeof row !== "object" || row === null) {
     return undefined;
   }
@@ -126,7 +152,12 @@ function toTodo(row: unknown): Todo | undefined {
   if (typeof fields.id !== "string" || typeof fields.notes !== "string") {
     return undefined;
   }
-  return { id: fields.id, notesLength: fields.notes.length };
+  return { id: fields.id, notes: fields.notes };
+}
+
+function toTodo(row: unknown): Todo | undefined {
+  const fields = openFields(row);
+  return fields && { id: fields.id, notesLength: fields.notes.length };
 }
 
 // Percent-encode everything outside the unreserved set, so no field can leave a
@@ -165,6 +196,7 @@ export interface TodoEdit {
   appendNotes?: string;
   title?: string;
   when?: string;
+  completed?: boolean;
 }
 
 // `update` is the one Things command needing the token from the app's settings,
@@ -181,6 +213,7 @@ export async function editTodo(edit: TodoEdit): Promise<boolean> {
     "append-notes": edit.appendNotes ?? "",
     title: edit.title ?? "",
     when: edit.when ?? "",
+    completed: edit.completed ? "true" : "",
   });
   return (await openUrl(url)) === 0;
 }

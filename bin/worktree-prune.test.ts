@@ -552,6 +552,8 @@ describe("the audit pass", () => {
     expect(todos()).toHaveLength(1);
     expect(todos()[0].title).toBe(`Worktree prune audit could not run on ${MACHINE}`);
     expect(logLines()).toContain("info\tNo prune drift");
+    // An audit that looked at nothing is no evidence the drift cleared.
+    expect(latch("wt-prune-drift")).toBeUndefined();
   });
 
   test("files the unparsable output without touching the drift latch", async () => {
