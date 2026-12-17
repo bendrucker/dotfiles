@@ -172,18 +172,13 @@ jobs:
       run: brew update
     - name: Print Homebrew configuration
       run: brew config
-    # mise installs the pinned rust with rustup's profile, and the macOS image
-    # defaults to the one that adds rust-docs, tens of thousands of files no
-    # test reads. The Linux image already defaults to minimal.
-    - name: Install rust toolchains with the minimal profile
+    # mise installs the pinned rust with rustup's default profile, which on
+    # macOS adds rust-docs, tens of thousands of files no test reads. The image
+    # ships no rustup binary, and the rustup-init mise runs resets the profile
+    # to default, so install rustup here with minimal and mise uses it.
+    - name: Install rustup with the minimal profile
       if: ${{ runner.os == 'macOS' }}
-      # rustup itself is off PATH there, so write its setting directly.
-      run: |
-        settings="$HOME/.rustup/settings.toml"
-        mkdir -p "${settings%/*}" && touch "$settings"
-        { echo 'profile = "minimal"'; grep -v '^profile = ' "$settings" || true; } > "$settings.new"
-        mv "$settings.new" "$settings"
-        cat "$settings"
+      run: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
     # A worktree outside the checkout, so the integration tests and topic
     # globs below never see main's copy. Relinking ~/.dotfiles afterwards is
     # what a sync does to a machine: every installed link follows it.
