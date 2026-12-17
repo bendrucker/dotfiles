@@ -165,6 +165,12 @@ jobs:
       run: brew update
     - name: Print Homebrew configuration
       run: brew config
+    # mise installs the pinned rust with rustup's profile, and the macOS image
+    # defaults to the one that adds rust-docs, tens of thousands of files no
+    # test reads. The Linux image already defaults to minimal.
+    - name: Install rust toolchains with the minimal profile
+      if: ${{ runner.os == 'macOS' }}
+      run: rustup set profile minimal
     # A worktree outside the checkout, so the integration tests and topic
     # globs below never see main's copy. Relinking ~/.dotfiles afterwards is
     # what a sync does to a machine: every installed link follows it.
@@ -288,6 +294,10 @@ jobs:
         echo "== Cellar top 15"; du -sk "$prefix"/Cellar/* | sort -rn | head -15
         echo "== mise"; probe ~/.local/share/mise/*
         echo "== mise installs top 20"; du -sk ~/.local/share/mise/installs/* | sort -rn | head -20
+        echo "== mise versions per tool"; for d in ~/.local/share/mise/installs/*/; do printf '%3s %s\n' "$(ls "$d" | wc -l | tr -d ' ')" "$(basename "$d"): $(ls "$d" | tr '\n' ' ')"; done | sort -rn | head -25
+        echo "== mise current"; mise ls --current --installed --no-header | wc -l
+        echo "== mise prune dry run"; mise prune --dry-run 2>&1 | tail -40 || true
+        echo "== taps"; du -sk "$prefix"/Library/Taps/*/* 2>/dev/null | sort -rn | head -10; find "$prefix"/Library/Taps -maxdepth 2 -mindepth 2 | wc -l
         echo "== rustup"; probe ~/.rustup/toolchains/* ~/.rustup/downloads ~/.cargo
         echo "== env"; env | grep -E '^(RUSTUP|CARGO)_' || true
     - name: Benchmark shell startup
