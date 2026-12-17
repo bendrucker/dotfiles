@@ -120,6 +120,15 @@ function rexCommand(env: Env): string | undefined {
   return isFile(bundled) ? bundled : undefined;
 }
 
+// The gate's strip took the installers' entries out even where it held the
+// sync, so sessions keep their hooks until the change it stopped on is settled.
+async function reinstallHeldHooks(env: Env, options: SyncOptions): Promise<void> {
+  await installAtuinHooks(env);
+  if (!options.interactive) {
+    await installAgentHooks(env);
+  }
+}
+
 // Interactive leaves the hook installs and prunes to the nightly.
 export interface SyncOptions {
   interactive?: boolean;
@@ -130,15 +139,17 @@ export async function sync(repoDir: string, options: SyncOptions = {}): Promise<
   // Whether or not the gate let the pull through, so a refused sync still leaves
   // Claude reading the repo.
   const linked = !isDirectory(repoDir) || (await relinkClaudeHome(repoDir));
-  if (!synced) {
-    return 1;
-  }
 
   // Claude Code clones marketplaces and plugins from `git@github.com:` and
   // re-clones them on every update, so those remotes are not ours to rewrite.
   // The rewrite outranks a pushurl, so it goes to these steps alone: bin/git-sync
   // moves the repo itself, and its PR push has to stay on the SSH pushurl.
   const env = { ...process.env, ...(await httpsEnv()) };
+
+  if (!synced) {
+    await reinstallHeldHooks(env, options);
+    return 1;
+  }
 
   // Right after the pull, so in-place plugins get the new revision's dependencies.
   const installed = await installDependencies(repoDir, env);
