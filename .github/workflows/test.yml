@@ -352,6 +352,11 @@ jobs:
           label=$(plutil -extract Label raw "$plist" 2>/dev/null) || continue
           launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
         done
+    # The save restores, adds, and re-saves, so without this every version a
+    # Renovate bump replaced stays in the cache and slows each restore.
+    - name: Prune mise installs no config requires
+      if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      run: mise prune --yes
     # A repaired install moves its executables, so keying on their paths saves
     # once per repair rather than once per mise release.
     - name: Key mise installs by their executables
