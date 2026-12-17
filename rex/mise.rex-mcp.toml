@@ -7,7 +7,7 @@
 # install_env keeps GOPRIVATE out of the shell, where it would replace any value
 # set for other modules.
 [tools."go:github.com/bendrucker/rex-mcp/cmd/rex-mcp"]
-version = "0.0.0-20261214045619-568d56a9a7a2"
+version = "0.0.0-20261217065906-38714de9da5f"
 os = ["macos"]
 install_env = { GOPRIVATE = "github.com/bendrucker/rex-mcp" }
 
@@ -22,3 +22,6 @@ keep_alive = true
 throttle_interval = 60
 stdout_path = "~/Library/Logs/rex-mcp.log"
 stderr_path = "~/Library/Logs/rex-mcp.log"
+# A new pin changes the plist, so the install that brings the new version
+# restarts the agent onto it. See "Restarting Agents on Upgrade" in CLAUDE.md.
+environment = { REX_MCP_VERSION = "{{ read_toml(path='mise.rex-mcp.toml')['tools']['go:github.com/bendrucker/rex-mcp/cmd/rex-mcp']['version'] }}" }
