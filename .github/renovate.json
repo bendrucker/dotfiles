@@ -54,7 +54,7 @@
       "rebaseWhen": "conflicted"
     },
     {
-      "description": "Tools from bendrucker run as LaunchAgents and restart onto a new pin overnight, so take each release as soon as it ships.",
+      "description": "Tools from bendrucker run as LaunchAgents that restart onto a new pin when it installs, so take each release as soon as it ships.",
       "matchManagers": ["mise"],
       "matchDepNames": ["github:bendrucker/**", "go:github.com/bendrucker/**"],
       "minimumReleaseAge": null,

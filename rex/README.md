@@ -21,7 +21,7 @@ Window geometry, the sidebar's state, and server settings stay in `defaults` on 
 { "upstream": "rex", "allow": [ { "email": "you@example.com" } ] },
 ```
 
-A new pin installs within minutes of its merge, and the agent restarts onto it during the nightly upgrade. Logs go to `~/Library/Logs/rex-mcp.log`. rex-mcp is a private module, so the install fetches it through the gh credential helper.
+A new pin installs within minutes of its merge, and the agent restarts onto it in the same run. Logs go to `~/Library/Logs/rex-mcp.log`. rex-mcp is a private module, so the install fetches it through the gh credential helper.
 
 ## Keyboard Shortcuts
 

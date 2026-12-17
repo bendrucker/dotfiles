@@ -22,7 +22,6 @@ keep_alive = true
 throttle_interval = 60
 stdout_path = "~/Library/Logs/rex-mcp.log"
 stderr_path = "~/Library/Logs/rex-mcp.log"
-# A new pin changes the plist, which restarts the agent onto the new version
-# once restart_when passes. See "Restarting Agents on Upgrade" in CLAUDE.md.
+# A new pin changes the plist, so the install that brings the new version
+# restarts the agent onto it. See "Restarting Agents on Upgrade" in CLAUDE.md.
 environment = { REX_MCP_VERSION = "{{ read_toml(path='mise.rex-mcp.toml')['tools']['go:github.com/bendrucker/rex-mcp/cmd/rex-mcp']['version'] }}" }
-restart_when = { run = 'test "${DOTFILES_JOB-}" != dotfiles-converge', interval = "1s", timeout = "1s", on_timeout = "skip" }

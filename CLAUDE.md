@@ -82,14 +82,13 @@ Add a `<topic>:update` task for a step only the nightly job should run, like mov
 
 ## Restarting Agents on Upgrade
 
-`scripts/install` installs a new pin before it applies LaunchAgents, but an agent that runs a mise shim keeps running the version it started with. To move a long-running agent onto each new pin, put the pin in its `environment` with `read_toml`, so a new pin changes the plist, and gate the restart that follows with `restart_when`, as `macos/mise.tailgate.toml` does:
+`scripts/install` installs a new pin before it applies LaunchAgents, but an agent that runs a mise shim keeps running the version it started with. To move a long-running agent onto each new pin, put the pin in its `environment` with `read_toml`, as `macos/mise.tailgate.toml` does:
 
 ```toml
 environment = { TAILGATE_VERSION = "{{ read_toml(path='mise.toml')['tools']['github:bendrucker/tailgate']['version'] }}" }
-restart_when = { run = 'test "${DOTFILES_JOB-}" != dotfiles-converge', interval = "1s", timeout = "1s", on_timeout = "skip" }
 ```
 
-`dotfiles-converge` installs the new version within minutes of a merge and skips the restart. The 3am `dotfiles-upgrade` run, or a `scripts/install` by hand, restarts the agent. A paired check that never passes, as the nightly jobs use, leaves the agent alone instead. Use this only for an agent that survives a restart without losing state, as Tailgate does with `state_dir` set.
+A new pin changes the plist, and applying a changed plist restarts the agent. `dotfiles-converge` installs the new version within minutes of a merge and restarts the agent in the same run. Use this only for an agent whose restart drops nothing that matters, as Tailgate does with `state_dir` set. An agent with work in progress gates its restart with `restart_when` instead.
 
 ## Tests
 
