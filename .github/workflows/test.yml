@@ -278,6 +278,18 @@ jobs:
         path: ~/.local/share/nvim
     - name: Run topic integration tests
       run: bun test integration.test.ts
+    - name: Probe cache contents
+      if: ${{ always() }}
+      run: |
+        probe() { for d in "$@"; do [ -e "$d" ] || continue; printf '%8s %8s %s\n' "$(du -sk "$d" 2>/dev/null | cut -f1)" "$(find "$d" 2>/dev/null | wc -l | tr -d ' ')" "$d"; done; }
+        prefix=$(brew --prefix)
+        echo "== homebrew prefix (KB, entries)"; probe "$prefix"/* "$prefix"/.git
+        echo "== homebrew Library"; probe "$prefix"/Library/* "$prefix"/Library/Homebrew/vendor/*
+        echo "== Cellar top 15"; du -sk "$prefix"/Cellar/* | sort -rn | head -15
+        echo "== mise"; probe ~/.local/share/mise/*
+        echo "== mise installs top 20"; du -sk ~/.local/share/mise/installs/* | sort -rn | head -20
+        echo "== rustup"; probe ~/.rustup/toolchains/* ~/.rustup/downloads ~/.cargo
+        echo "== env"; env | grep -E '^(RUSTUP|CARGO)_' || true
     - name: Benchmark shell startup
       run: |
         hyperfine --warmup 3 --runs 10 --shell=none --input null \
