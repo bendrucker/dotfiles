@@ -170,7 +170,13 @@ jobs:
     # test reads. The Linux image already defaults to minimal.
     - name: Install rust toolchains with the minimal profile
       if: ${{ runner.os == 'macOS' }}
-      run: rustup set profile minimal
+      # rustup itself is off PATH there, so write its setting directly.
+      run: |
+        settings="$HOME/.rustup/settings.toml"
+        mkdir -p "${settings%/*}" && touch "$settings"
+        { echo 'profile = "minimal"'; grep -v '^profile = ' "$settings" || true; } > "$settings.new"
+        mv "$settings.new" "$settings"
+        cat "$settings"
     # A worktree outside the checkout, so the integration tests and topic
     # globs below never see main's copy. Relinking ~/.dotfiles afterwards is
     # what a sync does to a machine: every installed link follows it.
