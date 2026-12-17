@@ -54,6 +54,13 @@
       "rebaseWhen": "conflicted"
     },
     {
+      "description": "Tools from bendrucker run as LaunchAgents and restart onto a new pin overnight, so take each release as soon as it ships.",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["github:bendrucker/**", "go:github.com/bendrucker/**"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
+    },
+    {
       "matchManagers": ["mise"],
       "matchFileNames": ["aws/vm/guest/mise.toml"],
       "groupName": "VM guest tools",

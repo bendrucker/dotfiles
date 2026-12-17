@@ -80,6 +80,17 @@ Exit 0 without doing anything when the tool is not installed or not running.
 
 Add a `<topic>:update` task for a step only the nightly job should run, like moving forward a tool that Homebrew and mise don't upgrade. `bin/dotfiles-upgrade` runs every one after a successful install and only warns on a failure. Put a one-line step in the task's `run`, and a longer one in `<topic>/update.sh`. Exit 0 when the tool is not installed, and never restart a server from one.
 
+## Restarting Agents on Upgrade
+
+`scripts/install` installs a new pin before it applies LaunchAgents, but an agent that runs a mise shim keeps running the version it started with. To move a long-running agent onto each new pin, put the pin in its `environment` with `read_toml`, so a new pin changes the plist, and gate the restart that follows with `restart_when`, as `macos/mise.tailgate.toml` does:
+
+```toml
+environment = { TAILGATE_VERSION = "{{ read_toml(path='mise.toml')['tools']['github:bendrucker/tailgate']['version'] }}" }
+restart_when = { run = 'test "${DOTFILES_JOB-}" != dotfiles-converge', interval = "1s", timeout = "1s", on_timeout = "skip" }
+```
+
+`dotfiles-converge` installs the new version within minutes of a merge and skips the restart. The 3am `dotfiles-upgrade` run, or a `scripts/install` by hand, restarts the agent. A paired check that never passes, as the nightly jobs use, leaves the agent alone instead. Use this only for an agent that survives a restart without losing state, as Tailgate does with `state_dir` set.
+
 ## Tests
 
 Put a test beside what it covers, named after it: `scripts/install-taps.test.ts` covers `scripts/install-taps`. Test shell scripts from TypeScript with `#harness`. Run `bun run test` to match the `bun` job, since bare `bun test` runs files serially. It points `GIT_CONFIG_GLOBAL` at `/dev/null` and zeroes `GIT_CONFIG_COUNT`, which drops the agent identity Claude Code sessions include, so fixture commits never reach a signing agent, and keeps that out of `bunfig.toml` because the integration tests read the installed git config. It records each file's duration in `tmp/test-timings.json` and starts the slowest files first on the next run. Run `mise run lint` to match the `lint` job.
