@@ -54,13 +54,6 @@
       "rebaseWhen": "conflicted"
     },
     {
-      "description": "Tools from bendrucker run as LaunchAgents that restart onto a new pin when it installs, so take each release as soon as it ships.",
-      "matchManagers": ["mise"],
-      "matchDepNames": ["github:bendrucker/**", "go:github.com/bendrucker/**"],
-      "minimumReleaseAge": null,
-      "schedule": ["at any time"]
-    },
-    {
       "matchManagers": ["mise"],
       "matchFileNames": ["aws/vm/guest/mise.toml"],
       "groupName": "VM guest tools",
@@ -78,6 +71,18 @@
       "matchFileNames": ["python/mise.toml"],
       "matchDepNames": ["uv"],
       "enabled": false
+    },
+    {
+      "description": "Packages from bendrucker are first-party, so they take each release as soon as it ships.",
+      "matchDepNames": ["/(^|[:\\/@])bendrucker\\//"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Packages from bendrucker are first-party, so they take each release as soon as it ships.",
+      "matchSourceUrls": ["https://github.com/bendrucker/**"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
     }
   ]
 }
