@@ -58,10 +58,8 @@ test("a record keeps the keys the dispatch reader uses and adds repos and source
 
 test.each<{ name: string; toml: string }>([
   { name: "repos that is not a list", toml: '[[session]]\nname = "A"\nrepos = "acme/api"' },
-  { name: "a source with an unknown provider", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "jira"\ntype = "project"\nid = "X"' },
-  { name: "a Linear source with a compound kind", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "linear"\ntype = "linear-project"\nid = "X"' },
-  { name: "a source without an id", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "gitlab"\ntype = "group"' },
-  { name: "a GitHub source of type mine", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "github"\ntype = "mine"' },
+  { name: "a source without a provider", toml: '[[session]]\nname = "A"\n[[session.source]]\ntype = "project"\nid = "X"' },
+  { name: "a provider that can't name a plugin", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "../bin/sh"' },
   { name: "a record without a name", toml: '[[session]]\ndescription = "nameless"' },
   { name: "a fractional order", toml: '[[session]]\nname = "A"\norder = 1.5' },
 ])("$name is reported by name and the valid record survives", ({ toml }) => {

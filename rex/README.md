@@ -145,7 +145,7 @@ name = "Platform"                        # optional label for the source's items
 
 `repos` lists where the project's work happens. An entry is an `owner/name` slug or a path starting with `~`, `.`, or `/`. A slug with more than two segments is a GitLab subgroup, and its checkout is `$PROJECTS/<slug>` when that exists. Prefix a slug with its host, as in `gitlab.com/group/api` or `git.example.com/group/api`, to name a two-segment GitLab project or a self-hosted one. Any host but `github.com` is GitLab. A path takes its slug and forge from its `origin` remote. A project can leave `repos` empty.
 
-`[[session.source]]` tables point at containers of candidate work. `provider` and `type` are separate fields, and `id` names the container:
+`[[session.source]]` tables point at containers of candidate work. `provider` names the plugin that lists the source, and the plugin reads the rest of the table. The bundled plugins take a `type` and, except for `mine`, an `id` naming the container:
 
 | `provider` | `type` | `id` | Items |
 | --- | --- | --- | --- |
@@ -161,6 +161,22 @@ name = "Platform"                        # optional label for the source's items
 | `gitlab` | `mine` | None, with an optional `hostname` | Open merge requests you authored or review |
 
 The plugin skips an invalid record, names it in the output's `errors`, and keeps the valid records.
+
+### Source Plugins
+
+A source with `provider = "<name>"` runs `rex-source-<name>`, looked up in `config/sources/` first and then on `$PATH`. It reads one JSON request on stdin and prints one JSON response on stdout:
+
+```json
+{ "source": { "provider": "things", "type": "list", "id": "today" }, "timeoutMs": 8000 }
+```
+
+```json
+{ "items": [{ "kind": "task", "id": "T-1", "title": "Water plants", "url": "things:///show?id=T-1" }] }
+```
+
+`source` is the whole `[[session.source]]` table, including any keys the plugin defines. An item's `kind` is `issue`, `pr`, `mr`, or `task`, and it may add `state`, `assignee`, and, for a PR or MR, `repo` (the origin slug) and `branch` (the head branch), which the Work board links agents by. To fail, exit non-zero with the reason on the first line of stderr. The caller kills a plugin still running after `timeoutMs`, and reports a failure, a timeout, or output that breaks the contract as an error on that source alone.
+
+A plugin can be any executable, such as a shell script around a CLI. One written in TypeScript calls `runSource` from `#rex-project/source-plugin` with a zod schema for its table, as `config/sources/rex-source-github` does.
 
 ### Plugin
 
@@ -184,7 +200,7 @@ rex do projects switch=<name>
 | `session` | `{ "id", "tabs": [{ "label", "agents": [{ "name", "status" }] }] }` for the live Rex session labeled with the project's name, tabs in Rex's order |
 | `worktrees` | `[{ "branch", "path", "main" }]` from `wt list` |
 | `requests` | `[{ "title", "url", "branch", "author", "draft" }]`, the repos' open PRs and MRs |
-| `sources` | `[{ "source", "kind", "id", "title", "url", "state", "assignee" }]` |
+| `sources` | `[{ "source", "kind", "id", "title", "url", "state", "assignee", "repo", "branch", "provider" }]` |
 | `agents` | `[{ "id", "name", "cwd", "status", "session" }]`, the project's agents no tab of its own session shows, `session` naming another Rex session's tab or `background` |
 
 - `which=<dir>` returns `{ "dir", "match", "project" }`, where `match` is `repo`, `path`, or `none`. It picks the first project with a repo holding the directory, by checkout path or origin slug, which covers worktrees and other clones. Failing that, it picks the project with the deepest `path` containing the directory.

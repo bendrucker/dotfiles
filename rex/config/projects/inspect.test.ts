@@ -208,7 +208,7 @@ describe("show", () => {
     expect(out.errors).toEqual([
       BROKEN,
       "requests: acme/api: gh pr list timed out after 1500ms",
-      "sources: Acme: gh api graphql timed out after 1500ms",
+      "sources: Acme: gh api graphql timed out after 1250ms",
     ]);
     expect(out.requests.map((r: { url: string }) => r.url)).toEqual(["https://gitlab.com/group/infra/-/merge_requests/4"]);
     expect(out.sources.map((i: { id: string }) => i.id)).toEqual(["ENG-1", "ENG-2", "group/infra!4", "group/infra#2"]);

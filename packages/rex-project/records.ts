@@ -7,49 +7,13 @@ import { z } from "zod";
 import { slugHost } from "#forges";
 import type { Host } from "#forges";
 
-// A `mine` source lists what is assigned to, authored by, or awaiting review
-// from the signed-in user, so it names no container.
-const Linear = z.discriminatedUnion("type", [
-  z.object({
-    provider: z.literal("linear"),
-    type: z.enum(["project", "issue", "team", "view"]),
-    id: z.string().min(1),
-    workspace: z.string().min(1).optional(),
-    name: z.string().optional(),
-  }),
-  z.object({
-    provider: z.literal("linear"),
-    type: z.literal("mine"),
-    workspace: z.string().min(1).optional(),
-    name: z.string().optional(),
-  }),
-]);
-
-const Gitlab = z.discriminatedUnion("type", [
-  z.object({
-    provider: z.literal("gitlab"),
-    type: z.enum(["project", "group"]),
-    id: z.string().min(1),
-    name: z.string().optional(),
-  }),
-  z.object({
-    provider: z.literal("gitlab"),
-    type: z.literal("mine"),
-    hostname: z.string().min(1).optional(),
-    name: z.string().optional(),
-  }),
-]);
-
-const Source = z.discriminatedUnion("provider", [
-  Linear,
-  z.object({
-    provider: z.literal("github"),
-    type: z.enum(["repo", "search"]),
-    id: z.string().min(1),
-    name: z.string().optional(),
-  }),
-  Gitlab,
-]);
+// A source names the plugin that lists it, rex-source-<provider>, which validates the rest of the table itself.
+const Source = z.looseObject({
+  provider: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "a lowercase plugin name"),
+  type: z.string().min(1).optional(),
+  id: z.string().min(1).optional(),
+  name: z.string().optional(),
+});
 export type Source = z.infer<typeof Source>;
 
 const SessionRecord = z.object({

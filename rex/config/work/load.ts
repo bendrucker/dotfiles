@@ -24,7 +24,7 @@ async function tasks(exec: Exec, errors: string[]): Promise<Task[]> {
   errors.push(...records.errors.map((e) => `records: ${e}`));
   const perProject = await Promise.all(
     records.projects.map(async (project) => {
-      const section = await sourcesSection(exec, project.sources);
+      const section = await sourcesSection(exec, project.sources, { timeoutMs: TIMEOUT_MS });
       errors.push(...section.errors.map((e) => `sources: ${project.name}: ${e.target}: ${e.message}`));
       return section.data.map((item) => ({ ...item, project: project.name }));
     }),

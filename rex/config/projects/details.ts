@@ -171,7 +171,7 @@ export async function projectDetails(ctx: Context, project: Project, names: read
     want("session") || want("agents") ? sessionsSection(ctx, project) : undefined,
     want("worktrees") ? worktreesSection(ctx.exec, project.repos) : undefined,
     want("requests") ? requestsSection(ctx.exec, project.repos) : undefined,
-    want("sources") ? sourcesSection(ctx.exec, project.sources) : undefined,
+    want("sources") ? sourcesSection(ctx.exec, project.sources, { timeoutMs: ctx.timeoutMs }) : undefined,
     want("agents") ? agentsSection(ctx, project) : undefined,
   ]);
   const sections: Sections = {
