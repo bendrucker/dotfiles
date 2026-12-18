@@ -138,6 +138,21 @@ test("Things to-dos follow the cursor, keep only to-dos, and are keyed by their 
   ]);
 });
 
+test("a failed area lookup leaves Things to-dos unlabelled", async () => {
+  const client = thingsClient({ "": { items: [todo("A", { "list-id": "AR" })] } });
+  const failing: ToolClient = {
+    ...client,
+    callTool: async (name, args) => {
+      if (JSON.stringify(args.types) === JSON.stringify(["area", "project"])) {
+        throw new Error("unsupported types");
+      }
+      return client.callTool(name, args);
+    },
+  };
+  const found = await listThings(failing, ThingsConfig.parse({ type: "tag", id: "claude-code" }));
+  expect(found.map((item) => [item.id, item.ref])).toEqual([["A", ""]]);
+});
+
 test.each<{ name: string; table: Record<string, Json>; call: Json }>([
   { name: "a built-in list", table: { type: "list", id: "today" }, call: { name: "GetListContents", args: { list: "today" } } },
   { name: "a project", table: { type: "project", id: "P1" }, call: { name: "GetListContents", args: { list: { type: "project", id: "P1" } } } },

@@ -87,7 +87,8 @@ async function areaTitles(client: ToolClient): Promise<Map<string, string>> {
 
 /** The source's to-dos, each keyed by the area it's in, directly or through its project. */
 export async function listThings(client: ToolClient, source: Config): Promise<SourceItem[]> {
-  const [found, areas] = await Promise.all([pages(client, call(source)), areaTitles(client)]);
+  // Areas only label the to-dos, so a failed lookup leaves them unlabelled rather than failing the source.
+  const [found, areas] = await Promise.all([pages(client, call(source)), areaTitles(client).catch(() => new Map<string, string>())]);
   return found.flatMap((item) => {
     const { title, when } = item.attributes;
     if (item.type !== "to-do" || item.id === undefined || title === undefined) {
