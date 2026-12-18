@@ -1,8 +1,11 @@
 // Things to-dos through the app's own MCP server, `thingscli mcp`: a built-in list such as today, a project or area
-// by id, or every open to-do with a tag. Each page is one run that sends the handshake and the call on stdin.
+// by id, or every open to-do with a tag.
 
 import { z } from "zod";
+import { withTimeout } from "#rex-project/exec";
 import type { Exec } from "#rex-project/exec";
+import { connectStdio } from "#rex-project/mcp-stdio";
+import type { ToolClient } from "#rex-project/mcp-stdio";
 import type { SourceItem } from "#rex-project/source-plugin";
 import type { Json } from "#json";
 
@@ -27,60 +30,26 @@ const Item = z.object({
 
 const Result = z.object({ structuredContent: z.object({ items: z.array(Item), nextCursor: z.string().optional() }) });
 
-const Message = z.object({
-  id: z.number().optional(),
-  result: z.unknown().optional(),
-  error: z.object({ message: z.string() }).optional(),
-});
-
-function call(source: Config, cursor: string | undefined): { name: string; arguments: Record<string, Json> } {
+function call(source: Config, cursor: string | undefined): { name: string; args: Record<string, Json> } {
   const after: Record<string, Json> = cursor === undefined ? {} : { cursor };
   if (source.type === "tag") {
-    return { name: "FindItems", arguments: { tags: [source.id], types: ["to-do"], ...after } };
+    return { name: "FindItems", args: { tags: [source.id], types: ["to-do"], ...after } };
   }
   const list = source.type === "list" ? source.id : { type: source.type, id: source.id };
-  return { name: "GetListContents", arguments: { list, ...after } };
+  return { name: "GetListContents", args: { list, ...after } };
 }
 
-function requests(source: Config, cursor: string | undefined): string {
-  const lines = [
-    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "rex-source-things", version: "1" } } },
-    { jsonrpc: "2.0", method: "notifications/initialized" },
-    { jsonrpc: "2.0", id: 2, method: "tools/call", params: call(source, cursor) },
-  ];
-  return `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`;
-}
-
-function message(line: string): z.infer<typeof Message> | undefined {
-  try {
-    const parsed = Message.safeParse(JSON.parse(line));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function page(exec: Exec, source: Config, cursor: string | undefined): Promise<z.infer<typeof Result>["structuredContent"]> {
-  const result = await exec([THINGSCLI, "mcp"], requests(source, cursor));
-  const reply = result.stdout.split("\n").map(message).find((m) => m?.id === 2);
-  if (reply === undefined) {
-    throw new Error(`thingscli mcp exited ${result.code}: ${(result.stderr.trim() || "no reply").split("\n")[0]}`);
-  }
-  if (reply.error !== undefined) {
-    throw new Error(`thingscli: ${reply.error.message}`);
-  }
-  return Result.parse(reply.result).structuredContent;
-}
-
-export async function items(exec: Exec, source: Config): Promise<SourceItem[]> {
+/** The source's to-dos, following the result's cursor for up to MAX_PAGES pages. */
+export async function listThings(client: ToolClient, source: Config): Promise<SourceItem[]> {
   const found: z.infer<typeof Item>[] = [];
   let cursor: string | undefined;
   for (let pages = 0; pages < MAX_PAGES; pages += 1) {
+    const { name, args } = call(source, cursor);
     // Each page needs the cursor the one before it returned.
     // oxlint-disable-next-line no-await-in-loop
-    const next = await page(exec, source, cursor);
-    found.push(...next.items);
-    cursor = next.nextCursor;
+    const page = Result.parse(await client.callTool(name, args)).structuredContent;
+    found.push(...page.items);
+    cursor = page.nextCursor;
     if (cursor === undefined) {
       break;
     }
@@ -92,4 +61,13 @@ export async function items(exec: Exec, source: Config): Promise<SourceItem[]> {
     }
     return [{ kind: "task", id: item.id, title, url: `things:///show?id=${item.id}`, ...(when === undefined ? null : { state: when }) }];
   });
+}
+
+export async function items(_exec: Exec, source: Config, timeoutMs: number): Promise<SourceItem[]> {
+  const client = await withTimeout(connectStdio([THINGSCLI, "mcp"], "rex-source-things"), timeoutMs, "thingscli mcp");
+  try {
+    return await withTimeout(listThings(client, source), timeoutMs, "thingscli mcp");
+  } finally {
+    client.close();
+  }
 }

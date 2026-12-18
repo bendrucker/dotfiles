@@ -30,13 +30,16 @@ export interface Request {
 
 const RequestSchema = z.object({ source: z.record(z.string(), z.json()), timeoutMs: z.number().int().positive() });
 
+export type List<T> = (exec: Exec, source: T, timeoutMs: number) => Promise<SourceItem[]>;
+
 /** Serve one request from stdin as a plugin written in TypeScript, validating the source table with `config`. */
-export async function runSource<T>(config: z.ZodType<T>, list: (exec: Exec, source: T) => Promise<SourceItem[]>): Promise<void> {
+export async function runSource<T>(config: z.ZodType<T>, list: List<T>): Promise<void> {
   try {
     const request = RequestSchema.parse(JSON.parse(await Bun.stdin.text()));
     const source = config.parse(request.source);
     // Below the host's timeout. A slow CLI then fails under its own name.
-    const items = await list(createExec(Math.max(1, request.timeoutMs - 250)), source);
+    const timeoutMs = Math.max(1, request.timeoutMs - 250);
+    const items = await list(createExec(timeoutMs), source, timeoutMs);
     process.stdout.write(`${JSON.stringify({ items })}\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof z.ZodError ? z.prettifyError(error).replaceAll("\n", " ") : messageOf(error)}\n`);
