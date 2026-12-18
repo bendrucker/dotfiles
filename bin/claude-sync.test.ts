@@ -990,6 +990,26 @@ describe("syncRepo", () => {
     expect(await syncCall("syncRepo", repo)).toBe(false);
     expect(settingsStatus()).toBe("dirty");
   });
+
+  // The gate shows, and a PR opened from it commits, only the change it stopped on.
+  test.each<{ name: string; settings: unknown }>([
+    { name: "rex", settings: installed(settingsJson(HOOK, "changed")) },
+    { name: "atuin beside rex", settings: withAtuinHooks(installed(settingsJson(HOOK, "changed"))) },
+  ])("strips installer-owned entries beside a real change: $name", async ({ settings }) => {
+    writeRepoSettings(settings);
+
+    expect(await syncCall("syncRepo", repo)).toBe(false);
+    expect(JSON.parse(repoSettingsText())).toEqual(settingsJson(HOOK, "changed"));
+  });
+
+  test("leaves an entry HEAD carries beside a real change", async () => {
+    writeRepoSettings(withHook(settingsJson(HOOK), OLD_REX_COMMAND));
+    git("commit", "-q", "-am", "rex");
+    writeRepoSettings(installed(settingsJson(HOOK, "changed")));
+
+    expect(await syncCall("syncRepo", repo)).toBe(false);
+    expect(repoSettingsText()).toContain(REX_COMMAND);
+  });
 });
 
 describe("failureFields", () => {
@@ -1285,6 +1305,17 @@ describe("sync", () => {
 
     expect(await syncCall("sync", repo)).toBe(1);
     expect(linked()).toBe(true);
+  });
+
+  // The gate's strip took the entries out, so a held sync still leaves sessions their hooks.
+  test.each<{ name: string; interactive: boolean; installs: string }>([
+    { name: "full", interactive: false, installs: "atuin rex" },
+    { name: "interactive", interactive: true, installs: "atuin" },
+  ])("reinstalls the hooks when the gate refuses: $name", async ({ interactive, installs }) => {
+    writeRepoSettings(installed(settingsJson(HOOK, "changed")));
+
+    expect(await syncCall("sync", repo, { interactive })).toBe(1);
+    expect(readLog("hooks.log").split("\n").filter(Boolean).map((line) => line.split(" ")[0]).join(" ")).toBe(installs);
   });
 
   test("leaves the plugins and dependencies unattempted when the sync refuses", async () => {

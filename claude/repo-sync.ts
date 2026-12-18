@@ -2,6 +2,7 @@
 // clear a tree dirtied only by rewrites, then the gated fast-forward.
 
 import { $ } from "bun";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDirectory, isFile, readText } from "#fs-probe";
 import { log } from "#gum";
@@ -38,7 +39,9 @@ export async function revertCosmeticJsonChanges(repoDir: string): Promise<void> 
 }
 
 // The installers re-add their entries after the sync, so a diff made only of
-// them goes back to HEAD.
+// them goes back to HEAD. Beside a real change, only the entries come out, so
+// the gate's diff, and a PR opened from it, hold just that change. The rewrite
+// takes the layout the installers write, which the working file already has.
 export async function revertInstallerEntries(repoDir: string): Promise<void> {
   const path = join(repoDir, SETTINGS);
   if (!isFile(path)) {
@@ -52,12 +55,25 @@ export async function revertInstallerEntries(repoDir: string): Promise<void> {
   }
 
   const stripped = withoutInstallerEntries(working);
-  if (stripped === undefined || !Bun.deepEquals(stripped, withoutInstallerEntries(head.stdout))) {
+  const headStripped = withoutInstallerEntries(head.stdout);
+  if (stripped === undefined || headStripped === undefined) {
     return;
   }
 
-  await log("info", `Reverting installer-owned entries in ${SETTINGS}`);
-  await $`git -C ${repoDir} checkout HEAD -- ${SETTINGS}`.nothrow();
+  if (Bun.deepEquals(stripped, headStripped)) {
+    await log("info", `Reverting installer-owned entries in ${SETTINGS}`);
+    await $`git -C ${repoDir} checkout HEAD -- ${SETTINGS}`.nothrow();
+    return;
+  }
+
+  // A file with no entries is left as written, and HEAD carrying one of its own
+  // would turn the strip into that entry's removal.
+  if (Bun.deepEquals(stripped, JSON.parse(working)) || !Bun.deepEquals(headStripped, JSON.parse(head.stdout))) {
+    return;
+  }
+  const text = `${JSON.stringify(stripped, null, 2)}${working.endsWith("\n") ? "\n" : ""}`;
+  await log("info", `Removing installer-owned entries beside local changes in ${SETTINGS}`);
+  writeFileSync(path, text);
 }
 
 export async function syncRepo(repoDir: string): Promise<boolean> {
