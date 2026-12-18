@@ -44,7 +44,7 @@ test.each<{ name: string; body?: string; message: string }>([
   expect(errors[0]?.message).toContain(message);
 });
 
-test.each(["github", "gitlab", "linear"])("the bundled %s plugin serves the contract", async (provider) => {
+test.each(["github", "gitlab", "linear", "things"])("the bundled %s plugin serves the contract", async (provider) => {
   const { errors } = await sourcesSection(createExec(5000), [{ provider, type: "nope" }], { timeoutMs: 5000 });
   expect(errors[0]?.message).toMatch(/type/i);
 });

@@ -159,6 +159,9 @@ name = "Platform"                        # optional label for the source's items
 | `gitlab` | `group` | Group path | Open merge requests and issues |
 | `linear` | `mine` | None | Your assigned issues that are started or unstarted |
 | `gitlab` | `mine` | None, with an optional `hostname` | Open merge requests you authored or review |
+| `things` | `list` | `inbox`, `today`, `tomorrow`, `upcoming`, `anytime`, `someday`, or `deadlines` | The list's to-dos, through `thingscli mcp` (Things 3.26 or later) |
+| `things` | `project`, `area` | The project's or area's Things ID | Its to-dos |
+| `things` | `tag` | A tag title | Open to-dos with the tag, also through their project or area |
 
 The plugin skips an invalid record, names it in the output's `errors`, and keeps the valid records.
 
