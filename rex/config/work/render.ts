@@ -1,6 +1,8 @@
 import type { Group } from "#rex-claude/sessions";
 import { place } from "./board";
 import type { Row, Worker } from "./board";
+import { sourceIcon } from "./icons";
+import type { IconSet } from "./icons";
 
 export interface View {
   rows: Row[];
@@ -13,6 +15,14 @@ export interface View {
   help?: boolean;
   loading?: boolean;
   errors?: string[];
+  /** Plain when unset. */
+  icons?: IconSet;
+}
+
+interface Layout {
+  width: number;
+  keyWidth: number;
+  icons: IconSet;
 }
 
 const ESC = "\u001B[";
@@ -51,16 +61,16 @@ function agentText(agent: Worker | undefined): string {
   return agent === undefined ? "" : `${agent.detail ?? agent.status} · ${place(agent)}`;
 }
 
-function line(row: Row, width: number, keyWidth: number, selected: boolean): string {
+function line(row: Row, { width, keyWidth, icons }: Layout, selected: boolean): string {
   const agent = row.agents?.[0];
   const { glyph, color } = GLYPHS[agent?.status ?? "none"];
   const right = width >= 70 ? agentText(agent) : "";
   const rightWidth = right === "" ? 0 : Math.min([...right].length, Math.floor(width * 0.4));
   const key = width >= 50 ? keyWidth : 0;
-  const titleWidth = width - 4 - (key === 0 ? 0 : key + 2) - (rightWidth === 0 ? 0 : rightWidth + 2);
+  const titleWidth = width - 7 - (key === 0 ? 0 : key + 2) - (rightWidth === 0 ? 0 : rightWidth + 2);
   const bar = selected ? color("▌") : " ";
   const parts = [
-    `${bar} ${color(glyph)} `,
+    `${bar} ${color(glyph)} ${dim(fit(sourceIcon(row.provider, icons, row.icon), 2))} `,
     key === 0 ? "" : `${dim(fit(row.ref ?? row.id, key))}  `,
     selected ? bold(fit(row.title, titleWidth)) : fit(row.title, titleWidth),
     rightWidth === 0 ? "" : `  ${color(fit(right, rightWidth))}`,
@@ -140,7 +150,7 @@ export function render(view: View): string[] {
   } else {
     const keyWidth = Math.min(24, Math.max(...shown.map((row) => [...(row.ref ?? row.id)].length)));
     const top = topOf(view, shown.length, room);
-    body = shown.slice(top, top + room).map((row, index) => line(row, view.width - 1, keyWidth, top + index === view.selected));
+    body = shown.slice(top, top + room).map((row, index) => line(row, { width: view.width - 1, keyWidth, icons: view.icons ?? "plain" }, top + index === view.selected));
   }
   const padded = [...body, ...Array.from({ length: Math.max(0, room - body.length) }, () => "")].slice(0, room);
   return [header(view, shown), rule, ...padded, ...errors, rule, footer(view)];

@@ -81,39 +81,55 @@ test.each<{ name: string; config: z.ZodType; table: Record<string, Json> }>([
   expect(() => config.parse(table)).toThrow();
 });
 
-const todo = (id: string, when?: string) => ({ id, type: "to-do", attributes: { title: `To-do ${id}`, ...(when === undefined ? null : { when }) } });
+const todo = (id: string, attributes: Record<string, Json> = {}) => ({ id, type: "to-do", attributes: { title: `To-do ${id}`, ...attributes } });
 
-// A Things client answering from pages keyed by cursor, recording each call.
-function thingsClient(pages: Record<string, { items: Json[]; nextCursor?: string }>, calls: Json[] = []): ToolClient {
+const LISTS: Json[] = [
+  { id: "AR", type: "area", attributes: { title: "Work" } },
+  { id: "PR", type: "project", attributes: { title: "Launch", "area-id": "AR" } },
+  { id: "LONE", type: "project", attributes: { title: "Loose ends" } },
+];
+
+// A Things client: area and project lookups get LISTS, and other calls get pages keyed by cursor.
+function thingsClient(pages: Record<string, Json>, calls: Json[] = []): ToolClient {
   return {
     callTool: async (name, args) => {
+      if (JSON.stringify(args.types) === JSON.stringify(["area", "project"])) {
+        return { structuredContent: { items: LISTS } };
+      }
       calls.push({ name, args });
       const cursor = typeof args.cursor === "string" ? args.cursor : "";
-      return { structuredContent: pages[cursor] ?? { items: [] }, content: [] };
+      return { structuredContent: pages[cursor] ?? { items: [] } };
     },
     close: () => undefined,
   };
 }
 
-test("a Things list follows its cursor across pages and keeps only to-dos", async () => {
+test("Things to-dos follow the cursor, keep only to-dos, and are keyed by their area", async () => {
   const calls: Json[] = [];
   const client = thingsClient(
-    { "": { items: [todo("A", "today"), { id: "H", type: "heading", attributes: { title: "Later" } }], nextCursor: "p2" }, p2: { items: [todo("B", "evening")] } },
+    {
+      "": { items: [todo("A", { when: "today", "list-id": "AR" }), { id: "H", type: "heading", attributes: { title: "Later" } }], nextCursor: "p2" },
+      p2: { items: [todo("B", { "list-id": "PR" }), todo("C", { "list-id": "LONE" }), todo("D")] },
+    },
     calls,
   );
-  expect(await listThings(client, ThingsConfig.parse({ type: "list", id: "today" }))).toEqual([
-    { kind: "task", id: "A", ref: "", title: "To-do A", url: "things:///show?id=A", state: "today" },
-    { kind: "task", id: "B", ref: "", title: "To-do B", url: "things:///show?id=B", state: "evening" },
+  const found = await listThings(client, ThingsConfig.parse({ type: "tag", id: "claude-code" }));
+  expect(found.map((item) => [item.id, item.ref, item.state])).toEqual([
+    ["A", "Work", "today"],
+    ["B", "Work", undefined],
+    ["C", "", undefined],
+    ["D", "", undefined],
   ]);
+  expect(found[0]).toEqual({ kind: "task", id: "A", ref: "Work", title: "To-do A", url: "things:///show?id=A", state: "today" });
   expect(calls).toEqual([
-    { name: "GetListContents", args: { list: "today" } },
-    { name: "GetListContents", args: { list: "today", cursor: "p2" } },
+    { name: "FindItems", args: { tags: ["claude-code"], types: ["to-do"] } },
+    { name: "FindItems", args: { tags: ["claude-code"], types: ["to-do"], cursor: "p2" } },
   ]);
 });
 
 test.each<{ name: string; table: Record<string, Json>; call: Json }>([
+  { name: "a built-in list", table: { type: "list", id: "today" }, call: { name: "GetListContents", args: { list: "today" } } },
   { name: "a project", table: { type: "project", id: "P1" }, call: { name: "GetListContents", args: { list: { type: "project", id: "P1" } } } },
-  { name: "a tag", table: { type: "tag", id: "Rex" }, call: { name: "FindItems", args: { tags: ["Rex"], types: ["to-do"] } } },
 ])("a Things $name source calls $call.name", async ({ table, call }) => {
   const calls: Json[] = [];
   await listThings(thingsClient({}, calls), ThingsConfig.parse(table));

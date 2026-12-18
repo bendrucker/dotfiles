@@ -161,7 +161,7 @@ name = "Platform"                        # optional label for the source's items
 | `gitlab` | `mine` | None, with an optional `hostname` | Open merge requests you authored or review |
 | `things` | `list` | `inbox`, `today`, `tomorrow`, `upcoming`, `anytime`, `someday`, or `deadlines` | The list's to-dos, through `thingscli mcp` (Things 3.26 or later) |
 | `things` | `project`, `area` | The project's or area's Things ID | Its to-dos |
-| `things` | `tag` | A tag title | Open to-dos with the tag, also through their project or area |
+| `things` | `tag` | A tag title, like `Claude Code` | Open to-dos with the tag, also through their project or area |
 
 The plugin skips an invalid record, names it in the output's `errors`, and keeps the valid records.
 
@@ -225,6 +225,8 @@ A Claude session belongs to the project when a pane in the project's Rex session
 Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
 
 **Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `↩` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
+
+Each row starts with its source's icon. In a Nerd Font, set as `terminal.typography.font` in `rex/settings.json`, that is the provider's glyph, and otherwise a two-letter code such as `GH`. `REX_WORK_ICONS=nerd|plain` overrides the guess, and an `icon` key on a `[[session.source]]` table overrides both for that source. A Things to-do shows its area in the key column, which tells work from personal to-dos apart.
 
 A task and a Claude session are linked by, in order:
 

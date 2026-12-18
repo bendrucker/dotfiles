@@ -25,41 +25,74 @@ const MAX_PAGES = 5;
 const Item = z.object({
   id: z.string().optional(),
   type: z.string(),
-  attributes: z.object({ title: z.string().optional(), when: z.string().optional(), deadline: z.string().optional() }).loose(),
+  attributes: z
+    .object({
+      title: z.string().optional(),
+      when: z.string().optional(),
+      "list-id": z.string().optional(),
+      "area-id": z.string().optional(),
+    })
+    .loose(),
 });
 
 const Result = z.object({ structuredContent: z.object({ items: z.array(Item), nextCursor: z.string().optional() }) });
 
-function call(source: Config, cursor: string | undefined): { name: string; args: Record<string, Json> } {
-  const after: Record<string, Json> = cursor === undefined ? {} : { cursor };
+interface Call {
+  name: string;
+  args: Record<string, Json>;
+}
+type Found = z.infer<typeof Item>;
+
+function call(source: Config): Call {
   if (source.type === "tag") {
-    return { name: "FindItems", args: { tags: [source.id], types: ["to-do"], ...after } };
+    return { name: "FindItems", args: { tags: [source.id], types: ["to-do"] } };
   }
   const list = source.type === "list" ? source.id : { type: source.type, id: source.id };
-  return { name: "GetListContents", args: { list, ...after } };
+  return { name: "GetListContents", args: { list } };
 }
 
-/** The source's to-dos, following the result's cursor for up to MAX_PAGES pages. */
-export async function listThings(client: ToolClient, source: Config): Promise<SourceItem[]> {
-  const found: z.infer<typeof Item>[] = [];
+// A call's items, following the result's cursor for up to MAX_PAGES pages.
+async function pages(client: ToolClient, { name, args }: Call): Promise<Found[]> {
+  const found: Found[] = [];
   let cursor: string | undefined;
-  for (let pages = 0; pages < MAX_PAGES; pages += 1) {
-    const { name, args } = call(source, cursor);
+  for (let page = 0; page < MAX_PAGES; page += 1) {
     // Each page needs the cursor the one before it returned.
     // oxlint-disable-next-line no-await-in-loop
-    const page = Result.parse(await client.callTool(name, args)).structuredContent;
-    found.push(...page.items);
-    cursor = page.nextCursor;
+    const result = Result.parse(await client.callTool(name, cursor === undefined ? args : { ...args, cursor })).structuredContent;
+    found.push(...result.items);
+    cursor = result.nextCursor;
     if (cursor === undefined) {
       break;
     }
   }
+  return found;
+}
+
+/** Each area's title, keyed by the area's id and by the id of every project in it. */
+async function areaTitles(client: ToolClient): Promise<Map<string, string>> {
+  const lists = await pages(client, { name: "FindItems", args: { types: ["area", "project"] } });
+  const titles = new Map(lists.flatMap((list) => (list.type === "area" && list.id !== undefined ? [[list.id, list.attributes.title ?? ""] as const] : [])));
+  for (const project of lists) {
+    const area = project.attributes["area-id"];
+    const title = area === undefined ? undefined : titles.get(area);
+    if (project.type === "project" && project.id !== undefined && title !== undefined) {
+      titles.set(project.id, title);
+    }
+  }
+  return titles;
+}
+
+/** The source's to-dos, each keyed by the area it's in, directly or through its project. */
+export async function listThings(client: ToolClient, source: Config): Promise<SourceItem[]> {
+  const [found, areas] = await Promise.all([pages(client, call(source)), areaTitles(client)]);
   return found.flatMap((item) => {
     const { title, when } = item.attributes;
     if (item.type !== "to-do" || item.id === undefined || title === undefined) {
       return [];
     }
-    return [{ kind: "task", id: item.id, ref: "", title, url: `things:///show?id=${item.id}`, ...(when === undefined ? null : { state: when }) }];
+    const list = item.attributes["list-id"];
+    const area = (list === undefined ? undefined : areas.get(list)) ?? "";
+    return [{ kind: "task", id: item.id, ref: area, title, url: `things:///show?id=${item.id}`, ...(when === undefined ? null : { state: when }) }];
   });
 }
 

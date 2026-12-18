@@ -3,6 +3,7 @@
 import { $ } from "bun";
 import type { Row } from "./board";
 import { goTo, load, ownerOf } from "./load";
+import { iconSet } from "./icons";
 import { filtered, render, rowAt } from "./render";
 import type { View } from "./render";
 
@@ -84,7 +85,7 @@ async function openLink(url: string, owner: string | undefined): Promise<void> {
 }
 
 export async function runBoard(): Promise<number> {
-  let state: State = { rows: [], width: process.stdout.columns || 80, height: process.stdout.rows || 24, selected: 0, loading: true };
+  let state: State = { rows: [], width: process.stdout.columns || 80, height: process.stdout.rows || 24, selected: 0, loading: true, icons: iconSet() };
   const owner = await ownerOf(process.env.REX_BLOCK);
   const env = { ...process.env, ...(owner === undefined ? null : { REX_CLIENT: owner }) };
 

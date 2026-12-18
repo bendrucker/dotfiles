@@ -13,6 +13,8 @@ import type { Request, SourceItem } from "#rex-project/source-plugin";
 export interface Item extends SourceItem {
   source: string;
   provider: string;
+  /** The source table's own `icon`, which a list shows in place of the provider's. */
+  icon?: string;
 }
 
 export const BUNDLED_SOURCES = join(import.meta.dir, "..", "..", "rex", "config", "sources");
@@ -50,6 +52,11 @@ async function found(exec: Exec, source: Source, options: SourceOptions): Promis
 
 export function sourcesSection(exec: Exec, sources: readonly Source[], options: SourceOptions): Promise<Section<Item[]>> {
   return gather(sources, sourceLabel, async (source) =>
-    (await found(exec, source, options)).map((item) => ({ ...item, source: sourceLabel(source), provider: source.provider })),
+    (await found(exec, source, options)).map((item) => ({
+      ...item,
+      source: sourceLabel(source),
+      provider: source.provider,
+      ...(typeof source.icon === "string" ? { icon: source.icon } : null),
+    })),
   );
 }
