@@ -52,10 +52,15 @@ const FIXTURES: JsonObject = {
     { number: 7, title: "Fix the thing", url: "https://github.com/acme/api/pull/7", headRefName: "fix-thing", author: { login: "octo" }, isDraft: true },
   ],
   "gh-search": {
-    items: [
-      { number: 3, title: "Broken build", html_url: "https://github.com/acme/web/issues/3", state: "open", repository_url: "https://api.github.com/repos/acme/web", assignee: { login: "octo" } },
-      { number: 9, title: "Add cache", html_url: "https://github.com/acme/web/pull/9", state: "open", repository_url: "https://api.github.com/repos/acme/web", pull_request: {}, assignee: null },
-    ],
+    data: {
+      viewer: { login: "octo" },
+      search: {
+        nodes: [
+          { __typename: "Issue", number: 3, title: "Broken build", url: "https://github.com/acme/web/issues/3", state: "OPEN", repository: { nameWithOwner: "acme/web" }, assignees: { nodes: [{ login: "octo" }] } },
+          { __typename: "PullRequest", number: 9, title: "Add cache", url: "https://github.com/acme/web/pull/9", state: "OPEN", repository: { nameWithOwner: "acme/web" }, assignees: { nodes: [] }, headRefName: "add-cache" },
+        ],
+      },
+    },
   },
   "glab-mrs": [
     { iid: 4, title: "Bump modules", web_url: "https://gitlab.com/group/infra/-/merge_requests/4", source_branch: "bump", state: "opened", author: { username: "bot" }, draft: false, references: { full: "group/infra!4" }, assignees: [] },
@@ -204,7 +209,7 @@ describe("show", () => {
     expect(out.errors).toEqual([
       BROKEN,
       "requests: acme/api: gh pr list timed out after 1500ms",
-      "sources: Acme: gh api -X timed out after 1500ms",
+      "sources: Acme: gh api graphql timed out after 1250ms",
     ]);
     expect(out.requests.map((r: { url: string }) => r.url)).toEqual(["https://gitlab.com/group/infra/-/merge_requests/4"]);
     expect(out.sources.map((i: { id: string }) => i.id)).toEqual(["ENG-1", "ENG-2", "group/infra!4", "group/infra#2"]);

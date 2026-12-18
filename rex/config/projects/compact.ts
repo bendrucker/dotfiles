@@ -4,7 +4,7 @@
 import { homedir } from "node:os";
 import { sep } from "node:path";
 import type { Project, Repo, Source } from "#rex-project/records";
-import { sourceLabel } from "#rex-project/sections";
+import { sourceKey, sourceLabel } from "#rex-project/sections";
 import type { SectionError } from "#rex-project/sections";
 import type { AgentEntry, Details, Listed, Owner, Sections } from "./details";
 
@@ -49,7 +49,7 @@ export function repoLabel(owner: Project, ref: string): string {
 }
 
 function sourceName(source: Source): string {
-  return source.name === undefined ? sourceLabel(source) : `${source.name} (${source.provider}:${source.type}:${source.id})`;
+  return source.name === undefined ? sourceLabel(source) : `${source.name} (${sourceKey(source)})`;
 }
 
 function project(p: Project, home: string): Record<string, Loose> {

@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox } from "#harness";
 import type { Sandbox } from "#harness";
-import { ownerOf, parseRecords, repoFromRef } from "#rex-project/records";
+import { defaultRecordsFile, ownerOf, parseRecords, repoFromRef } from "#rex-project/records";
 import type { Environment, Location, Project } from "#rex-project/records";
 import type { Json } from "#json";
 
@@ -58,9 +58,8 @@ test("a record keeps the keys the dispatch reader uses and adds repos and source
 
 test.each<{ name: string; toml: string }>([
   { name: "repos that is not a list", toml: '[[session]]\nname = "A"\nrepos = "acme/api"' },
-  { name: "a source with an unknown provider", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "jira"\ntype = "project"\nid = "X"' },
-  { name: "a Linear source with a compound kind", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "linear"\ntype = "linear-project"\nid = "X"' },
-  { name: "a source without an id", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "gitlab"\ntype = "group"' },
+  { name: "a source without a provider", toml: '[[session]]\nname = "A"\n[[session.source]]\ntype = "project"\nid = "X"' },
+  { name: "a provider that can't name a plugin", toml: '[[session]]\nname = "A"\n[[session.source]]\nprovider = "../bin/sh"' },
   { name: "a record without a name", toml: '[[session]]\ndescription = "nameless"' },
   { name: "a fractional order", toml: '[[session]]\nname = "A"\norder = 1.5' },
 ])("$name is reported by name and the valid record survives", ({ toml }) => {
@@ -68,6 +67,21 @@ test.each<{ name: string; toml: string }>([
   expect(parsed.projects.map((p) => p.name)).toEqual(["Good"]);
   expect(parsed.errors).toHaveLength(1);
   expect(parsed.errors[0]).toMatch(/^session ("A"|#1): \S/);
+});
+
+test("REX_SESSIONS names another records file", () => {
+  expect(defaultRecordsFile({ REX_SESSIONS: "/fixtures/sessions.toml" })).toBe("/fixtures/sessions.toml");
+  expect(defaultRecordsFile({})).toEndWith(join(".config", "rex", "sessions.toml"));
+});
+
+test("a mine source needs no id", () => {
+  const toml = ["linear", "gitlab"].map((provider) => `[[session.source]]\nprovider = "${provider}"\ntype = "mine"`).join("\n");
+  const parsed = parseRecords(`[[session]]\nname = "A"\n${toml}\n`, env);
+  expect(parsed.errors).toEqual([]);
+  expect(parsed.projects[0]?.sources).toEqual([
+    { provider: "linear", type: "mine" },
+    { provider: "gitlab", type: "mine" },
+  ]);
 });
 
 test("a duplicate name keeps the first record", () => {

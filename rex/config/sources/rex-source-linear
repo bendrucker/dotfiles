@@ -1,0 +1,5 @@
+#!/usr/bin/env bun
+import { runSource } from "#rex-project/source-plugin";
+import { Config, items } from "./linear";
+
+await runSource(Config, items);

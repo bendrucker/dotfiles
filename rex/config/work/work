@@ -1,0 +1,105 @@
+#!/usr/bin/env bun
+//
+// Your tasks from every project's sources, each with the Claude sessions working on it.
+//
+//   work list                                  compact JSON for agents
+//   work items                                 rows for the Work palette picker
+//   work go <task> [--agent ID]                bring up the task's agent in Rex
+//   work url <task>                            print the task's URL
+//   work claim <task> [--block B | --agent ID] link an agent to the task
+//   work board                                 the interactive board, for a Rex pane
+//
+// A task is named by its key (ENG-123, owner/repo#12, group/api!7) or its URL.
+// claim links the agent the block shows, $REX_BLOCK by default. go --agent
+// brings up that agent without reading the sources again, for a caller that
+// already listed the task.
+
+import { parseArgs } from "node:util";
+import { showsAgent } from "#rex-claude/sessions";
+import { agentKey, findTask, pickItems } from "./board";
+import { claim, ledgerFile } from "./ledger";
+import { attach, goTo, load } from "./load";
+import { runBoard } from "./tui";
+
+const USAGE = "usage: work list | items | board | go <task> [--agent ID] | url <task> | claim <task> [--block BLOCK | --agent ID]";
+
+function print(value: unknown): void {
+  process.stdout.write(`${JSON.stringify(value)}\n`);
+}
+
+function fail(message: string): number {
+  process.stderr.write(`${message}\n`);
+  return 1;
+}
+
+async function bringUp(query: string, id: string | undefined): Promise<{ code: number; message?: string }> {
+  if (id !== undefined) {
+    return attach(id);
+  }
+  const row = findTask((await load()).rows, query);
+  return row === undefined ? { code: 1, message: `no task ${query}` } : goTo(row);
+}
+
+async function go(query: string, id: string | undefined): Promise<number> {
+  const { code, message } = await bringUp(query, id);
+  if (message !== undefined) {
+    process.stderr.write(`${message}\n`);
+  }
+  return code;
+}
+
+async function claimTask(query: string, block: string | undefined, id: string | undefined): Promise<number> {
+  const { rows, agents, panes } = await load();
+  const url = findTask(rows, query)?.url ?? (/^https?:\/\//.test(query) ? query : undefined);
+  if (url === undefined) {
+    return fail(`no task ${query}`);
+  }
+  const pane = panes.find((p) => p.block === block);
+  const agent = id === undefined ? agents.find((a) => pane !== undefined && showsAgent(pane, a)) : agents.find((a) => [a.id, a.sessionId, a.name].includes(id));
+  if (agent === undefined) {
+    return fail(id === undefined ? `no Claude session in block ${block ?? "(none)"}` : `no Claude session ${id}`);
+  }
+  await claim(ledgerFile(), agentKey(agent), url, agents.map(agentKey));
+  print({ task: url, agent: agent.id ?? agentKey(agent) });
+  return 0;
+}
+
+export async function main(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: { block: { type: "string" }, agent: { type: "string" } },
+    allowPositionals: true,
+  });
+  const [command, task] = positionals;
+  if (command === "list" || command === "items") {
+    const { rows, errors } = await load();
+    if (command === "items") {
+      print(pickItems(rows));
+      return 0;
+    }
+    print(errors.length === 0 ? { tasks: rows } : { tasks: rows, errors });
+    return 0;
+  }
+  if (command === "board") {
+    return runBoard();
+  }
+  if (command === "url" && task !== undefined) {
+    const row = findTask((await load()).rows, task);
+    if (row === undefined) {
+      return fail(`no task ${task}`);
+    }
+    process.stdout.write(`${row.url}\n`);
+    return 0;
+  }
+  if (command === "go" && task !== undefined) {
+    return go(task, values.agent);
+  }
+  if (command === "claim" && task !== undefined) {
+    return claimTask(task, values.block ?? process.env.REX_BLOCK, values.agent);
+  }
+  return fail(USAGE);
+}
+
+if (import.meta.main) {
+  process.exit(await main(process.argv.slice(2)));
+}

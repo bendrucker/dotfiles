@@ -1,0 +1,96 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`board places each agent, sorts tasks whose agents wait on you first, and drops duplicate URLs 1`] = `
+[
+  {
+    "agents": [
+      {
+        "block": "block:a",
+        "detail": "needs input: permission",
+        "id": "aaaa",
+        "link": "branch",
+        "name": "keys",
+        "session": "Work",
+        "status": "waiting",
+        "tab": "api",
+        "where": "pane",
+      },
+    ],
+    "branch": "rotate-keys",
+    "id": "group/api!7",
+    "kind": "mr",
+    "project": "Work",
+    "provider": "gitlab",
+    "repo": "group/api",
+    "source": "mine",
+    "title": "Rotate keys",
+    "url": "https://gitlab.com/group/api/-/merge_requests/7",
+  },
+  {
+    "agents": [
+      {
+        "id": "cf37276a",
+        "link": "key",
+        "name": "auth",
+        "status": "working",
+        "where": "background",
+      },
+    ],
+    "id": "ENG-123",
+    "kind": "issue",
+    "project": "Work",
+    "provider": "linear",
+    "source": "mine",
+    "title": "Refactor auth",
+    "url": "https://linear.app/acme/issue/ENG-123/refactor-auth",
+  },
+  {
+    "id": "ENG-9",
+    "kind": "issue",
+    "project": "Work",
+    "provider": "linear",
+    "source": "mine",
+    "title": "Idle",
+    "url": "https://linear.app/acme/issue/ENG-9",
+  },
+]
+`;
+
+exports[`pickItems describe the task and where its agent is 1`] = `
+{
+  "linked": [
+    {
+      "agent": "cf37276a",
+      "detail": "working · background",
+      "icon": "terminal",
+      "id": "https://linear.app/acme/issue/ENG-123/refactor-auth",
+      "subtitle": "ENG-123",
+      "title": "Refactor auth",
+      "url": "https://linear.app/acme/issue/ENG-123/refactor-auth",
+    },
+    {
+      "icon": "branch",
+      "id": "https://gitlab.com/group/api/-/merge_requests/7",
+      "subtitle": "group/api!7",
+      "title": "Rotate keys",
+      "url": "https://gitlab.com/group/api/-/merge_requests/7",
+    },
+  ],
+  "unlinked": [
+    {
+      "icon": "document",
+      "id": "https://linear.app/acme/issue/ENG-123/refactor-auth",
+      "subtitle": "ENG-123",
+      "title": "Refactor auth",
+      "url": "https://linear.app/acme/issue/ENG-123/refactor-auth",
+    },
+    {
+      "icon": "branch",
+      "id": "https://gitlab.com/group/api/-/merge_requests/7",
+      "subtitle": "group/api!7",
+      "title": "Rotate keys",
+      "url": "https://gitlab.com/group/api/-/merge_requests/7",
+    },
+  ],
+}
+`;

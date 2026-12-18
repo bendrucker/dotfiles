@@ -121,7 +121,7 @@ Picking a session focuses the pane already showing it. Otherwise a second picker
 
 ## Projects
 
-A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. The projects plugin reads it.
+A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. The projects plugin reads it. `$REX_SESSIONS` names another file in its place, for a preview on fixture projects.
 
 ### Records
 
@@ -145,7 +145,7 @@ name = "Platform"                        # optional label for the source's items
 
 `repos` lists where the project's work happens. An entry is an `owner/name` slug or a path starting with `~`, `.`, or `/`. A slug with more than two segments is a GitLab subgroup, and its checkout is `$PROJECTS/<slug>` when that exists. Prefix a slug with its host, as in `gitlab.com/group/api` or `git.example.com/group/api`, to name a two-segment GitLab project or a self-hosted one. Any host but `github.com` is GitLab. A path takes its slug and forge from its `origin` remote. A project can leave `repos` empty.
 
-`[[session.source]]` tables point at containers of candidate work. `provider` and `type` are separate fields, and `id` names the container:
+`[[session.source]]` tables point at containers of candidate work. `provider` names the plugin that lists the source, and the plugin reads the rest of the table. The bundled plugins take a `type` and, except for `mine`, an `id` naming the container:
 
 | `provider` | `type` | `id` | Items |
 | --- | --- | --- | --- |
@@ -157,8 +157,31 @@ name = "Platform"                        # optional label for the source's items
 | `github` | `search` | A search query, passed as written | Matching issues and pull requests |
 | `gitlab` | `project` | Project path | Open merge requests and issues |
 | `gitlab` | `group` | Group path | Open merge requests and issues |
+| `linear` | `mine` | None | Your assigned issues that are started or unstarted |
+| `linear` | `created` | None | Open issues you created |
+| `linear` | `projects` | None | Open projects you lead or belong to, each as one item |
+| `gitlab` | `mine` | None, with an optional `hostname` | Open merge requests you authored or review |
+| `things` | `list` | `inbox`, `today`, `tomorrow`, `upcoming`, `anytime`, `someday`, or `deadlines` | The list's to-dos, through `thingscli mcp` (Things 3.26 or later) |
+| `things` | `project`, `area` | The project's or area's Things ID | Its to-dos |
+| `things` | `tag` | A tag title, like `Claude Code` | Open to-dos with the tag, also through their project or area |
 
 The plugin skips an invalid record, names it in the output's `errors`, and keeps the valid records.
+
+### Source Plugins
+
+A source with `provider = "<name>"` runs `rex-source-<name>`, looked up in `config/sources/` first and then on `$PATH`. It reads one JSON request on stdin and prints one JSON response on stdout:
+
+```json
+{ "source": { "provider": "things", "type": "list", "id": "today" }, "timeoutMs": 8000 }
+```
+
+```json
+{ "items": [{ "kind": "task", "id": "T-1", "title": "Water plants", "url": "things:///show?id=T-1" }] }
+```
+
+`source` is the whole `[[session.source]]` table, including any keys the plugin defines. An item's `kind` is `issue`, `pr`, `mr`, or `task`, and it may add `ref`, the short key a list shows in place of an opaque `id` (empty for none), `state`, `assignee`, and, for a PR or MR, `repo` (the origin slug) and `branch` (the head branch), which the Work board links agents by. To fail, exit non-zero with the reason on the first line of stderr. The caller kills a plugin still running after `timeoutMs`, and reports a failure, a timeout, or output that breaks the contract as an error on that source alone.
+
+A plugin can be any executable, such as a shell script around a CLI. One written in TypeScript calls `runSource` from `#rex-project/source-plugin` with a zod schema for its table, as `config/sources/rex-source-github` does.
 
 ### Plugin
 
@@ -196,6 +219,63 @@ A Claude session belongs to the project when a pane in the project's Rex session
 ### Inspect Project
 
 **Inspect Project** (`inspect=`) picks a project from the same list and opens its sections as aligned tables in a floating pane over the active window of the action's session. The pane pages through `less` and closes when you quit it.
+
+## Work
+
+`config/work/` lists your tasks from every project's `[[session.source]]` and ties each one to the Claude sessions working on it. A `mine` source, or a GitHub search such as `is:open author:@me`, gives the tasks that are yours. Every source is read live on the machine. Nothing caches task titles.
+
+Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
+
+**Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `↩` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
+
+A `view` key on a `[[session.source]]` table puts its tasks under a tab of that name. The board opens on All, the union of every source with each task once, and `⇥`, `⇧⇥`, or `1` to `9` switch tabs. Tabs only filter what one refresh loaded, so switching is instant and costs no calls. Sources in different projects can share a view, and `view` can be a list, so a source can sit under its own tab and a broader one, such as a Work tab of employer sources declared only in that machine's `sessions.toml`:
+
+```toml
+[[session.source]]
+provider = "github"
+type = "search"
+id = "is:open is:pr review-requested:@me"
+view = "Reviews"
+
+[[session.source]]
+provider = "github"
+type = "search"
+id = "is:open author:@me"
+view = "Mine"
+
+[[session.source]]
+provider = "things"
+type = "tag"
+id = "Claude Code"
+view = "Things"
+
+[[session.source]]
+provider = "linear"
+type = "mine"
+view = ["Work", "Assigned"]
+```
+
+Each row starts with its source's icon. In a Nerd Font, set as `terminal.typography.font` in `rex/settings.json`, that is the provider's glyph, and otherwise a two-letter code such as `GH`. `REX_WORK_ICONS=nerd|plain` overrides the guess, and an `icon` key on a `[[session.source]]` table overrides both for that source. A Things to-do shows its area in the key column, which tells work from personal to-dos apart.
+
+A task and a Claude session are linked by, in order:
+
+| Link | When |
+| --- | --- |
+| `ledger` | A claim in the ledger file, written by **Link Focused Agent** or `rex do work claim=<task>`, maps `claude:<session id>` to the task URL. Otherwise a `dispatch-agent --task-url` row does, keyed by the session or background id |
+| `branch` | The session's checkout is on the head branch of the task's PR or MR, in the same repo |
+| `key` | The session's branch names the Linear key, as in `ben/eng-123-fix` |
+
+The ledger is `$REX_WORK_LEDGER`, or `~/.local/state/rex-work/links.json` when that is unset. It stores only task URLs and session ids, and drops sessions `claude agents` no longer lists on each claim. The board reads dispatch rows from `$XDG_STATE_HOME/dispatch-agent/dispatches.jsonl` and never writes them.
+
+```sh
+rex do work                                     # tasks with their agents, as JSON
+rex do work go=ENG-123                          # bring up the task's agent
+rex do work claim=ENG-123 block="$REX_BLOCK"    # link the agent in that pane
+rex do work open=group/api!7                    # open the task in the browser
+rex do work board=float                         # the interactive board
+```
+
+A task is named by its key (`ENG-123`, `owner/repo#12`, `group/api!7`) or its URL. An empty value, like `go=`, asks for the task, and `go=` offers only tasks with an agent.
 
 ## Agent Resume
 

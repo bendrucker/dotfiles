@@ -7,27 +7,13 @@ import { z } from "zod";
 import { slugHost } from "#forges";
 import type { Host } from "#forges";
 
-const Source = z.discriminatedUnion("provider", [
-  z.object({
-    provider: z.literal("linear"),
-    type: z.enum(["project", "issue", "team", "view"]),
-    id: z.string().min(1),
-    workspace: z.string().min(1).optional(),
-    name: z.string().optional(),
-  }),
-  z.object({
-    provider: z.literal("github"),
-    type: z.enum(["repo", "search"]),
-    id: z.string().min(1),
-    name: z.string().optional(),
-  }),
-  z.object({
-    provider: z.literal("gitlab"),
-    type: z.enum(["project", "group"]),
-    id: z.string().min(1),
-    name: z.string().optional(),
-  }),
-]);
+// A source names the plugin that lists it, rex-source-<provider>, which validates the rest of the table itself.
+const Source = z.looseObject({
+  provider: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "a lowercase plugin name"),
+  type: z.string().min(1).optional(),
+  id: z.string().min(1).optional(),
+  name: z.string().optional(),
+});
 export type Source = z.infer<typeof Source>;
 
 const SessionRecord = z.object({
@@ -78,8 +64,9 @@ export function defaultEnvironment(env: Readonly<Record<string, string | undefin
   return { home, projects: env.PROJECTS ?? join(home, "src") };
 }
 
-export function defaultRecordsFile(): string {
-  return join(homedir(), ".config", "rex", "sessions.toml");
+/** $REX_SESSIONS names another records file, so a preview can run on fixture projects with live sources. */
+export function defaultRecordsFile(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  return env.REX_SESSIONS ?? join(homedir(), ".config", "rex", "sessions.toml");
 }
 
 export function expandHome(path: string, home: string): string {
