@@ -128,7 +128,9 @@ function line(row: Row, l: Layout, selected: boolean): string {
   const { glyph, color } = GLYPHS[agent?.status ?? "none"];
   const bar = selected ? color("▌") : " ";
   const [key = "", title = "", status = "", where = ""] = cells(l, row.ref ?? row.id, row.title, agent === undefined ? "" : agentStatus(agent), agent === undefined ? "" : place(agent));
-  const keyCell = key === "" ? "" : `${link(row.url, dim(key.slice(0, -GAP.length)))}${GAP}`;
+  // The link covers the key's text alone, so its underline stops before the padding.
+  const keyText = key.trimEnd();
+  const keyCell = key === "" ? "" : `${link(row.url, dim(keyText))}${" ".repeat(Bun.stringWidth(key) - Bun.stringWidth(keyText))}`;
   const text = [`${bar} ${color(glyph)} ${dim(fit(sourceIcon(row.provider, l.icons, row.icon), 2))} `, keyCell, selected ? bold(title) : title, color(status), dim(where)].join("");
   return selected ? selectedBg(text) : text;
 }

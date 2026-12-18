@@ -163,7 +163,8 @@ test.each<{ key: string; width: number; fitted: string }>([
   expect(fitKey(key, width)).toBe(fitted);
 });
 
-test("a task's key links to its URL", () => {
+test("a task's key links to its URL, without the padding", () => {
   const line = render(makeView())[2] ?? "";
   expect(line).toContain("\u001B]8;;https://gitlab.com/group/api/-/merge_requests/7\u001B\\");
+  expect(line).toContain("group/api!7\u001B[0m\u001B]8;;\u001B\\  ");
 });
