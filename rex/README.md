@@ -228,7 +228,7 @@ Run **Work** from the command palette to pick a task, with tasks whose agent wai
 
 **Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `↩` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
 
-A `view` key on a `[[session.source]]` table puts its tasks under a tab of that name. The board opens on All, the union of every source with each task once, and `⇥`, `⇧⇥`, or `1` to `9` switch tabs. Tabs only filter what one refresh loaded, so switching is instant and costs no calls. Sources in different projects can share a view:
+A `view` key on a `[[session.source]]` table puts its tasks under a tab of that name. The board opens on All, the union of every source with each task once, and `⇥`, `⇧⇥`, or `1` to `9` switch tabs. Tabs only filter what one refresh loaded, so switching is instant and costs no calls. Sources in different projects can share a view, and `view` can be a list, so a source can sit under its own tab and a broader one, such as a Work tab of employer sources declared only in that machine's `sessions.toml`:
 
 ```toml
 [[session.source]]
@@ -248,6 +248,11 @@ provider = "things"
 type = "tag"
 id = "Claude Code"
 view = "Things"
+
+[[session.source]]
+provider = "linear"
+type = "mine"
+view = ["Work", "Assigned"]
 ```
 
 Each row starts with its source's icon. In a Nerd Font, set as `terminal.typography.font` in `rex/settings.json`, that is the provider's glyph, and otherwise a two-letter code such as `GH`. `REX_WORK_ICONS=nerd|plain` overrides the guess, and an `icon` key on a `[[session.source]]` table overrides both for that source. A Things to-do shows its area in the key column, which tells work from personal to-dos apart.

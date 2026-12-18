@@ -3,7 +3,7 @@ import { sandbox } from "#harness";
 import type { Sandbox } from "#harness";
 import { createExec } from "#rex-project/exec";
 import type { Source } from "#rex-project/records";
-import { sourcesSection } from "#rex-project/sources";
+import { sourceViews, sourcesSection } from "#rex-project/sources";
 
 let box: Sandbox;
 
@@ -47,4 +47,13 @@ test.each<{ name: string; body?: string; message: string }>([
 test.each(["github", "gitlab", "linear", "things"])("the bundled %s plugin serves the contract", async (provider) => {
   const { errors } = await sourcesSection(createExec(5000), [{ provider, type: "nope" }], { timeoutMs: 5000 });
   expect(errors[0]?.message).toMatch(/type/i);
+});
+
+test.each<{ name: string; view: unknown; views: string[] }>([
+  { name: "no view", view: undefined, views: [] },
+  { name: "one name", view: "Work", views: ["Work"] },
+  { name: "a list", view: ["Work", "Reviews"], views: ["Work", "Reviews"] },
+  { name: "a list with blanks and non-strings", view: ["Work", "", 3], views: ["Work"] },
+])("sourceViews reads $name", ({ view, views }) => {
+  expect(sourceViews({ provider: "github", view })).toEqual(views);
 });

@@ -29,10 +29,8 @@ export interface Worker {
   block?: string;
 }
 
-export interface Row extends Omit<Task, "view"> {
+export interface Row extends Task {
   agents?: Worker[];
-  /** Every view a source listing the task names, in source order. */
-  views?: string[];
 }
 
 export type Ledger = Record<string, string>;
@@ -106,10 +104,14 @@ function rank(row: Row): number {
 // One task per URL, taken from the first source to list it, carrying the views of every source that does.
 function merged(tasks: Task[]): Omit<Row, "agents">[] {
   const byUrl = new Map<string, Omit<Row, "agents">>();
-  for (const { view, ...task } of tasks) {
-    const row: Omit<Row, "agents"> = byUrl.get(task.url) ?? task;
-    const views = view === undefined || row.views?.includes(view) ? row.views : [...(row.views ?? []), view];
-    byUrl.set(task.url, views === undefined ? row : { ...row, views });
+  for (const task of tasks) {
+    const row = byUrl.get(task.url);
+    if (row === undefined) {
+      byUrl.set(task.url, task);
+      continue;
+    }
+    const views = [...new Set([...(row.views ?? []), ...(task.views ?? [])])];
+    byUrl.set(task.url, views.length === 0 ? row : { ...row, views });
   }
   return [...byUrl.values()];
 }

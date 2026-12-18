@@ -8,7 +8,7 @@ import { createExec, messageOf } from "#rex-project/exec";
 import type { Exec } from "#rex-project/exec";
 import { defaultEnvironment, defaultRecordsFile, loadRecords } from "#rex-project/records";
 import type { Source } from "#rex-project/records";
-import { sourcesSection } from "#rex-project/sources";
+import { sourceViews, sourcesSection } from "#rex-project/sources";
 import { listAgents, listPanes } from "#rex-claude/sessions";
 import type { Agent, Pane } from "#rex-claude/sessions";
 import { board, reachable } from "./board";
@@ -22,8 +22,7 @@ const CLAUDE = join(import.meta.dir, "..", "claude", "claude");
 
 // Every view a source names, in the order the records list them.
 function viewsOf(projects: readonly { sources: readonly Source[] }[]): string[] {
-  const names = projects.flatMap((project) => project.sources.map((source) => source.view)).filter((view) => typeof view === "string");
-  return [...new Set(names)];
+  return [...new Set(projects.flatMap((project) => project.sources.flatMap(sourceViews)))];
 }
 
 async function tasks(exec: Exec, errors: string[]): Promise<{ found: Task[]; views: string[] }> {
