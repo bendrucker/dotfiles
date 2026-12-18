@@ -70,6 +70,15 @@ test.each<{ name: string; view: Partial<View> }>([
   expect(plain(lines)).toMatchSnapshot();
 });
 
+test("a narrow pane cuts the tab strip to the shown tab and the footer to fit", () => {
+  for (const tab of [undefined, "Reviews"]) {
+    const lines = plain(render(makeView({ rows: viewRows(), tabs: TABS, tab, width: 30 })));
+    expect(lines.every((line) => Bun.stringWidth(line) <= 30)).toBe(true);
+    expect(lines[0]).toContain(tab ?? "All");
+    expect(lines[0]).not.toContain("Created");
+  }
+});
+
 function manyRows(): Row[] {
   return Array.from({ length: 20 }, (_, i) => makeTask({ id: `ENG-${i}`, title: `Task ${i}`, url: `https://x/${i}` }));
 }

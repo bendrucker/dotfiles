@@ -104,13 +104,18 @@ function help(width: number): string[] {
 }
 
 // All, then each view, with the shown one in reverse video and a count after each.
+// When the strip is wider than the pane, only the shown tab is left, so the line never wraps.
 function tabStrip(view: View): { text: string; width: number } {
   const names = [undefined, ...(view.tabs ?? [])];
   const labels = names.map((name) => {
     const label = ` ${name ?? "All"} ${inTab(view.rows, name).length} `;
-    return { label, text: name === view.tab ? inverse(label) : dim(label) };
+    return { label, shown: name === view.tab };
   });
-  return { text: ` ${labels.map((l) => l.text).join("")}`, width: 1 + labels.reduce((sum, l) => sum + Bun.stringWidth(l.label), 0) };
+  const room = view.width - 2;
+  const all = labels.reduce((sum, l) => sum + Bun.stringWidth(l.label), 0);
+  const kept = all <= room ? labels : labels.filter((l) => l.shown).map((l) => ({ ...l, label: fit(l.label, room).trimEnd() }));
+  const text = kept.map((l) => (l.shown ? inverse(l.label) : dim(l.label))).join("");
+  return { text: ` ${text}`, width: 1 + kept.reduce((sum, l) => sum + Bun.stringWidth(l.label), 0) };
 }
 
 function header(view: View, shown: Row[]): string {
@@ -122,12 +127,18 @@ function header(view: View, shown: Row[]): string {
   return gap < 1 ? title.text : `${title.text}${" ".repeat(gap)}${dim(status)} `;
 }
 
+// Cut to the pane like every other line, since a wrapped footer pushes the board down a line.
 function footer(view: View): string {
+  const room = view.width - 1;
   if (view.filtering) {
-    return ` /${view.filter ?? ""}▏`;
+    return fit(` /${view.filter ?? ""}▏`, room).trimEnd();
   }
-  const filter = view.filter ? `${bold("/")}${view.filter}  ` : "";
-  return dim(` ${filter}↩ go  o open  / filter  ? keys  q quit`);
+  const keys = "↩ go  o open  / filter  ? keys  q quit";
+  if (!view.filter) {
+    return dim(fit(` ${keys}`, room).trimEnd());
+  }
+  const plain = ` /${view.filter}  ${keys}`;
+  return Bun.stringWidth(plain) <= room ? dim(` ${bold("/")}${view.filter}  ${keys}`) : dim(fit(plain, room).trimEnd());
 }
 
 // The header and its rule take the first two lines, and errors, a rule, and the footer the last.
