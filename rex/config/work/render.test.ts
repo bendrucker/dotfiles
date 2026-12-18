@@ -3,7 +3,7 @@ import { makeAgent, makePane } from "#rex-claude/fixtures";
 import type { Agent } from "#rex-claude/sessions";
 import { board } from "./board";
 import type { Checkout, Row, Task } from "./board";
-import { render, shownRows } from "./render";
+import { fitKey, render, shownRows } from "./render";
 import type { View } from "./render";
 import { onKey } from "./tui";
 import type { State } from "./tui";
@@ -42,7 +42,7 @@ function viewRows(): Row[] {
 const TABS = ["Assigned", "Created", "Reviews"];
 
 // oxlint-disable-next-line no-control-regex -- ESC is what the pattern is for.
-const plain = (lines: string[]) => lines.map((line) => line.replaceAll(/\u001B\[[0-9;?]*[A-Za-z]/g, ""));
+const plain = (lines: string[]) => lines.map((line) => line.replaceAll(/\u001B\[[0-9;?]*[A-Za-z]|\u001B\]8;;[^\u001B]*\u001B\\/g, ""));
 
 function makeView(overrides: Partial<View> = {}): View {
   return { rows: rows(), width: 90, height: 9, selected: 0, ...overrides };
@@ -151,4 +151,19 @@ test("a wide character in a key keeps the title column aligned", () => {
   });
   expect(new Set(starts).size).toBe(1);
   expect(lines.every((line) => Bun.stringWidth(line) <= 90)).toBe(true);
+});
+
+test.each<{ key: string; width: number; fitted: string }>([
+  { key: "backnotprop/plannotator#412", width: 24, fitted: "backnot…/plannotator#412" },
+  { key: "terraform-linters/tflint-ruleset-aws#5", width: 24, fitted: "te…/tflint-ruleset-aws#5" },
+  { key: "shadcn-ui/ui#12626", width: 24, fitted: "shadcn-ui/ui#12626      " },
+  { key: "group/sub/api!1234", width: 12, fitted: "gr…/api!1234" },
+  { key: "Open Source", width: 6, fitted: "Open …" },
+])("a key of $key keeps its number in $width cells", ({ key, width, fitted }) => {
+  expect(fitKey(key, width)).toBe(fitted);
+});
+
+test("a task's key links to its URL", () => {
+  const line = render(makeView())[2] ?? "";
+  expect(line).toContain("\u001B]8;;https://gitlab.com/group/api/-/merge_requests/7\u001B\\");
 });

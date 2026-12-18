@@ -64,7 +64,7 @@ test.each<{ type: string; data: Json; found: SourceItem[] }>([
   expect(ran[0]).not.toContain("--variables-json");
 });
 
-test("a GitHub search keeps a pull request's head branch and skips nodes it can't read", async () => {
+test("a GitHub search keeps a pull request's head branch, keys your own repos without the owner, and skips nodes it can't read", async () => {
   const pr = {
     __typename: "PullRequest",
     number: 4,
@@ -75,10 +75,12 @@ test("a GitHub search keeps a pull request's head branch and skips nodes it can'
     assignees: { nodes: [{ login: "ben" }] },
     headRefName: "fix-it",
   };
-  const { exec } = fakeExec({ "gh api graphql": { data: { search: { nodes: [pr, { __typename: "Discussion" }] } } } });
+  const own = { ...pr, number: 5, url: "https://github.com/ben/r/pull/5", repository: { nameWithOwner: "ben/r" } };
+  const { exec } = fakeExec({ "gh api graphql": { data: { viewer: { login: "ben" }, search: { nodes: [pr, own, { __typename: "Discussion" }] } } } });
   const data = await githubItems(exec, GithubConfig.parse({ type: "search", id: "is:open author:@me" }));
   expect(data).toEqual([
     { kind: "pr", id: "o/r#4", title: "Fix", url: pr.url, state: "open", assignee: "ben", repo: "o/r", branch: "fix-it" },
+    { kind: "pr", id: "ben/r#5", ref: "r#5", title: "Fix", url: own.url, state: "open", assignee: "ben", repo: "ben/r", branch: "fix-it" },
   ]);
 });
 

@@ -10,10 +10,11 @@ export const Config = z.object({ type: z.enum(["repo", "search"]), id: z.string(
 export type Config = z.infer<typeof Config>;
 
 const NODE = "number title url state repository { nameWithOwner } assignees(first: 1) { nodes { login } }";
-const SEARCH = `query($q: String!) { search(query: $q, type: ISSUE, first: 50) { nodes { __typename ... on Issue { ${NODE} } ... on PullRequest { ${NODE} headRefName } } } }`;
+const SEARCH = `query($q: String!) { viewer { login } search(query: $q, type: ISSUE, first: 50) { nodes { __typename ... on Issue { ${NODE} } ... on PullRequest { ${NODE} headRefName } } } }`;
 
 const Search = z.object({
   data: z.object({
+    viewer: z.object({ login: z.string() }),
     search: z.object({
       nodes: z.array(
         z.object({
@@ -34,7 +35,10 @@ const Search = z.object({
 export async function items(exec: Exec, source: Config): Promise<SourceItem[]> {
   const query = source.type === "repo" ? `repo:${source.id} is:open` : source.id;
   const out = await output(exec, ["gh", "api", "graphql", "-f", `query=${SEARCH}`, "-f", `q=${query}`]);
-  return Search.parse(JSON.parse(out)).data.search.nodes.flatMap((node) => {
+  const { viewer, search } = Search.parse(JSON.parse(out)).data;
+  // Your own repositories are keyed without the owner, which every one of them shares.
+  const own = `${viewer.login}/`;
+  return search.nodes.flatMap((node) => {
     const { number, title, url, state, repository } = node;
     if (number === undefined || title === undefined || url === undefined || repository === undefined) {
       return [];
@@ -43,6 +47,7 @@ export async function items(exec: Exec, source: Config): Promise<SourceItem[]> {
     const item: SourceItem = {
       kind: node.__typename === "PullRequest" ? "pr" : "issue",
       id: `${repository.nameWithOwner}#${number}`,
+      ...(repository.nameWithOwner.startsWith(own) ? { ref: `${repository.nameWithOwner.slice(own.length)}#${number}` } : null),
       title,
       url,
       ...(state === undefined ? null : { state: state.toLowerCase() }),

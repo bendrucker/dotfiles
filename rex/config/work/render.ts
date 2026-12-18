@@ -69,6 +69,27 @@ function fit(text: string, width: number): string {
   return width <= 0 ? "" : pad(truncate(text, width), width);
 }
 
+// A key like owner/name#12 cut to its width: the number stays whole, and the owner gives way before the name.
+export function fitKey(key: string, width: number): string {
+  const parts = /^(?<owner>.+\/)?(?<name>[^/]+?)(?<num>[#!]\d+)?$/u.exec(key)?.groups;
+  if (Bun.stringWidth(key) <= width || parts === undefined) {
+    return fit(key, width);
+  }
+  const owner = parts.owner ?? "";
+  const name = parts.name ?? "";
+  const num = parts.num ?? "";
+  const room = width - Bun.stringWidth(num);
+  const ownerRoom = owner === "" ? 0 : Math.max(Math.min(Bun.stringWidth(owner), 4), room - Bun.stringWidth(name));
+  if (room - ownerRoom < 2) {
+    return fit(key, width);
+  }
+  const ownerPart = owner === "" ? "" : `${truncate(owner.slice(0, -1), ownerRoom - 1)}/`;
+  return fit(`${ownerPart}${truncate(name, room - Bun.stringWidth(ownerPart))}${num}`, width);
+}
+
+// OSC 8, which a terminal shows as a link to open with a cmd-click.
+const link = (url: string, text: string) => `\u001B]8;;${url}\u001B\\${text}\u001B]8;;\u001B\\`;
+
 const agentStatus = (agent: Worker) => agent.detail ?? agent.status;
 
 const PREFIX = 7;
@@ -91,7 +112,7 @@ function layout(rows: Row[], width: number, icons: IconSet): Layout {
 
 function cells(l: Layout, key: string, title: string, agent: string, where: string): string[] {
   return [
-    l.keyWidth === 0 ? "" : `${fit(key, l.keyWidth)}${GAP}`,
+    l.keyWidth === 0 ? "" : `${fitKey(key, l.keyWidth)}${GAP}`,
     fit(title, l.titleWidth),
     l.agentWidth === 0 ? "" : `${GAP}${fit(agent, l.agentWidth)}`,
     l.whereWidth === 0 ? "" : `${GAP}${fit(where, l.whereWidth)}`,
@@ -107,7 +128,8 @@ function line(row: Row, l: Layout, selected: boolean): string {
   const { glyph, color } = GLYPHS[agent?.status ?? "none"];
   const bar = selected ? color("▌") : " ";
   const [key = "", title = "", status = "", where = ""] = cells(l, row.ref ?? row.id, row.title, agent === undefined ? "" : agentStatus(agent), agent === undefined ? "" : place(agent));
-  const text = [`${bar} ${color(glyph)} ${dim(fit(sourceIcon(row.provider, l.icons, row.icon), 2))} `, dim(key), selected ? bold(title) : title, color(status), dim(where)].join("");
+  const keyCell = key === "" ? "" : `${link(row.url, dim(key.slice(0, -GAP.length)))}${GAP}`;
+  const text = [`${bar} ${color(glyph)} ${dim(fit(sourceIcon(row.provider, l.icons, row.icon), 2))} `, keyCell, selected ? bold(title) : title, color(status), dim(where)].join("");
   return selected ? selectedBg(text) : text;
 }
 
