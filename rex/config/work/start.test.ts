@@ -3,10 +3,10 @@ import { sandbox } from "#harness";
 import type { Sandbox } from "#harness";
 import type { Exec, Result } from "#rex-project/exec";
 import type { Environment, Project } from "#rex-project/records";
-import { makeAgent, makePane } from "#rex-claude/fixtures";
+import { makePane } from "#rex-claude/fixtures";
 import type { Task } from "./board";
 import { readLedger } from "./ledger";
-import { agentArgv, branchFor, labelFor, labelPane, promptFor, repoChoices, splitArgv, start, startInBackground, targetFor, workdir } from "./start";
+import { agentArgv, branchFor, labelFor, labelPane, promptFor, repoChoices, splitArgv, start, startBeside, startInBackground, tabArgv, targetFor, workdir } from "./start";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -45,9 +45,12 @@ function fakeExec(handler: (argv: readonly string[]) => Result): { exec: Exec; c
   return { exec, calls };
 }
 
+// The first entry is the main checkout, as wt lists it.
 function wtList(entries: [branch: string, path: string][]): string {
-  return JSON.stringify({ items: entries.map(([branch, path]) => ({ branch, worktree: { path } })) });
+  return JSON.stringify({ items: entries.map(([branch, path], index) => ({ branch, worktree: { path, main: index === 0 } })) });
 }
+
+const noBranch: Result = { code: 1, stdout: "", stderr: "" };
 
 describe("branchFor", () => {
   test.each([
@@ -55,10 +58,10 @@ describe("branchFor", () => {
     ["a Linear issue starts with its key", makeTask(), "eng-123-refactor-auth"],
     ["any tracker's key works the same", makeTask({ id: "OPS-4", provider: "jira" }), "ops-4-refactor-auth"],
     ["a GitHub issue starts with its number", makeTask({ id: "acme/api#7", provider: "github", repo: "acme/api", title: "Fix: the login page!" }), "7-fix-the-login-page"],
-    ["a to-do has only its title", todo, "charge-the-mouse"],
+    ["a to-do has its title and a piece of its id", todo, "charge-the-mouse-49yf"],
     ["a title past five words is cut", makeTask({ title: "one two three four five six seven" }), "eng-123-one-two-three-four-five"],
     ["a title with no words leaves the key", makeTask({ title: "!!!" }), "eng-123"],
-    ["nothing to name it by", makeTask({ kind: "task", id: "x", title: "" , provider: "things" }), "task"],
+    ["nothing to name it by but the id", makeTask({ kind: "task", id: "x", title: "", provider: "things" }), "task-x"],
   ])("%s", (_, task, branch) => {
     expect(branchFor(task)).toBe(branch);
   });
@@ -137,12 +140,12 @@ describe("targetFor", () => {
   });
 });
 
-test("only a task without a repo, in a project with several, offers a choice", () => {
-  const repos = [{ ref: "acme/api" }, { ref: "acme/web" }];
+test("only a task without a repo, in a project with several checkouts, offers a choice", () => {
+  const repos = [{ ref: "acme/api", path: "/co/api" }, { ref: "acme/web", path: "/co/web" }, { ref: "acme/docs" }];
   const project: Project = { name: "Work", repos, sources: [] };
   expect(repoChoices(makeTask(), project)).toEqual(["acme/api", "acme/web"]);
   expect(repoChoices(pr, project)).toEqual([]);
-  expect(repoChoices(makeTask(), { ...project, repos: repos.slice(0, 1) })).toEqual([]);
+  expect(repoChoices(makeTask(), { ...project, repos: repos.slice(1) })).toEqual([]);
   expect(repoChoices(makeTask(), undefined)).toEqual([]);
 });
 
@@ -171,6 +174,9 @@ describe("workdir", () => {
   test("makes a branch for an issue, and finds a worktree wt named differently by what's new", async () => {
     let made = false;
     const { exec, calls } = fakeExec((argv) => {
+      if (argv[0] === "git") {
+        return noBranch;
+      }
       if (argv[3] === "switch") {
         made = true;
         return ok();
@@ -178,21 +184,57 @@ describe("workdir", () => {
       return ok(wtList(made ? [["main", "/co/api"], ["renamed", "/wt/renamed"]] : [["main", "/co/api"]]));
     });
     expect(await workdir(exec, makeTask(), { repo })).toBe("/wt/renamed");
-    expect(calls[1]).toEqual(["wt", "-C", "/co/api", "switch", "--create", "eng-123-refactor-auth"]);
+    expect(calls[1]).toEqual(["git", "-C", "/co/api", "rev-parse", "--verify", "--quiet", "refs/heads/eng-123-refactor-auth"]);
+    expect(calls[2]).toEqual(["wt", "-C", "/co/api", "switch", "--create", "eng-123-refactor-auth"]);
+  });
+
+  test("checks out a branch left from a removed worktree without creating it", async () => {
+    let made = false;
+    const { exec, calls } = fakeExec((argv) => {
+      if (argv[0] === "git") {
+        return ok();
+      }
+      if (argv[3] === "switch") {
+        made = true;
+        return ok();
+      }
+      return ok(wtList(made ? [["main", "/co/api"], ["eng-123-refactor-auth", "/wt/eng-123"]] : [["main", "/co/api"]]));
+    });
+    expect(await workdir(exec, makeTask(), { repo })).toBe("/wt/eng-123");
+    expect(calls[2]).toEqual(["wt", "-C", "/co/api", "switch", "eng-123-refactor-auth"]);
+  });
+
+  test("never starts a PR's agent in the main checkout, even when the PR's branch shares its name", async () => {
+    const fork = { ...pr, branch: "main" };
+    let made = false;
+    const { exec, calls } = fakeExec((argv) => {
+      if (argv[3] === "switch") {
+        made = true;
+        return ok();
+      }
+      return ok(wtList(made ? [["main", "/co/api"], ["contributor-main", "/wt/contributor-main"]] : [["main", "/co/api"]]));
+    });
+    expect(await workdir(exec, fork, { repo })).toBe("/wt/contributor-main");
+    expect(calls[1]).toEqual(["wt", "-C", "/co/api", "switch", pr.url]);
   });
 
   test("fails when wt switch made no worktree", async () => {
-    const { exec } = fakeExec(() => ok(wtList([["main", "/co/api"]])));
+    const { exec } = fakeExec((argv) => (argv[0] === "git" ? noBranch : ok(wtList([["main", "/co/api"]]))));
     await expect(workdir(exec, makeTask(), { repo })).rejects.toThrow("wt switch made no worktree for eng-123-refactor-auth in /co/api");
   });
 
   test("a failed wt switch fails with its error", async () => {
-    const { exec } = fakeExec((argv) => (argv[3] === "switch" ? { code: 1, stdout: "", stderr: "branch exists\n" } : ok(wtList([]))));
-    await expect(workdir(exec, makeTask(), { repo })).rejects.toThrow("branch exists");
+    const { exec } = fakeExec((argv) => {
+      if (argv[0] === "git") {
+        return noBranch;
+      }
+      return argv[3] === "switch" ? { code: 1, stdout: "", stderr: "hook failed\n" } : ok(wtList([]));
+    });
+    await expect(workdir(exec, makeTask(), { repo })).rejects.toThrow("hook failed");
   });
 
   test("clones a missing checkout first", async () => {
-    const { exec, calls } = fakeExec((argv) => (argv[0] === "clone-repo" ? ok("/src/acme/api\n") : ok(wtList([["rotate-keys", "/wt/rotate-keys"]]))));
+    const { exec, calls } = fakeExec((argv) => (argv[0] === "clone-repo" ? ok("/src/acme/api\n") : ok(wtList([["main", "/src/acme/api"], ["rotate-keys", "/wt/rotate-keys"]]))));
     expect(await workdir(exec, pr, { repo: { ref: "acme/api" }, clone: "https://github.com/acme/api" })).toBe("/wt/rotate-keys");
     expect(calls[0]).toEqual(["clone-repo", "https://github.com/acme/api"]);
     expect(calls[1]).toEqual(["wt", "-C", "/src/acme/api", "list", "--format=json", "--minimal"]);
@@ -205,7 +247,7 @@ describe("workdir", () => {
   });
 
   test("a project path in git gets a worktree like a repo", async () => {
-    const { exec } = fakeExec((argv) => (argv[0] === "git" ? ok("true\n") : ok(wtList([["charge-the-mouse", "/wt/charge"]]))));
+    const { exec } = fakeExec((argv) => (argv[0] === "git" ? ok("true\n") : ok(wtList([["main", "/home/u/.dotfiles"], ["charge-the-mouse-49yf", "/wt/charge"]]))));
     expect(await workdir(exec, todo, { dir: "/home/u/.dotfiles" })).toBe("/wt/charge");
   });
 });
@@ -217,6 +259,14 @@ test("the split opens Claude to the right of the pane, labeled with the task", (
     ...agentArgv(makeTask(), "uuid-1"),
   ]);
   expect(agentArgv(makeTask(), "uuid-1")).toEqual(["claude", "--session-id", "uuid-1", "--name", "eng-123-refactor-auth", promptFor(makeTask())]);
+});
+
+test("an agent beside a floating pane opens in a new tab instead of a split", async () => {
+  const float = makePane({ session: "session:w", block: "block:f", floating: true });
+  const { exec, calls } = fakeExec(() => ok("{}"));
+  const session = await startBeside(exec, makeTask(), float, "/wt/eng-123");
+  expect(calls[0]).toEqual(tabArgv(makeTask(), float, "/wt/eng-123", session));
+  expect(calls[0]?.slice(0, 7)).toEqual(["rex", "window", "new", "-s", "session:w", "ENG-123 Refactor auth", "-c"]);
 });
 
 test("a background agent runs claude --bg in the worktree and returns its id", async () => {
@@ -247,7 +297,6 @@ describe("start", () => {
   let ledger: string;
   const environment: Environment = { home: "/home/u", projects: "/home/u/src" };
   const project: Project = { name: "Work", repos: [{ ref: "acme/api", slug: "acme/api", path: "/co/api" }], sources: [] };
-  const live = makeAgent({ sessionId: "live-session" });
 
   beforeEach(() => {
     box = sandbox("rex-work-start");
@@ -257,12 +306,12 @@ describe("start", () => {
   afterEach(() => box.remove());
 
   function worktreeExec(extra: (argv: readonly string[]) => Result | undefined) {
-    return fakeExec((argv) => extra(argv) ?? ok(wtList([["eng-123-refactor-auth", "/wt/eng-123"]])));
+    return fakeExec((argv) => extra(argv) ?? ok(wtList([["main", "/co/api"], ["eng-123-refactor-auth", "/wt/eng-123"]])));
   }
 
   test("a new agent needs a pane to open beside, and touches nothing without one", async () => {
     const { exec, calls } = worktreeExec(() => undefined);
-    const context = { projects: [project], panes: [], agents: [] };
+    const context = { projects: [project], panes: [] };
     await expect(start(exec, context, makeTask(), { background: false, environment, ledger })).rejects.toThrow("a new agent opens beside a pane");
     await expect(start(exec, context, makeTask(), { background: false, beside: "block:x", environment, ledger })).rejects.toThrow("no Rex pane block:x");
     expect(calls).toEqual([]);
@@ -271,25 +320,25 @@ describe("start", () => {
   test("an interactive agent opens beside the pane and is linked by its session id", async () => {
     const pane = makePane({ session: "session:w", block: "block:b" });
     const { exec, calls } = worktreeExec((argv) => (argv[1] === "split" ? ok("{}") : undefined));
-    const started = await start(exec, { projects: [project], panes: [pane], agents: [live] }, makeTask(), { background: false, beside: "block:b", environment, ledger });
+    const started = await start(exec, { projects: [project], panes: [pane] }, makeTask(), { background: false, beside: "block:b", environment, ledger });
     expect(started.dir).toBe("/wt/eng-123");
     const split = calls.find((argv) => argv[1] === "split") ?? [];
     expect(split[split.indexOf("--session-id") + 1]).toBe(started.agent);
     expect(await readLedger(ledger)).toEqual({ [`claude:${started.agent}`]: makeTask().url });
   });
 
-  test("a background agent is linked by the id claude --bg prints, keeping live claims", async () => {
-    await Bun.write(ledger, JSON.stringify({ "claude:live-session": "https://x/1", "claude:gone": "https://x/2" }));
+  test("a background agent is linked by the id claude --bg prints, and every other link stays", async () => {
+    await Bun.write(ledger, JSON.stringify({ "claude:other": "https://x/1" }));
     const { exec } = worktreeExec((argv) => (argv[0] === "/bin/sh" ? ok("backgrounded · 7f3a2c1d · eng-123\n") : undefined));
-    const started = await start(exec, { projects: [project], panes: [], agents: [live] }, makeTask(), { background: true, environment, ledger });
+    const started = await start(exec, { projects: [project], panes: [] }, makeTask(), { background: true, environment, ledger });
     expect(started).toEqual({ task: makeTask().url, agent: "7f3a2c1d", dir: "/wt/eng-123" });
-    expect(await readLedger(ledger)).toEqual({ "claude:live-session": "https://x/1", "claude:7f3a2c1d": makeTask().url });
+    expect(await readLedger(ledger)).toEqual({ "claude:other": "https://x/1", "claude:7f3a2c1d": makeTask().url });
   });
 
   test("a split that fails records no link", async () => {
     const pane = makePane({ block: "block:b" });
     const { exec } = worktreeExec((argv) => (argv[1] === "split" ? { code: 1, stdout: "", stderr: "no client" } : undefined));
-    await expect(start(exec, { projects: [project], panes: [pane], agents: [] }, makeTask(), { background: false, beside: "block:b", environment, ledger })).rejects.toThrow("no client");
+    await expect(start(exec, { projects: [project], panes: [pane] }, makeTask(), { background: false, beside: "block:b", environment, ledger })).rejects.toThrow("no client");
     expect(await readLedger(ledger)).toEqual({});
   });
 });

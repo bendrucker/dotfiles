@@ -31,8 +31,8 @@ local function claim(ctx, task, block)
   cli.run(CLI, { "claim", task, "--block", block or ctx.block_id or "" }, opts(ctx))
 end
 
--- A clone and a worktree's setup hooks can outlast the 30s the other commands get.
-local START_TIMEOUT = 120
+-- Loading the tasks, a clone, and a worktree's setup hooks run in turn, each bounded at 90s by the CLI.
+local START_TIMEOUT = 300
 
 -- An interactive agent opens beside the block, and a background one needs none.
 local function start(ctx, task, background, repo, block)

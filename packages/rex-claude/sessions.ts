@@ -24,7 +24,7 @@ const View = z.object({
     z.object({
       window_id: z.string(),
       label: z.string().optional(),
-      layers: z.array(z.object({ blocks: z.array(z.object({ block_id: z.string() })) })),
+      layers: z.array(z.object({ kind: z.string().nullish(), blocks: z.array(z.object({ block_id: z.string() })) })),
     }),
   ),
 });
@@ -40,6 +40,8 @@ export interface Pane {
   // The label of the window, which the app shows as a tab.
   tab?: string;
   block: string;
+  /** The block sits in a floating layer rather than the tab's tiled one. */
+  floating?: boolean;
   pid?: number;
   cwd?: string;
   args?: string;
@@ -111,12 +113,14 @@ export async function listPanes(exec: Exec = defaultExec, errors?: string[]): Pr
 
 async function sessionPanes(exec: Exec, session: string, label: string): Promise<Pane[]> {
   const view = View.parse(JSON.parse(await output(exec, ["rex", "api", "call", "-s", session, "session.view"])));
-  const blocks = view.windows.flatMap((w) => w.layers.flatMap((l) => l.blocks.map((b) => ({ window: w.window_id, tab: w.label, block: b.block_id }))));
+  const blocks = view.windows.flatMap((w) =>
+    w.layers.flatMap((l) => l.blocks.map((b) => ({ window: w.window_id, tab: w.label, block: b.block_id, floating: l.kind != null && l.kind !== "tiled" }))),
+  );
   return Promise.all(
-    blocks.map(async ({ window, tab, block }) => {
+    blocks.map(async ({ window, tab, block, floating }) => {
       const call = await exec(["rex", "block", "call", "-s", session, "-b", block, "process"]).catch(() => undefined);
       const fg = call?.code === 0 ? Process.parse(JSON.parse(call.stdout)).foreground : undefined;
-      return { session, label, window, tab, block, pid: fg?.pid, cwd: fg?.cwd };
+      return { session, label, window, tab, block, ...(floating ? { floating } : null), pid: fg?.pid, cwd: fg?.cwd };
     }),
   );
 }

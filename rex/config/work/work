@@ -22,7 +22,7 @@ import { parseArgs } from "node:util";
 import { showsAgent } from "#rex-claude/sessions";
 import { createExec } from "#rex-project/exec";
 import { defaultEnvironment } from "#rex-project/records";
-import { agentKey, findTask, pickItems } from "./board";
+import { agentKey, agentKeys, findTask, pickItems } from "./board";
 import type { PickItem } from "./board";
 import { claim, ledgerFile } from "./ledger";
 import { attach, goTo, load } from "./load";
@@ -70,7 +70,7 @@ async function claimTask(query: string, block: string | undefined, id: string | 
   if (agent === undefined) {
     return fail(id === undefined ? `no Claude session in block ${block ?? "(none)"}` : `no Claude session ${id}`);
   }
-  await claim(ledgerFile(), agentKey(agent), url, agents.map(agentKey));
+  await claim(ledgerFile(), agentKey(agent), url, agents.flatMap(agentKeys));
   // Only a pane can carry the label, and a claim by URL alone has no title to put on it.
   const shown = pane ?? panes.find((p) => showsAgent(p, agent));
   const warning = row === undefined || shown === undefined ? undefined : await labelPane(createExec(5000), row, shown);

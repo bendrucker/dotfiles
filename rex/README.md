@@ -289,13 +289,13 @@ A task is named by its key (`ENG-123`, `owner/repo#12`, `group/api!7`) or its UR
 | Issue with a repo (GitHub, GitLab) | its own repo | the one on the task's branch, else `wt switch --create` |
 | Issue or to-do without one (Linear, Things) | `repo=`, else the project's first repo with a checkout | the one on the task's branch, else `wt switch --create` |
 
-A task's own repo is the project's checkout of it, then `$PROJECTS/<slug>`, then a fresh `clone-repo`. A project with no `repos` starts the agent in its `path`, in a worktree when the path is a git checkout. From the palette, a task with a choice of repos asks which one first. The board takes the first.
+A task's own repo is the project's checkout of it, then `$PROJECTS/<slug>`, then a fresh `clone-repo`. A project with no `repos` starts the agent in its `path`, in a worktree when the path is a git checkout. From the palette, a task with a choice of checkouts asks which one first. The board takes the first with a checkout.
 
-The branch for an issue or to-do is its key and the first words of its title, such as `eng-123-refactor-auth`. A Linear key in the branch is also what links the agent to the task by `key`, so the link holds even without the ledger. The agent's first prompt names the task's key, title, and URL, and its Claude session is named like the branch.
+The branch for an issue or to-do is its key and the first words of its title, such as `eng-123-refactor-auth`. A to-do has no key, so its branch ends with a piece of its id instead. A branch left from a removed worktree is checked out again. A Linear key in the branch is also what links the agent to the task by `key`, so the link holds even without the ledger. The agent's first prompt names the task's key, title, and URL, and its Claude session is named like the branch.
 
 New Agent records the link in the ledger under the Claude session id it starts the agent with (`claude --session-id`), and New Background Agent under the id `claude --bg` prints, so the board shows the agent on its task at the next refresh.
 
-Every new link labels the agent's pane with the task's key and title, like `ENG-123 Refactor auth`, so Rex shows which task a pane works on. New Agent sets the label when it opens the split, and **Link Focused Agent** (`claim=`) renames the pane it links. A rename that fails leaves the link in place and warns on stderr.
+A new link to a pane labels it with the task's key and title, like `ENG-123 Refactor auth`, so Rex shows which task a pane works on. New Agent sets the label when it opens the split, and **Link Focused Agent** (`claim=`) renames the pane it links. A rename that fails leaves the link in place, and `work claim` prints a warning. From a floating board, `n` opens the agent in a new tab of the board's session, named for the task, since a split would squeeze it into the float.
 
 ## Agent Resume
 

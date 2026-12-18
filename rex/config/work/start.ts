@@ -8,8 +8,7 @@ import type { Exec } from "#rex-project/exec";
 import { repoFromRef } from "#rex-project/records";
 import type { Environment, Project, Repo } from "#rex-project/records";
 import { worktreesSection } from "#rex-project/sections";
-import type { Agent, Pane } from "#rex-claude/sessions";
-import { agentKey } from "./board";
+import type { Pane } from "#rex-claude/sessions";
 import type { Task } from "./board";
 import { claim } from "./ledger";
 
@@ -46,9 +45,12 @@ export function branchFor(task: Task): string {
   if (task.branch !== undefined && task.branch !== "") {
     return task.branch;
   }
-  const name = [keyPart(task), slug(task.title, BRANCH_WORDS)].filter((part) => part !== "").join("-");
+  const key = keyPart(task);
+  // Without a key, a piece of the opaque id keeps two to-dos with the same first words on their own branches.
+  const tail = key === "" ? slug(task.id, 1).slice(0, 4) : "";
+  const name = [key, slug(task.title, BRANCH_WORDS)].filter((part) => part !== "").join("-");
   const cut = name.length <= BRANCH_LIMIT ? name : name.slice(0, BRANCH_LIMIT).replace(/-[^-]*$/, "");
-  return cut === "" ? "task" : cut;
+  return [cut === "" ? "task" : cut, tail].filter((part) => part !== "").join("-");
 }
 
 // A to-do has no key: its ref is the area a list shows beside it, and its id is opaque.
@@ -76,7 +78,7 @@ function sameSlug(a: string | undefined, b: string): boolean {
 }
 
 // What clone-repo takes for a task's repo: its URL on the task's host. clone-repo reads owner and name only, so a
-// GitLab subgroup can't be cloned this way.
+// GitLab subgroup can't be cloned this way, and a self-hosted forge clones only where clone-repo supports its host.
 function cloneRef(task: Task, slugPath: string): string | undefined {
   if (slugPath.split("/").length !== 2) {
     return undefined;
@@ -88,12 +90,10 @@ function cloneRef(task: Task, slugPath: string): string | undefined {
   }
 }
 
-/** The repos a person picks among for a task without one of its own, or none when there is no choice to make. */
+/** The checkouts a person picks among for a task without a repo of its own, or none when there is no choice to make. */
 export function repoChoices(task: Task, project: Project | undefined): string[] {
-  if (task.repo !== undefined || project === undefined || project.repos.length < 2) {
-    return [];
-  }
-  return project.repos.map((repo) => repo.ref);
+  const local = task.repo === undefined ? (project?.repos ?? []).filter((repo) => repo.path !== undefined) : [];
+  return local.length < 2 ? [] : local.map((repo) => repo.ref);
 }
 
 // A task's own repo: the project's checkout of it, then $PROJECTS, then a clone.
@@ -142,13 +142,21 @@ export function targetFor(task: Task, project: Project | undefined, env: Environ
   return task.repo === undefined ? projectRepo(task, project, wanted) : ownRepo(task, task.repo, project, env);
 }
 
-/** Where a checkout's worktrees are, by branch. */
+/**
+ * Where a checkout's linked worktrees are, by branch. The main checkout is left out: an agent never starts there,
+ * and a fork PR from a branch named main would otherwise match it.
+ */
 async function worktrees(exec: Exec, repo: Repo, path: string): Promise<Map<string, string>> {
   const section = await worktreesSection(exec, [{ ...repo, path }]);
   if (section.errors.length > 0) {
     throw new Error(section.errors.map((e) => e.message).join("; "));
   }
-  return new Map(section.data.flatMap((w) => (w.branch === null ? [] : [[w.branch, w.path] as const])));
+  return new Map(section.data.flatMap((w) => (w.branch === null || w.main ? [] : [[w.branch, w.path] as const])));
+}
+
+async function hasBranch(exec: Exec, path: string, branch: string): Promise<boolean> {
+  const result = await exec(["git", "-C", path, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(() => undefined);
+  return result?.code === 0;
 }
 
 async function isCheckout(exec: Exec, dir: string): Promise<boolean> {
@@ -157,12 +165,13 @@ async function isCheckout(exec: Exec, dir: string): Promise<boolean> {
 }
 
 // A PR or MR is checked out by URL, which wt resolves to its head branch, a fork's included. Anything else gets a
-// new branch from the default branch.
-function switchArgv(path: string, task: Task, branch: string): string[] {
+// new branch from the default branch, or its branch when one is left from a removed worktree.
+async function switchArgv(exec: Exec, path: string, task: Task, branch: string): Promise<string[]> {
   if (task.kind === "pr" || task.kind === "mr") {
     return ["wt", "-C", path, "switch", task.url];
   }
-  return ["wt", "-C", path, "switch", "--create", branch];
+  const create = (await hasBranch(exec, path, branch)) ? [] : ["--create"];
+  return ["wt", "-C", path, "switch", ...create, branch];
 }
 
 /** The directory the agent starts in: the task's worktree, made when it has none. */
@@ -184,7 +193,7 @@ export async function workdir(exec: Exec, task: Task, target: Target): Promise<s
   if (existing !== undefined) {
     return existing;
   }
-  await output(exec, switchArgv(path, task, branch));
+  await output(exec, await switchArgv(exec, path, task, branch));
   const after = await worktrees(exec, repo, path);
   const made = after.get(branch) ?? [...after.entries()].find(([name]) => !before.has(name))?.[1];
   if (made === undefined) {
@@ -206,10 +215,18 @@ export function splitArgv(task: Task, beside: Pane, dir: string, session: string
   ];
 }
 
-/** An interactive agent in a split beside the pane. Returns the Claude session id it runs under. */
-export async function startInSplit(exec: Exec, task: Task, beside: Pane, dir: string): Promise<string> {
+/** `rex window new` opening the agent in a tab of the pane's Rex session, named for its task. */
+export function tabArgv(task: Task, beside: Pane, dir: string, session: string): string[] {
+  return ["rex", "window", "new", "-s", beside.session, labelFor(task), "-c", dir, "--json", "--", ...agentArgv(task, session)];
+}
+
+/**
+ * An interactive agent beside the pane: a split to its right, or a new tab when the pane floats, since a split
+ * there would squeeze the agent into the float. Returns the Claude session id it runs under.
+ */
+export async function startBeside(exec: Exec, task: Task, beside: Pane, dir: string): Promise<string> {
   const session = randomUUID();
-  await output(exec, splitArgv(task, beside, dir, session));
+  await output(exec, (beside.floating === true ? tabArgv : splitArgv)(task, beside, dir, session));
   return session;
 }
 
@@ -261,7 +278,6 @@ export interface Started {
 export interface Context {
   projects: Project[];
   panes: Pane[];
-  agents: Agent[];
 }
 
 /** Start an agent on the task and record its link in the ledger. */
@@ -272,8 +288,8 @@ export async function start(exec: Exec, context: Context, task: Task, options: S
   }
   const project = context.projects.find((p) => p.name === task.project);
   const dir = await workdir(exec, task, targetFor(task, project, options.environment, options.repo));
-  const agent = pane === undefined ? await startInBackground(exec, task, dir) : await startInSplit(exec, task, pane, dir);
-  const key = `claude:${agent}`;
-  await claim(options.ledger, key, task.url, [...context.agents.map(agentKey), key]);
+  const agent = pane === undefined ? await startInBackground(exec, task, dir) : await startBeside(exec, task, pane, dir);
+  // No pruning: the listing is from before a clone or wt switch that can take minutes, and may have failed.
+  await claim(options.ledger, `claude:${agent}`, task.url);
   return { task: task.url, agent, dir };
 }

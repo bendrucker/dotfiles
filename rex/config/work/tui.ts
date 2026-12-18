@@ -131,11 +131,14 @@ export async function runBoard(): Promise<number> {
     }
   };
 
-  let context: Pick<Loaded, "projects" | "panes" | "agents"> = { projects: [], panes: [], agents: [] };
+  let context: Pick<Loaded, "projects" | "panes"> = { projects: [], panes: [] };
+  // One start at a time, so a second press can't put two agents in one worktree.
+  let starting: string | undefined;
 
-  // The agent opens beside the board, in the project's first repo for a task without its own.
+  // The agent opens beside the board, in the project's first repo with a checkout for a task without its own.
   const startAgent = async (row: Row, background: boolean) => {
-    state = { ...state, status: `starting an agent on ${labelFor(row)}…` };
+    starting = `starting an agent on ${labelFor(row)}…`;
+    state = { ...state, status: starting };
     draw();
     try {
       const started = await start(createExec(START_TIMEOUT_MS), context, row, { background, beside: process.env.REX_BLOCK, environment: defaultEnvironment(), ledger: ledgerFile() });
@@ -143,6 +146,7 @@ export async function runBoard(): Promise<number> {
     } catch (error) {
       state = { ...state, status: error instanceof Error ? error.message : String(error) };
     }
+    starting = undefined;
     draw();
     await refresh();
   };
@@ -170,7 +174,7 @@ export async function runBoard(): Promise<number> {
 
   for await (const chunk of process.stdin) {
     const { state: next, action } = onKey(state, String(chunk));
-    state = { ...next, status: undefined };
+    state = { ...next, status: starting };
     draw();
     const row = selectedRow(state);
     if (action === "quit") {
@@ -182,7 +186,7 @@ export async function runBoard(): Promise<number> {
       void openLink(row.url, owner);
     } else if (action === "go" && row !== undefined) {
       void report(goTo(row, env));
-    } else if ((action === "new" || action === "background") && row !== undefined) {
+    } else if ((action === "new" || action === "background") && row !== undefined && starting === undefined) {
       void startAgent(row, action === "background");
     }
   }
