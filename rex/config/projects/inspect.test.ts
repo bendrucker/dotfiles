@@ -53,6 +53,7 @@ const FIXTURES: JsonObject = {
   ],
   "gh-search": {
     data: {
+      viewer: { login: "octo" },
       search: {
         nodes: [
           { __typename: "Issue", number: 3, title: "Broken build", url: "https://github.com/acme/web/issues/3", state: "OPEN", repository: { nameWithOwner: "acme/web" }, assignees: { nodes: [{ login: "octo" }] } },
