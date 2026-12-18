@@ -17,6 +17,10 @@ export interface View {
   errors?: string[];
   /** Plain when unset. */
   icons?: IconSet;
+  /** The views the sources name, in source order, each a tab after All. */
+  tabs?: string[];
+  /** The view shown, or All when unset. */
+  tab?: string;
 }
 
 interface Layout {
@@ -30,6 +34,7 @@ const reset = `${ESC}0m`;
 const paint = (code: string) => (text: string) => `${ESC}${code}m${text}${reset}`;
 const dim = paint("2");
 const bold = paint("1");
+const inverse = paint("7");
 const selectedBg = (text: string) => `${ESC}48;5;237m${text}${reset}`;
 
 const GLYPHS: Record<Group | "none", { glyph: string; color: (text: string) => string }> = {
@@ -41,8 +46,14 @@ const GLYPHS: Record<Group | "none", { glyph: string; color: (text: string) => s
   none: { glyph: "·", color: dim },
 };
 
-export function filtered(rows: Row[], filter: string | undefined): Row[] {
-  const wanted = filter?.trim().toLowerCase();
+function inTab(rows: Row[], tab: string | undefined): Row[] {
+  return tab === undefined ? rows : rows.filter((row) => row.views?.includes(tab));
+}
+
+/** The rows the view shows: those in its tab that match its filter. */
+export function shownRows(view: Pick<View, "rows" | "filter" | "tab">): Row[] {
+  const rows = inTab(view.rows, view.tab);
+  const wanted = view.filter?.trim().toLowerCase();
   if (!wanted) {
     return rows;
   }
@@ -83,6 +94,7 @@ const KEYS: [string, string][] = [
   ["↩", "go to the task's agent"],
   ["o", "open the task in the browser"],
   ["j k ↑ ↓", "move"],
+  ["⇥ ⇧⇥ 1-9", "next, previous, or nth view"],
   ["/", "filter, esc to clear"],
   ["r", "refresh now"],
   ["?", "show or hide keys"],
@@ -93,13 +105,23 @@ function help(width: number): string[] {
   return [bold(" Keys"), "", ...KEYS.map(([key, text]) => `   ${bold(key.padEnd(9))}${fit(text, width - 13)}`)];
 }
 
+// All, then each view, with the shown one in reverse video and a count after each.
+function tabStrip(view: View): { text: string; width: number } {
+  const names = [undefined, ...(view.tabs ?? [])];
+  const labels = names.map((name) => {
+    const label = ` ${name ?? "All"} ${inTab(view.rows, name).length} `;
+    return { label, text: name === view.tab ? inverse(label) : dim(label) };
+  });
+  return { text: ` ${labels.map((l) => l.text).join("")}`, width: 1 + labels.reduce((sum, l) => sum + [...l.label].length, 0) };
+}
+
 function header(view: View, shown: Row[]): string {
-  const agents = view.rows.filter((row) => row.agents !== undefined).length;
+  const agents = inTab(view.rows, view.tab).filter((row) => row.agents !== undefined).length;
   const tasks = shown.length === 1 ? "1 task" : `${shown.length} tasks`;
   const status = view.loading ? "refreshing…" : `${tasks} · ${agents} with agents`;
-  const title = " Work";
-  const gap = Math.max(1, view.width - title.length - status.length - 1);
-  return `${bold(title)}${" ".repeat(gap)}${dim(status)} `;
+  const title = view.tabs?.length ? tabStrip(view) : { text: bold(" Work"), width: 5 };
+  const gap = view.width - title.width - status.length - 1;
+  return gap < 1 ? title.text : `${title.text}${" ".repeat(gap)}${dim(status)} `;
 }
 
 function footer(view: View): string {
@@ -126,7 +148,7 @@ export function rowAt(view: View, screenLine: number): number | undefined {
   if (view.help) {
     return undefined;
   }
-  const shown = filtered(view.rows, view.filter).length;
+  const shown = shownRows(view).length;
   const room = roomOf(view);
   const offset = screenLine - BODY_LINE;
   if (offset < 0 || offset >= room) {
@@ -138,7 +160,7 @@ export function rowAt(view: View, screenLine: number): number | undefined {
 
 /** Exactly `height` lines, scrolled so the selected row is visible. */
 export function render(view: View): string[] {
-  const shown = filtered(view.rows, view.filter);
+  const shown = shownRows(view);
   const rule = dim("─".repeat(view.width));
   const errors = (view.errors ?? []).map((error) => paint("31")(` ${fit(error, view.width - 2)}`));
   const room = roomOf(view);

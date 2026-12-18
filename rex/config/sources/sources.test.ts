@@ -6,6 +6,7 @@ import { Config as GithubConfig, items as githubItems } from "./github";
 import { Config as GitlabConfig, items as gitlabItems } from "./gitlab";
 import { Config as LinearConfig, items as linearItems } from "./linear";
 import type { ToolClient } from "#rex-project/mcp-stdio";
+import type { SourceItem } from "#rex-project/source-plugin";
 import { Config as ThingsConfig, listThings } from "./things";
 
 // An exec that answers each command by its first words and records what it ran.
@@ -45,11 +46,21 @@ test("a GitLab mine source lists authored and reviewing MRs once each, with repo
   expect(ran.at(-1)?.at(-1)).toContain("reviewer_username=ben");
 });
 
-test("a Linear mine source asks for the viewer's assigned issues without variables", async () => {
-  const issue = { identifier: "ENG-1", title: "Do it", url: "https://linear.app/a/issue/ENG-1", state: { name: "Todo" } };
-  const { exec, ran } = fakeExec({ "linear api": { data: { viewer: { assignedIssues: { nodes: [issue] } } } } });
-  const data = await linearItems(exec, LinearConfig.parse({ type: "mine" }));
-  expect(data).toEqual([{ kind: "issue", id: "ENG-1", title: "Do it", url: issue.url, state: "Todo" }]);
+const issue = { identifier: "ENG-1", title: "Do it", url: "https://linear.app/a/issue/ENG-1", state: { name: "Todo" } };
+const issueItem: SourceItem = { kind: "issue", id: "ENG-1", title: "Do it", url: issue.url, state: "Todo" };
+const project = { slugId: "9f2c1a", name: "Billing", url: "https://linear.app/a/project/billing-9f2c1a", status: { name: "In Progress" }, lead: { displayName: "Ben" } };
+
+test.each<{ type: string; data: Json; found: SourceItem[] }>([
+  { type: "mine", data: { viewer: { assignedIssues: { nodes: [issue] } } }, found: [issueItem] },
+  { type: "created", data: { viewer: { createdIssues: { nodes: [issue] } } }, found: [issueItem] },
+  {
+    type: "projects",
+    data: { projects: { nodes: [project] } },
+    found: [{ kind: "project", id: "9f2c1a", ref: "", title: "Billing", url: project.url, state: "In Progress", assignee: "Ben" }],
+  },
+])("a Linear $type source asks about the viewer without variables", async ({ type, data, found }) => {
+  const { exec, ran } = fakeExec({ "linear api": { data } });
+  expect(await linearItems(exec, LinearConfig.parse({ type }))).toEqual(found);
   expect(ran[0]).not.toContain("--variables-json");
 });
 

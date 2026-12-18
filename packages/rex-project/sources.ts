@@ -15,6 +15,8 @@ export interface Item extends SourceItem {
   provider: string;
   /** The source table's own `icon`, which a list shows in place of the provider's. */
   icon?: string;
+  /** The source table's `view`, the board tab its items appear under besides All. */
+  view?: string;
 }
 
 export const BUNDLED_SOURCES = join(import.meta.dir, "..", "..", "rex", "config", "sources");
@@ -57,6 +59,7 @@ export function sourcesSection(exec: Exec, sources: readonly Source[], options: 
       source: sourceLabel(source),
       provider: source.provider,
       ...(typeof source.icon === "string" ? { icon: source.icon } : null),
+      ...(typeof source.view === "string" ? { view: source.view } : null),
     })),
   );
 }

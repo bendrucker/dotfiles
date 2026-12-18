@@ -4,7 +4,7 @@ import { $ } from "bun";
 import type { Row } from "./board";
 import { goTo, load, ownerOf } from "./load";
 import { iconSet } from "./icons";
-import { filtered, render, rowAt } from "./render";
+import { render, rowAt, shownRows } from "./render";
 import type { View } from "./render";
 
 const REFRESH_MS = 30_000;
@@ -40,6 +40,27 @@ function typing(state: State, key: string): State {
   return key.length === 1 && key >= " " ? { ...state, filter: `${state.filter ?? ""}${key}`, selected: 0 } : state;
 }
 
+const NEXT_TAB = "\t";
+const PREVIOUS_TAB = `${ESC}Z`;
+
+// Tab and shift-tab step through All and the views, wrapping, and 1 to 9 pick one, 1 being All.
+function switched(state: State, key: string): State | undefined {
+  const names = [undefined, ...(state.tabs ?? [])];
+  const current = names.indexOf(state.tab);
+  let next: number | undefined;
+  if (key === NEXT_TAB || key === PREVIOUS_TAB) {
+    next = (current + (key === NEXT_TAB ? 1 : names.length - 1)) % names.length;
+  } else if (/^[1-9]$/.test(key) && Number(key) <= names.length) {
+    next = Number(key) - 1;
+  }
+  if (next === undefined) {
+    return undefined;
+  }
+  const { tab: _, ...rest } = state;
+  const name = names[next];
+  return { ...rest, ...(name === undefined ? null : { tab: name }), selected: 0 };
+}
+
 function moved(state: State, key: string, count: number): State {
   const click = MOUSE.exec(key);
   if (click !== null) {
@@ -67,11 +88,14 @@ export function onKey(state: State, key: string): { state: State; action?: Actio
     return { state: typing(state, key) };
   }
   const action = ACTIONS[key];
-  return action === undefined ? { state: moved(state, key, filtered(state.rows, state.filter).length) } : { state, action };
+  if (action !== undefined) {
+    return { state, action };
+  }
+  return { state: switched(state, key) ?? moved(state, key, shownRows(state).length) };
 }
 
 function selectedRow(state: State): Row | undefined {
-  return filtered(state.rows, state.filter)[state.selected];
+  return shownRows(state)[state.selected];
 }
 
 async function openLink(url: string, owner: string | undefined): Promise<void> {
@@ -106,8 +130,10 @@ export async function runBoard(): Promise<number> {
     state = { ...state, loading: true };
     draw();
     const loaded = await load();
-    const shown = filtered(loaded.rows, state.filter).length;
-    state = { ...state, rows: loaded.rows, errors: loaded.errors, loading: false, selected: Math.min(state.selected, Math.max(0, shown - 1)) };
+    const { tab: _, ...rest } = state;
+    const tab = state.tab !== undefined && loaded.views.includes(state.tab) ? { tab: state.tab } : null;
+    const shown = shownRows({ ...rest, ...tab, rows: loaded.rows }).length;
+    state = { ...rest, ...tab, rows: loaded.rows, tabs: loaded.views, errors: loaded.errors, loading: false, selected: Math.min(state.selected, Math.max(0, shown - 1)) };
     draw();
   };
 

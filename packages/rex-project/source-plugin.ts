@@ -7,7 +7,7 @@ import type { Exec } from "#rex-project/exec";
 import type { Source } from "#rex-project/records";
 
 export const SourceItem = z.object({
-  kind: z.enum(["issue", "pr", "mr", "task"]),
+  kind: z.enum(["issue", "pr", "mr", "task", "project"]),
   id: z.string().min(1),
   /** What a list shows as the item's key, when its id is opaque. Empty shows none. Defaults to the id. */
   ref: z.string().optional(),

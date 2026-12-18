@@ -1,5 +1,5 @@
 // Linear issues through the linear CLI's GraphQL passthrough: a project, an issue and its children, a team, a
-// custom view, or the issues assigned to the signed-in user.
+// custom view, the signed-in user's assigned or created issues, or the open projects they lead or belong to.
 
 import { z } from "zod";
 import type { Exec } from "#rex-project/exec";
@@ -7,7 +7,7 @@ import type { SourceItem } from "#rex-project/source-plugin";
 
 export const Config = z.discriminatedUnion("type", [
   z.object({ type: z.enum(["project", "issue", "team", "view"]), id: z.string().min(1), workspace: z.string().min(1).optional() }),
-  z.object({ type: z.literal("mine"), workspace: z.string().min(1).optional() }),
+  z.object({ type: z.enum(["mine", "created", "projects"]), workspace: z.string().min(1).optional() }),
 ]);
 export type Config = z.infer<typeof Config>;
 
@@ -21,6 +21,8 @@ const QUERIES: Record<Config["type"], string> = {
   team: `query($id: String!) { issues(first: 50, filter: { team: { key: { eqIgnoreCase: $id } }, ${OPEN} }) { ${NODES} } }`,
   view: `query($id: String!) { customView(id: $id) { issues(first: 50, filter: { ${OPEN} }) { ${NODES} } } }`,
   mine: `query { viewer { assignedIssues(first: 50, filter: { state: { type: { in: ["started", "unstarted"] } } }) { ${NODES} } } }`,
+  created: `query { viewer { createdIssues(first: 50, filter: { ${OPEN} }) { ${NODES} } } }`,
+  projects: `query { projects(first: 50, filter: { or: [{ lead: { isMe: { eq: true } } }, { members: { some: { isMe: { eq: true } } } }], status: { type: { nin: ["completed", "canceled"] } } }) { nodes { slugId name url status { name } lead { displayName } } } }`,
 };
 
 const Issue = z.object({
@@ -31,6 +33,13 @@ const Issue = z.object({
   assignee: z.object({ displayName: z.string() }).nullish(),
 });
 const Connection = z.object({ nodes: z.array(Issue) });
+const Project = z.object({
+  slugId: z.string(),
+  name: z.string(),
+  url: z.string(),
+  status: z.object({ name: z.string() }).nullish(),
+  lead: z.object({ displayName: z.string() }).nullish(),
+});
 
 const Response = z.object({
   data: z
@@ -39,7 +48,8 @@ const Response = z.object({
       issue: Issue.extend({ children: Connection }).nullish(),
       issues: Connection.nullish(),
       customView: z.object({ issues: Connection }).nullish(),
-      viewer: z.object({ assignedIssues: Connection }).nullish(),
+      viewer: z.object({ assignedIssues: Connection.optional(), createdIssues: Connection.optional() }).nullish(),
+      projects: z.object({ nodes: z.array(Project) }).nullish(),
     })
     .nullish(),
   errors: z.array(z.object({ message: z.string() })).nullish(),
@@ -50,7 +60,7 @@ function issues(response: z.infer<typeof Response>): z.infer<typeof Issue>[] {
   if (data.issue != null) {
     return [data.issue, ...data.issue.children.nodes];
   }
-  return (data.project?.issues ?? data.customView?.issues ?? data.issues ?? data.viewer?.assignedIssues)?.nodes ?? [];
+  return (data.project?.issues ?? data.customView?.issues ?? data.issues ?? data.viewer?.assignedIssues ?? data.viewer?.createdIssues)?.nodes ?? [];
 }
 
 function parse(text: string): z.infer<typeof Response> | undefined {
@@ -64,7 +74,7 @@ function parse(text: string): z.infer<typeof Response> | undefined {
 
 export async function items(exec: Exec, source: Config): Promise<SourceItem[]> {
   const workspace = source.workspace === undefined ? [] : ["--workspace", source.workspace];
-  const variables = source.type === "mine" ? [] : ["--variables-json", JSON.stringify({ id: source.id })];
+  const variables = "id" in source ? ["--variables-json", JSON.stringify({ id: source.id })] : [];
   const result = await exec(["linear", ...workspace, "api", QUERIES[source.type], ...variables]);
   const parsed = parse(result.stdout);
   const firstError = parsed?.errors?.[0]?.message;
@@ -73,6 +83,17 @@ export async function items(exec: Exec, source: Config): Promise<SourceItem[]> {
   }
   if (result.code !== 0 || parsed === undefined) {
     throw new Error(`linear api exited ${result.code}: ${(result.stderr.trim() || result.stdout.trim()).split("\n")[0]}`);
+  }
+  if (source.type === "projects") {
+    return (parsed.data?.projects?.nodes ?? []).map((project) => ({
+      kind: "project",
+      id: project.slugId,
+      ref: "",
+      title: project.name,
+      url: project.url,
+      ...(project.status == null ? null : { state: project.status.name }),
+      ...(project.lead == null ? null : { assignee: project.lead.displayName }),
+    }));
   }
   return issues(parsed).map((issue) => ({
     kind: "issue",

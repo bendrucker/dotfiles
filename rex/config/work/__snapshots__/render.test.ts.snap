@@ -112,6 +112,34 @@ exports[`render Nerd Font icons 1`] = `
 ]
 `;
 
+exports[`render views as tabs after All 1`] = `
+[
+  "  All 3  Assigned 2  Created 1  Reviews 1                         3 tasks · 2 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  "▌ ● GL group/api!7  Rotate the signing keys before …  needs input: permission · Work › A…",
+  "  ◐ LN ENG-123      Refactor auth                                    working · background",
+  "  · LN ENG-9        Write the runbook                                                    ",
+  "",
+  "",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
+exports[`render a view's tab 1`] = `
+[
+  "  All 3  Assigned 2  Created 1  Reviews 1                          1 task · 1 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  "▌ ◐ LN ENG-123  Refactor auth                                        working · background",
+  "",
+  "",
+  "",
+  "",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;
+
 exports[`render an error line 1`] = `
 [
   " Work                                                             3 tasks · 2 with agents ",

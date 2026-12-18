@@ -85,3 +85,11 @@ test("pickItems give Go the agent Rex can bring up, not one outside Rex", () => 
   expect(pickItems(only)[0]?.agent).toBeUndefined();
   expect(pickItems(both)[0]?.agent).toBe("bg");
 });
+
+test("board merges a task several sources list, keeping each view once", () => {
+  const rows = board([makeTask({ view: "Assigned" }), mr, makeTask({ view: "Created", source: "created" }), makeTask({ view: "Assigned" })], [], new Map(), [], {});
+  expect(rows.map((row) => ({ id: row.id, source: row.source, views: row.views }))).toEqual([
+    { id: "ENG-123", source: "mine", views: ["Assigned", "Created"] },
+    { id: "group/api!7", source: "mine", views: undefined },
+  ]);
+});

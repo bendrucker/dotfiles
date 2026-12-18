@@ -29,8 +29,10 @@ export interface Worker {
   block?: string;
 }
 
-export interface Row extends Task {
+export interface Row extends Omit<Task, "view"> {
   agents?: Worker[];
+  /** Every view a source listing the task names, in source order. */
+  views?: string[];
 }
 
 export type Ledger = Record<string, string>;
@@ -101,10 +103,20 @@ function rank(row: Row): number {
   return Number.isFinite(best) ? best : GROUPS.length;
 }
 
+// One task per URL, taken from the first source to list it, carrying the views of every source that does.
+function merged(tasks: Task[]): Omit<Row, "agents">[] {
+  const byUrl = new Map<string, Omit<Row, "agents">>();
+  for (const { view, ...task } of tasks) {
+    const row: Omit<Row, "agents"> = byUrl.get(task.url) ?? task;
+    const views = view === undefined || row.views?.includes(view) ? row.views : [...(row.views ?? []), view];
+    byUrl.set(task.url, views === undefined ? row : { ...row, views });
+  }
+  return [...byUrl.values()];
+}
+
 /** One row per task, first by URL, with tasks whose agents need you first and unworked tasks last in source order. */
 export function board(tasks: Task[], agents: Agent[], checkouts: Map<Agent, Checkout>, panes: Pane[], ledger: Ledger): Row[] {
-  const unique = tasks.filter((task, index) => tasks.findIndex((other) => other.url === task.url) === index);
-  const rows = unique.map((task): Row => {
+  const rows = merged(tasks).map((task): Row => {
     const workers = agents.flatMap((agent) => {
       const link = linkOf(task, agent, checkouts.get(agent) ?? {}, ledger);
       return link === undefined ? [] : [worker(agent, link, panes)];
@@ -133,7 +145,7 @@ function icon(row: Row): string {
   if (agent !== undefined) {
     return ICONS[agent.status];
   }
-  return row.kind === "issue" ? "document" : "branch";
+  return row.kind === "issue" || row.kind === "project" ? "document" : "branch";
 }
 
 export function place(agent: Worker): string {

@@ -158,6 +158,8 @@ name = "Platform"                        # optional label for the source's items
 | `gitlab` | `project` | Project path | Open merge requests and issues |
 | `gitlab` | `group` | Group path | Open merge requests and issues |
 | `linear` | `mine` | None | Your assigned issues that are started or unstarted |
+| `linear` | `created` | None | Open issues you created |
+| `linear` | `projects` | None | Open projects you lead or belong to, each as one item |
 | `gitlab` | `mine` | None, with an optional `hostname` | Open merge requests you authored or review |
 | `things` | `list` | `inbox`, `today`, `tomorrow`, `upcoming`, `anytime`, `someday`, or `deadlines` | The list's to-dos, through `thingscli mcp` (Things 3.26 or later) |
 | `things` | `project`, `area` | The project's or area's Things ID | Its to-dos |
@@ -225,6 +227,28 @@ A Claude session belongs to the project when a pane in the project's Rex session
 Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
 
 **Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `↩` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
+
+A `view` key on a `[[session.source]]` table puts its tasks under a tab of that name. The board opens on All, the union of every source with each task once, and `⇥`, `⇧⇥`, or `1` to `9` switch tabs. Tabs only filter what one refresh loaded, so switching is instant and costs no calls. Sources in different projects can share a view:
+
+```toml
+[[session.source]]
+provider = "github"
+type = "search"
+id = "is:open is:pr review-requested:@me"
+view = "Reviews"
+
+[[session.source]]
+provider = "github"
+type = "search"
+id = "is:open author:@me"
+view = "Mine"
+
+[[session.source]]
+provider = "things"
+type = "tag"
+id = "Claude Code"
+view = "Things"
+```
 
 Each row starts with its source's icon. In a Nerd Font, set as `terminal.typography.font` in `rex/settings.json`, that is the provider's glyph, and otherwise a two-letter code such as `GH`. `REX_WORK_ICONS=nerd|plain` overrides the guess, and an `icon` key on a `[[session.source]]` table overrides both for that source. A Things to-do shows its area in the key column, which tells work from personal to-dos apart.
 

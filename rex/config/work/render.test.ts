@@ -3,7 +3,7 @@ import { makeAgent, makePane } from "#rex-claude/fixtures";
 import type { Agent } from "#rex-claude/sessions";
 import { board } from "./board";
 import type { Checkout, Row, Task } from "./board";
-import { filtered, render } from "./render";
+import { render, shownRows } from "./render";
 import type { View } from "./render";
 import { onKey } from "./tui";
 import type { State } from "./tui";
@@ -33,6 +33,14 @@ function rows(): Row[] {
   return board([idle, makeTask(), mr], [waiting, background], checkouts, [makePane({ pid: 7, tab: "Api" })], {});
 }
 
+// Each task under a view, the ENG-123 issue under two.
+function viewRows(): Row[] {
+  const views: Record<string, string[]> = { "ENG-9": ["Assigned"], "ENG-123": ["Assigned", "Created"], "group/api!7": ["Reviews"] };
+  return rows().map((row) => ({ ...row, views: views[row.id] ?? [] }));
+}
+
+const TABS = ["Assigned", "Created", "Reviews"];
+
 // oxlint-disable-next-line no-control-regex -- ESC is what the pattern is for.
 const plain = (lines: string[]) => lines.map((line) => line.replaceAll(/\u001B\[[0-9;?]*[A-Za-z]/g, ""));
 
@@ -49,6 +57,8 @@ test.each<{ name: string; view: Partial<View> }>([
   { name: "help", view: { help: true } },
   { name: "empty while loading", view: { rows: [], loading: true } },
   { name: "Nerd Font icons", view: { icons: "nerd" } },
+  { name: "views as tabs after All", view: { rows: viewRows(), tabs: TABS } },
+  { name: "a view's tab", view: { rows: viewRows(), tabs: TABS, tab: "Created" } },
   { name: "an error line", view: { errors: ["sources: Work: linear:mine: linear is not installed"] } },
   {
     name: "a Things to-do keyed by its area",
@@ -70,14 +80,33 @@ test("render scrolls to keep the selected row visible", () => {
   expect(lines.some((line) => line.includes("Task 0 "))).toBe(false);
 });
 
-test("filtered matches key, title, or project, case ignored", () => {
-  expect(filtered(rows(), "ROTATE").map((row) => row.id)).toEqual(["group/api!7"]);
-  expect(filtered(rows(), " ").map((row) => row.id)).toHaveLength(3);
+test("shownRows matches key, title, or project, case ignored", () => {
+  expect(shownRows({ rows: rows(), filter: "ROTATE" }).map((row) => row.id)).toEqual(["group/api!7"]);
+  expect(shownRows({ rows: rows(), filter: " " }).map((row) => row.id)).toHaveLength(3);
+});
+
+test("shownRows keeps a view's tasks, then filters them", () => {
+  expect(shownRows({ rows: viewRows(), tab: "Assigned" }).map((row) => row.id)).toEqual(["ENG-123", "ENG-9"]);
+  expect(shownRows({ rows: viewRows(), tab: "Assigned", filter: "runbook" }).map((row) => row.id)).toEqual(["ENG-9"]);
 });
 
 function makeState(overrides: Partial<State> = {}): State {
   return { rows: rows(), width: 90, height: 9, selected: 0, ...overrides };
 }
+
+test.each<{ name: string; keys: string[]; tab: string | undefined }>([
+  { name: "tab moves to the first view", keys: ["\t"], tab: "Assigned" },
+  { name: "tab wraps back to All", keys: ["\t", "\t", "\t", "\t"], tab: undefined },
+  { name: "shift-tab from All goes to the last view", keys: ["\u001B[Z"], tab: "Reviews" },
+  { name: "a digit picks a view, 1 being All", keys: ["3", "1"], tab: undefined },
+  { name: "a digit past the views does nothing", keys: ["3", "9"], tab: "Created" },
+])("onKey $name", ({ keys, tab }) => {
+  let current = makeState({ rows: viewRows(), tabs: TABS, selected: 1 });
+  for (const key of keys) {
+    current = onKey(current, key).state;
+  }
+  expect({ tab: current.tab, selected: current.selected }).toEqual({ tab, selected: keys.length === 0 ? 1 : 0 });
+});
 
 test.each<{ name: string; state: Partial<State>; keys: string[]; selected: number; filter?: string; action?: string }>([
   { name: "down twice, clamped", state: {}, keys: ["j", "j", "j"], selected: 2 },
