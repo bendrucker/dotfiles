@@ -203,7 +203,7 @@ rex do projects switch=<name>
 | `session` | `{ "id", "tabs": [{ "label", "agents": [{ "name", "status" }] }] }` for the live Rex session labeled with the project's name, tabs in Rex's order |
 | `worktrees` | `[{ "branch", "path", "main" }]` from `wt list` |
 | `requests` | `[{ "title", "url", "branch", "author", "draft" }]`, the repos' open PRs and MRs |
-| `sources` | `[{ "source", "kind", "id", "title", "url", "state", "assignee", "repo", "branch", "provider" }]` |
+| `sources` | `[{ "source", "kind", "id", "title", "url", "state", "assignee" }]` |
 | `agents` | `[{ "id", "name", "cwd", "status", "session" }]`, the project's agents no tab of its own session shows, `session` naming another Rex session's tab or `background` |
 
 - `which=<dir>` returns `{ "dir", "match", "project" }`, where `match` is `repo`, `path`, or `none`. It picks the first project with a repo holding the directory, by checkout path or origin slug, which covers worktrees and other clones. Failing that, it picks the project with the deepest `path` containing the directory.

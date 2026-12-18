@@ -2,7 +2,6 @@
 // by id, or every open to-do with a tag.
 
 import { z } from "zod";
-import { withTimeout } from "#rex-project/exec";
 import type { Exec } from "#rex-project/exec";
 import { connectStdio } from "#rex-project/mcp-stdio";
 import type { ToolClient } from "#rex-project/mcp-stdio";
@@ -96,11 +95,18 @@ export async function listThings(client: ToolClient, source: Config): Promise<So
   });
 }
 
+// One deadline covers the handshake and every page, and kills thingscli when it passes.
 export async function items(_exec: Exec, source: Config, timeoutMs: number): Promise<SourceItem[]> {
-  const client = await withTimeout(connectStdio([THINGSCLI, "mcp"], "rex-source-things"), timeoutMs, "thingscli mcp");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`thingscli mcp timed out after ${timeoutMs}ms`)), timeoutMs);
   try {
-    return await withTimeout(listThings(client, source), timeoutMs, "thingscli mcp");
+    const client = await connectStdio([THINGSCLI, "mcp"], "rex-source-things", controller.signal);
+    try {
+      return await listThings(client, source);
+    } finally {
+      client.close();
+    }
   } finally {
-    client.close();
+    clearTimeout(timer);
   }
 }
