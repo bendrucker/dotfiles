@@ -38,3 +38,26 @@ test("a server that exits before answering rejects with its exit and stderr", as
   const server = box.stub("server", "echo 'Things is not running' >&2\nexit 3");
   await expect(connectStdio([server], "test")).rejects.toThrow("server exited 3: Things is not running");
 });
+
+test("a call after the server exits rejects with its exit instead of a broken pipe", async () => {
+  const server = box.stub(
+    "server",
+    String.raw`
+for await (const line of console) {
+  const message = JSON.parse(line);
+  if (message.method !== "initialize") continue;
+  console.log(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18" } }));
+  console.error("Things quit");
+  process.exit(4);
+}
+`,
+    { shebang: "#!/usr/bin/env bun" },
+  );
+  const client = await connectStdio([server], "test");
+  try {
+    await Bun.sleep(200);
+    await expect(client.callTool("A", {})).rejects.toThrow("server exited 4: Things quit");
+  } finally {
+    client.close();
+  }
+});

@@ -64,21 +64,30 @@ export async function connectStdio(argv: readonly string[], clientName: string):
       waiter.reject(new Error(message.error.message));
     }
   });
-  // Whatever is still waiting when output ends will never be answered.
+  // Whatever is still waiting when output ends will never be answered, and nothing asked after it will be.
+  let ended: Error | undefined;
   void (async () => {
     await reading;
-    const error = await exitError(proc, argv, stderr);
+    ended = await exitError(proc, argv, stderr);
     for (const waiter of pending.values()) {
-      waiter.reject(error);
+      waiter.reject(ended);
     }
     pending.clear();
   })();
 
+  // A server that has exited closes the pipe, so a write fails with EPIPE. Its waiter then rejects with the exit above.
   const send = (message: Record<string, Json>) => {
-    proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-    proc.stdin.flush();
+    try {
+      proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+      void Promise.resolve(proc.stdin.flush()).catch(() => undefined);
+    } catch {
+      // The exit handler reports why.
+    }
   };
   const request = (method: string, params: Record<string, Json>) => {
+    if (ended !== undefined) {
+      return Promise.reject(ended);
+    }
     const id = nextId;
     nextId += 1;
     const waiter = Promise.withResolvers<Json>();
