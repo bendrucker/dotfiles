@@ -12,4 +12,4 @@ stderr_path = "~/Library/Logs/tailgate.log"
 # tailgate passes its environment to the MCP servers it spawns. TAILGATE_VERSION
 # changes the plist on a new pin, so the install that brings the new version
 # restarts the agent onto it. See "Restarting Agents on Upgrade" in CLAUDE.md.
-environment = { PATH = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", THINGS_LINK_BASE = "https://things.bendrucker.me/show?id=", TAILGATE_VERSION = "{{ read_toml(path='mise.toml')['tools']['github:bendrucker/tailgate']['version'] }}" }
+environment = { PATH = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", TAILGATE_VERSION = "{{ read_toml(path='mise.toml')['tools']['github:bendrucker/tailgate']['version'] }}" }
