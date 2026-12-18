@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findOpenTodo, markerQuery, thingsDatabase, thingsUrl } from "#jobs/things";
+import { findOpenTodo, findOpenTodos, markerQuery, thingsDatabase, thingsUrl } from "#jobs/things";
 
 let sandbox: string;
 const database = process.env.THINGS_DATABASE;
@@ -105,6 +105,35 @@ describe("findOpenTodo", () => {
   test("separates a store it could not read from one holding nothing", () => {
     process.env.THINGS_DATABASE = join(sandbox, "absent.sqlite");
     expect(findOpenTodo(markerQuery(MARKER))).toEqual({ readable: false });
+  });
+});
+
+// A success completes every cause a job has open, so the read takes a job's
+// marker prefix and returns all of them rather than the newest.
+describe("findOpenTodos", () => {
+  const PREFIX = "dotfiles-job a1b2c3d4/dotfiles-sync/";
+
+  test("returns every open to-do under the prefix, newest first", () => {
+    process.env.THINGS_DATABASE = makeDatabase([
+      { uuid: "old", notes: `${PREFIX}aaaa` },
+      { uuid: "done", notes: `${PREFIX}bbbb`, status: 3 },
+      { uuid: "other", notes: "dotfiles-job a1b2c3d4/dotfiles-sync-nightly/cccc" },
+      { uuid: "new", notes: `${PREFIX}dddd` },
+    ]);
+    expect(findOpenTodos(markerQuery(PREFIX))).toEqual({
+      readable: true,
+      todos: [
+        { id: "new", notes: `${PREFIX}dddd` },
+        { id: "old", notes: `${PREFIX}aaaa` },
+      ],
+    });
+  });
+
+  test("separates a store it could not read from one holding nothing", () => {
+    process.env.THINGS_DATABASE = join(sandbox, "absent.sqlite");
+    expect(findOpenTodos(markerQuery(PREFIX))).toEqual({ readable: false });
+    process.env.THINGS_DATABASE = makeDatabase([]);
+    expect(findOpenTodos(markerQuery(PREFIX))).toEqual({ readable: true, todos: [] });
   });
 });
 

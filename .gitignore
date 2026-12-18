@@ -7,3 +7,5 @@ node_modules/
 /herdr/
 # Machine-local Rex session descriptions, read by claude-dispatch sessions
 rex/config/sessions.toml
+# Rewritten by every `bun run test`
+/tmp/test-timings.json

@@ -23,19 +23,18 @@ export interface Kind extends Account {
 }
 
 // The launcher assumes the role, which lives in the kind's account, to get a
-// token for the Tailscale federated identity the two parameters name.
+// token for the Tailscale federated identity whose client_id and audience the
+// secret, a JSON Secrets Manager secret, stores.
 export interface Tailnet {
   tag: string;
   role: string;
-  clientIdParameter: string;
-  audienceParameter: string;
+  secret: string;
 }
 
 const TailnetFields = z.object({
   tag: z.string().default("tag:vm"),
   role: z.string().regex(/^(\/[\w+=,.@-]+)+$/, "role is an IAM path and name, like /managed/vm-launcher"),
-  client_id_parameter: z.string(),
-  audience_parameter: z.string(),
+  secret: z.string(),
 });
 
 const KindFields = z.object({
@@ -73,8 +72,7 @@ function toKind(name: string, fields: z.infer<typeof KindFields>): Kind {
     entry.diskGb = fields.disk_gb;
   }
   if (fields.tailnet) {
-    const { tag, role, client_id_parameter, audience_parameter } = fields.tailnet;
-    entry.tailnet = { tag, role, clientIdParameter: client_id_parameter, audienceParameter: audience_parameter };
+    entry.tailnet = fields.tailnet;
   }
   return entry;
 }

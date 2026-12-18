@@ -165,11 +165,12 @@ interface Row {
   current?: boolean;
   state?: string;
   upstream?: { ahead: number; behind: number } | null;
+  dirty?: boolean;
 }
 
-// One `wt list --format=json` schema 2 item for a clean worktree. An empty
-// branch is a detached HEAD.
-function worktree({ branch, path, main = false, current = false, state, upstream = { ahead: 0, behind: 0 } }: Row) {
+// One `wt list --format=json` schema 2 item, clean unless it says otherwise. An
+// empty branch is a detached HEAD.
+function worktree({ branch, path, main = false, current = false, state, upstream = { ahead: 0, behind: 0 }, dirty = false }: Row) {
   return {
     branch: branch === "" ? null : branch,
     head: { committed_at: "1970-01-01T00:16:40Z" },
@@ -177,7 +178,7 @@ function worktree({ branch, path, main = false, current = false, state, upstream
       path,
       main,
       current,
-      changes: { staged: false, modified: false, untracked: false, renamed: false, deleted: false },
+      changes: { staged: false, modified: dirty, untracked: false, renamed: false, deleted: false },
     },
     ...(upstream === null ? null : { upstream: { remote: "origin", ...upstream } }),
     display: state === undefined ? {} : { state },
@@ -309,6 +310,22 @@ describe("the executable", () => {
     });
   });
 
+  // `wt list` calls a dirty tree integrated when its commits landed, but `wt
+  // step prune` skips dirty trees, so only a merged PR makes one drift.
+  test("leaves a dirty integrated worktree to the forge rule", () => {
+    listing([
+      worktree({ branch: "loop", path: "/repo/.worktrees/loop", state: "integrated", dirty: true }),
+    ]);
+
+    prStateIs("OPEN");
+    expect(runAudit({ WT_PRUNE_DRIFT_GRACE: "0h" })).toMatchObject({ status: 0, stdout: "" });
+    prStateIs("MERGED");
+    expect(runAudit({ WT_PRUNE_DRIFT_GRACE: "0h" })).toMatchObject({
+      status: 0,
+      stdout: "loop\tmerged PR survived\t/repo/.worktrees/loop\n",
+    });
+  });
+
   test("stays silent when the survivor's PR is still open", () => {
     mergedSurvivor();
     prStateIs("OPEN");
@@ -339,6 +356,7 @@ describe("the executable", () => {
 describe("classify", () => {
   const facts = (fields: Partial<Facts>): Facts => ({
     mainState: "diverged",
+    clean: true,
     grace: 172_800,
     age: async () => 0,
     forge: async () => "",
@@ -355,6 +373,14 @@ describe("classify", () => {
     // to-do says which of the two `wt list` reported.
     ["no commits of its own and past grace", facts({ mainState: "empty", age: async () => 999_999 }), "integrated (empty)"],
     ["integrated and inside grace", facts({ mainState: "integrated", age: async () => 5 }), undefined],
+    // The integration pass skips a dirty tree at any age, and the pruner keeps
+    // one under an open PR or a forge it cannot read.
+    ["integrated but dirty", facts({ mainState: "integrated", clean: false, age: async () => 999_999 }), undefined],
+    [
+      "integrated, dirty, and merged",
+      facts({ mainState: "integrated", clean: false, age: async () => 999_999, forge: async () => "MERGED" }),
+      "merged PR survived",
+    ],
     // An age no clock could resolve reads as old enough, so a filesystem that
     // records no birth time cannot hide drift.
     [

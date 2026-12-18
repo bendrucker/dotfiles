@@ -91,6 +91,16 @@ describe("neovim", () => {
   );
 
   test(
+    "toggles one mdd preview pane per markdown buffer",
+    () => {
+      const r = run(["nvim", "--headless", "-c", `luafile ${join(support, "preview_check.lua")}`], { cwd: box.dir });
+      expect(r.stdout + r.stderr).not.toContain("FAIL:");
+      expect(r.status).toBe(0);
+    },
+    timeout,
+  );
+
+  test(
     "installs a working parser for every declared treesitter language",
     () => {
       const r = run(["nvim", "--headless", "-c", `luafile ${join(support, "treesitter_check.lua")}`], { cwd: box.dir });

@@ -25,6 +25,7 @@ import { log } from "#gum";
 import { logExcerpt, stripCsi } from "#jobs/excerpt";
 import { reportFailure, reportFindings, reportSuccess } from "#jobs/report";
 import { writeAll } from "#pipe";
+import { alignColumns } from "#worktree/table";
 import { FAILED } from "./wt-orphans";
 
 // The leading blank line separates each block from the host/time/revision list
@@ -154,28 +155,11 @@ export function auditRows(stdout: string): string[] {
 // `column -t -s $'\t'`: every column but the last padded to its widest cell plus
 // two spaces.
 export function findingsTable(findings: Finding[]): string {
-  return columns(findings.map((finding) => [finding.repo, finding.branch, finding.reason]));
-}
-
-function columns(rows: string[][]): string {
-  const widths: number[] = [];
-  for (const row of rows) {
-    for (const [index, cell] of row.entries()) {
-      widths[index] = Math.max(widths[index] ?? 0, cell.length);
-    }
-  }
-  return rows
-    .map((row) =>
-      row
-        .map((cell, index) => (index === row.length - 1 ? cell : cell.padEnd(widths[index] + 2)))
-        .join("")
-        .replace(/\s+$/, ""),
-    )
-    .join("\n");
+  return alignColumns(findings.map((finding) => [finding.repo, finding.branch, finding.reason])).join("\n");
 }
 
 export function orphanTable(orphans: Orphan[]): string {
-  return columns(orphans.map((orphan) => [orphan.repo, orphan.detail, orphan.path]));
+  return alignColumns(orphans.map((orphan) => [orphan.repo, orphan.detail, orphan.path])).join("\n");
 }
 
 // Branch names and worktree paths admit a single quote, and the commands below
@@ -313,7 +297,7 @@ async function sweepOrphans(wtAll: string, revision: string): Promise<number> {
       fingerprint: "",
     });
   } else {
-    reportSuccess("wt-orphan-sweep-failed");
+    await reportSuccess("wt-orphan-sweep-failed");
   }
 
   const orphans = auditRows(sweep.stdout)
@@ -345,7 +329,7 @@ async function sweepOrphans(wtAll: string, revision: string): Promise<number> {
 
 async function reportPrune(prune: Capture, revision: string): Promise<number> {
   if (prune.status === 0) {
-    reportSuccess("worktree-prune");
+    await reportSuccess("worktree-prune");
     await log("info", "Worktree prune completed successfully");
     return 0;
   }
@@ -403,11 +387,15 @@ export async function main(): Promise<number> {
       fingerprint: "",
     });
   } else {
-    reportSuccess("wt-prune-audit-failed");
+    await reportSuccess("wt-prune-audit-failed");
   }
 
   if (rows.length === 0) {
-    reportSuccess("wt-prune-drift");
+    // An audit that failed outright looked at nothing, so its silence does not
+    // clear the drift to-do.
+    if (audit.status === 0) {
+      await reportSuccess("wt-prune-drift");
+    }
     await log("info", "No prune drift");
     return refused(audited, swept);
   }

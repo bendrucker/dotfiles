@@ -22,7 +22,8 @@ function installerOwnedHook(hook: z.infer<typeof Hook>): boolean {
 }
 
 // Drops every installer-owned entry, then any group or event it leaves
-// empty. Answers undefined for text that is not JSON with object-valued hooks.
+// empty, keeping every other key where it was. Answers undefined for text that
+// is not JSON with object-valued hooks.
 export function withoutInstallerEntries(text: string): Json | undefined {
   let json: unknown;
   try {
@@ -47,8 +48,13 @@ export function withoutInstallerEntries(text: string): Json | undefined {
       .filter(([, groups]) => groups.length > 0),
   );
 
-  return {
-    ...rest,
-    ...(Object.keys(keptHooks).length > 0 && { hooks: keptHooks }),
-  };
+  // In the parsed text's key order, so a rewrite moves nothing it keeps.
+  return Object.fromEntries(
+    Object.keys(json as object).flatMap((key) => {
+      if (key !== "hooks") {
+        return [[key, rest[key]]];
+      }
+      return Object.keys(keptHooks).length > 0 ? [[key, keptHooks]] : [];
+    }),
+  ) as Json;
 }

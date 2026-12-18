@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 import { z } from "zod";
 import { isJsonObject } from "#json";
+import { text } from "#worktree/forge";
 
 // `wt step prune` refuses to remove a worktree younger than this, because a
 // worktree just branched off main points at main's commit and so reads as
@@ -141,8 +142,7 @@ export interface PullRequest {
 export const UNKNOWN = "UNKNOWN";
 
 // The exact PR/MR state for a branch on the forge, undefined when the forge
-// confirms the branch has none. gh is the tested path; glab mirrors it (newest
-// MR wins).
+// confirms the branch has none. glab mirrors gh, with the newest MR winning.
 export async function prState(branch: string, host: string): Promise<PullRequest | undefined> {
   return host.includes("gitlab") ? mergeRequest(branch) : pullRequest(branch);
 }
@@ -176,14 +176,15 @@ async function pullRequest(branch: string): Promise<PullRequest | undefined> {
 }
 
 async function mergeRequest(branch: string): Promise<PullRequest | undefined> {
+  // `mr list` has no --state flag, and glab exits on any flag it does not know,
+  // so every MR state comes from --all.
   const captured = await capture([
     "glab",
     "mr",
     "list",
     "--source-branch",
     branch,
-    "--state",
-    "all",
+    "--all",
     "--output",
     "json",
   ]);
@@ -337,10 +338,6 @@ function stat(path: string) {
   }
 }
 
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function scalar(value: unknown): string {
   if (typeof value === "string") {

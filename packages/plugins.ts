@@ -3,9 +3,10 @@
 // plugins.
 
 import { $ } from "bun";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isDirectory, isFile } from "#fs-probe";
 import { byCodeUnit } from "#jobs/json";
 import { isJsonObject } from "#json";
 import type { Json, JsonObject } from "#json";
@@ -286,6 +287,37 @@ export function declaredMarketplacePins(): Map<string, string> {
   return pins;
 }
 
+// The declared marketplaces the CLI will not resolve: never registered, or
+// registered from a source other than the declared one, which Claude Code
+// hides until the declaration is applied again. A declaration that names no
+// source is only checked for a registration.
+export function unappliedMarketplaces(): Registry {
+  let declared: JsonObject | undefined;
+  try {
+    declared = settingsMap("extraKnownMarketplaces");
+  } catch (error) {
+    return { ok: false, reason: describe(error) };
+  }
+  const registered = readRegistry();
+  if (!registered.ok) {
+    return registered;
+  }
+
+  const names: string[] = [];
+  for (const [name, entry] of Object.entries(declared ?? {})) {
+    const registration = registered.entries[name];
+    if (!isJsonObject(registration)) {
+      names.push(name);
+      continue;
+    }
+    const source = isJsonObject(entry) ? entry.source : undefined;
+    if (isJsonObject(source) && !Bun.deepEquals(source, registration.source)) {
+      names.push(name);
+    }
+  }
+  return { ok: true, names: names.toSorted(byCodeUnit) };
+}
+
 // What `claude plugin marketplace update` walks. A bare `marketplace add` lands
 // here too, so it holds more than settings.json names.
 export function knownMarketplaces(): Registry {
@@ -521,22 +553,6 @@ function text(value: unknown, what: string): string {
   return value;
 }
 
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

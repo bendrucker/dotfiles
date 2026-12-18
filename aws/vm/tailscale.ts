@@ -9,10 +9,8 @@ import type { Kind, Tailnet } from "./kinds.ts";
 import { hostAlias, PREFIX, quote } from "./ssh.ts";
 import { errorMessage, log } from "./process.ts";
 
-const Parameters = z.object({
-  Parameters: z.array(z.object({ Name: z.string(), Value: z.string() })),
-  InvalidParameters: z.array(z.string()).default([]),
-});
+const Secret = z.object({ SecretString: z.string() });
+const TailnetSecret = z.object({ client_id: z.string().min(1), audience: z.string().min(1) });
 const CallerIdentity = z.object({ Account: z.string() });
 const AssumedRole = z.object({
   Credentials: z.object({ AccessKeyId: z.string(), SecretAccessKey: z.string(), SessionToken: z.string() }),
@@ -55,8 +53,8 @@ export async function mintAuthKey(token: string, tag: string, description: strin
   return z.object({ key: z.string() }).parse(await response.json()).key;
 }
 
-// A kind with no tailnet, a missing parameter, or any failure on the way to a
-// key launches an SSM-only VM.
+// A kind with no tailnet, a missing secret, or any failure on the way to a key
+// launches an SSM-only VM.
 export async function tailnetKey(kind: Kind, name: string): Promise<string | undefined> {
   if (!kind.tailnet) {
     return undefined;
@@ -64,15 +62,8 @@ export async function tailnetKey(kind: Kind, name: string): Promise<string | und
   const { tailnet } = kind;
   const api = process.env.VM_TAILSCALE_API || "https://api.tailscale.com";
   try {
-    const names = [tailnet.clientIdParameter, tailnet.audienceParameter];
-    const read = aws(kind, ["ssm", "get-parameters", "--names", ...names], Parameters);
-    const values = new Map(read.Parameters.map((parameter) => [parameter.Name, parameter.Value]));
-    const [clientId, audience] = names.map((parameter) => values.get(parameter));
-    if (!clientId || !audience) {
-      const missing = names.filter((parameter) => !values.has(parameter));
-      log(`no ${missing.join(" or ")} parameter, so this VM is reachable through Session Manager only`);
-      return undefined;
-    }
+    const read = aws(kind, ["secretsmanager", "get-secret-value", "--secret-id", tailnet.secret], Secret);
+    const { client_id: clientId, audience } = TailnetSecret.parse(JSON.parse(read.SecretString));
     const token = await exchangeToken(api, clientId, identityToken(kind, tailnet, audience, name));
     return await mintAuthKey(token, tailnet.tag, hostAlias(name), api);
   } catch (error) {

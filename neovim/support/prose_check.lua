@@ -46,7 +46,7 @@ for option, setting in pairs(settings) do
   end
 end
 
-for _, event in ipairs({ "InsertLeave", "TextChanged", "CursorHold" }) do
+for _, event in ipairs({ "InsertLeave", "TextChanged", "CursorHold", "CursorHoldI" }) do
   vim.fn.writefile({ "before" }, path)
   vim.cmd("edit!")
   edit_and_fire(buf, event)

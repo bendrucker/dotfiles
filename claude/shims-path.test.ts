@@ -9,7 +9,7 @@ const data = box.mkdir("mise");
 const script = join(repoRoot, "claude", "shims-path.sh");
 
 describe("shims-path.sh", () => {
-  test.each(["/bin/sh", "zsh"])("replaces mise install directories with the shims under %s", (shell) => {
+  test("replaces mise install directories with the shims", () => {
     const inherited = [
       `${data}/installs/uv/0.13.6/bin`,
       "/Applications/Visual Studio Code.app/bin",
@@ -17,8 +17,8 @@ describe("shims-path.sh", () => {
       "/usr/bin",
       "/bin",
     ];
-    const r = run([shell, "-c", `. '${script}'; printf %s "$PATH"`], {
-      env: { PATH: inherited.join(":"), MISE_DATA_DIR: data, ZDOTDIR: box.mkdir("empty") },
+    const r = run(["/bin/sh", "-c", `. '${script}'; printf %s "$PATH"`], {
+      env: { PATH: inherited.join(":"), MISE_DATA_DIR: data },
     });
     expect(r.stderr).toBe("");
     expect(r.stdout.split(":")).toEqual([

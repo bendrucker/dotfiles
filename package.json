@@ -5,6 +5,8 @@
     "test": "bun install --frozen-lockfile --silent && bun install --cwd aws/vm --frozen-lockfile --silent && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=0 bun test --parallel --timings=tmp/test-timings.json --update-timings --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/lint-ts.test.ts' --path-ignore-patterns='.claude/skills/**'"
   },
   "dependencies": {
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/xterm": "6.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -24,8 +26,11 @@
     "#plugins": "./packages/plugins.ts",
     "#program-status": "./packages/program-status.ts",
     "#trace/*": "./packages/trace/*.ts",
+    "#cells": "./packages/cells.ts",
+    "#claude-sync/*": "./packages/claude-sync/*.ts",
     "#columns": "./packages/columns.ts",
     "#forges": "./packages/forges.ts",
+    "#fs-probe": "./packages/fs-probe.ts",
     "#spinner": "./packages/spinner.ts",
     "#rex-project/*": "./packages/rex-project/*.ts",
     "#rex-claude/*": "./packages/rex-claude/*.ts"

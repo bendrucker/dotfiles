@@ -71,6 +71,18 @@
       "matchFileNames": ["python/mise.toml"],
       "matchDepNames": ["uv"],
       "enabled": false
+    },
+    {
+      "description": "Packages from bendrucker are first-party, so they take each release as soon as it ships.",
+      "matchDepNames": ["/(^|[:\\/@])bendrucker\\//"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Packages from bendrucker are first-party, so they take each release as soon as it ships.",
+      "matchSourceUrls": ["https://github.com/bendrucker/**"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
     }
   ]
 }

@@ -96,6 +96,13 @@ function settingsStatus(): "clean" | "dirty" {
 const claudeStub = [
   String.raw`[ "$1" = "--version" ] && { printf "claude 1.2.3\n"; exit 0; }`,
   '[ -n "$CLAUDE_DRAINS_STDIN" ] && cat >/dev/null',
+  // A session applies the declared marketplaces, which here is whatever registry
+  // the example left for it.
+  '[ "$1" = "--setting-sources" ] && {',
+  String.raw`  printf '%s %s\n' "$CLAUDE_CODE_SYNC_PLUGIN_INSTALL" "$*" >>"$HOME/apply.log"`,
+  '  [ -f "$HOME/applied.json" ] && cp "$HOME/applied.json" "$HOME/.claude/plugins/known_marketplaces.json"',
+  "  exit 0",
+  "}",
   'case "$2" in',
   '  list)   cat "$HOME/plugin-list.json" ;;',
   "  update)",
@@ -837,6 +844,50 @@ describe("updateMarketplaces", () => {
   });
 });
 
+describe("applyMarketplaces", () => {
+  const PINNED = { source: "github", repo: "owner/pinned", ref: "v2" };
+
+  // The registry as it stands, or, at applied.json, as a session leaves it.
+  function registerPinned(
+    source: JsonObject,
+    path = join(sandbox, ".claude", "plugins", "known_marketplaces.json"),
+  ): void {
+    writeFileSync(path, JSON.stringify({ first: { source: { source: "github" } }, pinned: { source } }));
+  }
+
+  test.each<{ name: string; registered: JsonObject | undefined }>([
+    { name: "adds a declared marketplace that was never added", registered: undefined },
+    { name: "reapplies a marketplace whose declared ref moved", registered: { ...PINNED, ref: "v1" } },
+  ])("$name", async ({ registered }) => {
+    writeSettings({}, { first: {}, pinned: { source: PINNED } });
+    if (registered === undefined) {
+      writeKnownMarketplaces(["first"]);
+    } else {
+      registerPinned(registered);
+    }
+    registerPinned(PINNED, join(sandbox, "applied.json"));
+
+    expect(await syncCall("applyMarketplaces", process.env)).toBe(true);
+    expect(readLog("apply.log")).toBe("1 --setting-sources user -p /usage\n");
+  });
+
+  test("starts no session when every declaration is applied", async () => {
+    writeSettings({}, { first: {}, pinned: { source: PINNED } });
+    registerPinned(PINNED);
+
+    expect(await syncCall("applyMarketplaces", process.env)).toBe(true);
+    expect(readLog("apply.log")).toBe("");
+  });
+
+  test("names a marketplace the session left unapplied", async () => {
+    writeSettings({}, { first: {}, pinned: { source: PINNED } });
+    registerPinned({ ...PINNED, ref: "v1" });
+
+    expect(await syncCall("applyMarketplaces", process.env)).toBe(false);
+    expect(output).toContain("Could not apply pinned as settings.json declares it");
+  });
+});
+
 describe("revertCosmeticJsonChanges", () => {
   // An app that rewrote a tracked settings file without changing anything in it
   // would otherwise stall the sync behind a diff with nothing in it.
@@ -938,6 +989,26 @@ describe("syncRepo", () => {
 
     expect(await syncCall("syncRepo", repo)).toBe(false);
     expect(settingsStatus()).toBe("dirty");
+  });
+
+  // The gate shows, and a PR opened from it commits, only the change it stopped on.
+  test.each<{ name: string; settings: unknown }>([
+    { name: "rex", settings: installed(settingsJson(HOOK, "changed")) },
+    { name: "atuin beside rex", settings: withAtuinHooks(installed(settingsJson(HOOK, "changed"))) },
+  ])("strips installer-owned entries beside a real change: $name", async ({ settings }) => {
+    writeRepoSettings(settings);
+
+    expect(await syncCall("syncRepo", repo)).toBe(false);
+    expect(JSON.parse(repoSettingsText())).toEqual(settingsJson(HOOK, "changed"));
+  });
+
+  test("leaves an entry HEAD carries beside a real change", async () => {
+    writeRepoSettings(withHook(settingsJson(HOOK), OLD_REX_COMMAND));
+    git("commit", "-q", "-am", "rex");
+    writeRepoSettings(installed(settingsJson(HOOK, "changed")));
+
+    expect(await syncCall("syncRepo", repo)).toBe(false);
+    expect(repoSettingsText()).toContain(REX_COMMAND);
   });
 });
 
@@ -1150,6 +1221,24 @@ describe("sync", () => {
   test.each<{ name: string; interactive: boolean }>([
     { name: "full", interactive: false },
     { name: "interactive", interactive: true },
+  ])("applies the declared marketplaces before the refresh: $name", async ({ interactive }) => {
+    writeKnownMarketplaces(["first"]);
+    writeFileSync(
+      join(sandbox, "applied.json"),
+      JSON.stringify({ first: { source: { source: "github" } }, third: { source: { source: "github" } } }),
+    );
+
+    expect(await syncCall("sync", repo, { interactive })).toBe(0);
+    const log = output;
+    expect(readLog("apply.log")).toBe("1 --setting-sources user -p /usage\n");
+    expect(log.indexOf("Applying declared marketplaces: third")).toBeLessThan(
+      log.indexOf("Updating marketplaces"),
+    );
+  });
+
+  test.each<{ name: string; interactive: boolean }>([
+    { name: "full", interactive: false },
+    { name: "interactive", interactive: true },
   ])("installs the repo's dependencies after the sync: $name", async ({ interactive }) => {
     expect(await syncCall("sync", repo, { interactive })).toBe(0);
     const log = output;
@@ -1216,6 +1305,17 @@ describe("sync", () => {
 
     expect(await syncCall("sync", repo)).toBe(1);
     expect(linked()).toBe(true);
+  });
+
+  // The gate's strip took the entries out, so a held sync still leaves sessions their hooks.
+  test.each<{ name: string; interactive: boolean; installs: string }>([
+    { name: "full", interactive: false, installs: "atuin rex" },
+    { name: "interactive", interactive: true, installs: "atuin" },
+  ])("reinstalls the hooks when the gate refuses: $name", async ({ interactive, installs }) => {
+    writeRepoSettings(installed(settingsJson(HOOK, "changed")));
+
+    expect(await syncCall("sync", repo, { interactive })).toBe(1);
+    expect(readLog("hooks.log").split("\n").filter(Boolean).map((line) => line.split(" ")[0]).join(" ")).toBe(installs);
   });
 
   test("leaves the plugins and dependencies unattempted when the sync refuses", async () => {

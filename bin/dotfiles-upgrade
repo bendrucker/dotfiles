@@ -245,7 +245,7 @@ async function checkShimShadows(home: string): Promise<number> {
     return 0;
   }
   if (check.output === "") {
-    reportSuccess(SHIM_SHADOWS_JOB);
+    await reportSuccess(SHIM_SHADOWS_JOB);
     return 0;
   }
 
@@ -290,7 +290,7 @@ async function holdBackRootCasks(home: string): Promise<number> {
     return 0;
   }
   if (check.output === "") {
-    reportSuccess(ROOT_CASKS_JOB);
+    await reportSuccess(ROOT_CASKS_JOB);
     return 0;
   }
 
@@ -402,7 +402,7 @@ async function syncCheckout(home: string): Promise<number> {
     await log("warn", "Installing from the checkout as it stands");
     return failure;
   }
-  reportSuccess(SYNC_JOB);
+  await reportSuccess(SYNC_JOB);
   return 0;
 }
 
@@ -453,7 +453,7 @@ async function upgrade(home: string): Promise<number> {
       return filed;
     }
   } else {
-    reportSuccess(DRIFT_JOB);
+    await reportSuccess(DRIFT_JOB);
   }
 
   const shadowed = await checkShimShadows(home);
@@ -475,14 +475,14 @@ async function upgrade(home: string): Promise<number> {
       return filed;
     }
   } else {
-    reportSuccess(CREDENTIALS_JOB);
+    await reportSuccess(CREDENTIALS_JOB);
   }
 
   if (heldBack !== 0) {
     return heldBack;
   }
 
-  reportSuccess(JOB);
+  await reportSuccess(JOB);
   if (syncFailure !== 0) {
     await log("warn", "Upgrades completed against a checkout the sync could not move");
     return syncFailure;

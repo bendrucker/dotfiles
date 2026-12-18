@@ -7,7 +7,7 @@ Personal dotfiles for macOS. Everything outside `macos/` must also work on Linux
 `bin/dotfiles-upgrade` runs `scripts/install` unattended at 3am on a locked Mac. Every step it reaches must follow these rules:
 
 - Never block on input. Gate any `sudo` or prompt on an interactive terminal and skip it otherwise, as `ssh/install.sh` does.
-- Never fetch over SSH, because Secretive refuses to sign while the Mac is locked. When an installer clones from GitHub, wrap the clone in a subshell that calls `git_https_env owner/repo ...` from `scripts/shell/git-sync.sh`, as `terminal/install.sh` does.
+- Never fetch over SSH, because Secretive refuses to sign while the Mac is locked. When an installer clones from GitHub, wrap the clone in a subshell that calls `git_https_env owner/repo ...` from `scripts/shell/git-sync.sh`, as `terminal/install.sh` does. `mise/install.sh` does this for every `go:github.com/...` tool, since go fetches a private module with git.
 - Never uninstall or delete on an ambiguous finding. Report it through `#jobs/report` instead.
 - Downgrade a failing post-install step (reload, drift, migration) to a warning rather than failing the run.
 
@@ -79,6 +79,16 @@ Exit 0 without doing anything when the tool is not installed or not running.
 ## Updates
 
 Add a `<topic>:update` task for a step only the nightly job should run, like moving forward a tool that Homebrew and mise don't upgrade. `bin/dotfiles-upgrade` runs every one after a successful install and only warns on a failure. Put a one-line step in the task's `run`, and a longer one in `<topic>/update.sh`. Exit 0 when the tool is not installed, and never restart a server from one.
+
+## Restarting Agents on Upgrade
+
+`scripts/install` installs a new pin before it applies LaunchAgents, but an agent that runs a mise shim keeps running the version it started with. To move a long-running agent onto each new pin, put the pin in its `environment` with `read_toml`, as `macos/mise.tailgate.toml` does:
+
+```toml
+environment = { TAILGATE_VERSION = "{{ read_toml(path='mise.toml')['tools']['github:bendrucker/tailgate']['version'] }}" }
+```
+
+A new pin changes the plist, and applying a changed plist restarts the agent. `dotfiles-converge` installs the new version within minutes of a merge and restarts the agent in the same run. Use this only for an agent whose restart drops nothing that matters, as Tailgate does with `state_dir` set. An agent with work in progress gates its restart with `restart_when` instead.
 
 ## Tests
 

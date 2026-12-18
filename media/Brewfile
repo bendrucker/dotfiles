@@ -1,5 +1,6 @@
 brew 'chafa'
 brew 'ffmpeg', ci: :extra
+brew 'vhs', ci: :extra
 
 cask 'plex'
 cask 'transmission' unless corporate
