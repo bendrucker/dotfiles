@@ -49,6 +49,10 @@ test.each<{ name: string; view: Partial<View> }>([
   { name: "help", view: { help: true } },
   { name: "empty while loading", view: { rows: [], loading: true } },
   { name: "an error line", view: { errors: ["sources: Work: linear:mine: linear is not installed"] } },
+  {
+    name: "a to-do with no ref",
+    view: { rows: [...rows(), { ...makeTask({ kind: "task", id: "49YfFcHwqnK1DjRaP6pg7A", ref: "", title: "Charge mouse", url: "things:///show?id=49YfFcHwqnK1DjRaP6pg7A", provider: "things" }) }] },
+  },
 ])("render $name", ({ view }) => {
   const lines = render(makeView(view));
   expect(lines).toHaveLength(view.height ?? 9);

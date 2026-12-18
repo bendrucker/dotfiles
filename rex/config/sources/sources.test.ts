@@ -102,8 +102,8 @@ test("a Things list follows its cursor across pages and keeps only to-dos", asyn
     calls,
   );
   expect(await listThings(client, ThingsConfig.parse({ type: "list", id: "today" }))).toEqual([
-    { kind: "task", id: "A", title: "To-do A", url: "things:///show?id=A", state: "today" },
-    { kind: "task", id: "B", title: "To-do B", url: "things:///show?id=B", state: "evening" },
+    { kind: "task", id: "A", ref: "", title: "To-do A", url: "things:///show?id=A", state: "today" },
+    { kind: "task", id: "B", ref: "", title: "To-do B", url: "things:///show?id=B", state: "evening" },
   ]);
   expect(calls).toEqual([
     { name: "GetListContents", args: { list: "today" } },

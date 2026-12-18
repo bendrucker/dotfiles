@@ -168,7 +168,7 @@ export function pickItems(rows: Row[]): PickItem[] {
     return {
       id: row.url,
       title: row.title,
-      subtitle: [row.id, project ? row.project : undefined, state ? row.state : undefined].filter((part) => part !== undefined && part !== "").join(" · "),
+      subtitle: [row.ref ?? row.id, project ? row.project : undefined, state ? row.state : undefined].filter((part) => part !== undefined && part !== "").join(" · "),
       ...(agent === undefined ? null : { detail: `${agent.detail ?? agent.status} · ${place(agent)}` }),
       icon: icon(row),
       url: row.url,

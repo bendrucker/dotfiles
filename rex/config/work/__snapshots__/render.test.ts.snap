@@ -111,3 +111,17 @@ exports[`render an error line 1`] = `
   " ↩ go  o open  / filter  ? keys  q quit",
 ]
 `;
+
+exports[`render a to-do with no ref 1`] = `
+[
+  " Work                                                             4 tasks · 2 with agents ",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  "▌ ● group/api!7  Rotate the signing keys before the…  needs input: permission · Work › A…",
+  "  ◐ ENG-123      Refactor auth                                       working · background",
+  "  · ENG-9        Write the runbook                                                       ",
+  "  ·              Charge mouse                                                            ",
+  "",
+  "──────────────────────────────────────────────────────────────────────────────────────────",
+  " ↩ go  o open  / filter  ? keys  q quit",
+]
+`;

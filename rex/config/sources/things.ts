@@ -59,7 +59,7 @@ export async function listThings(client: ToolClient, source: Config): Promise<So
     if (item.type !== "to-do" || item.id === undefined || title === undefined) {
       return [];
     }
-    return [{ kind: "task", id: item.id, title, url: `things:///show?id=${item.id}`, ...(when === undefined ? null : { state: when }) }];
+    return [{ kind: "task", id: item.id, ref: "", title, url: `things:///show?id=${item.id}`, ...(when === undefined ? null : { state: when }) }];
   });
 }
 

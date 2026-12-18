@@ -177,7 +177,7 @@ A source with `provider = "<name>"` runs `rex-source-<name>`, looked up in `conf
 { "items": [{ "kind": "task", "id": "T-1", "title": "Water plants", "url": "things:///show?id=T-1" }] }
 ```
 
-`source` is the whole `[[session.source]]` table, including any keys the plugin defines. An item's `kind` is `issue`, `pr`, `mr`, or `task`, and it may add `state`, `assignee`, and, for a PR or MR, `repo` (the origin slug) and `branch` (the head branch), which the Work board links agents by. To fail, exit non-zero with the reason on the first line of stderr. The caller kills a plugin still running after `timeoutMs`, and reports a failure, a timeout, or output that breaks the contract as an error on that source alone.
+`source` is the whole `[[session.source]]` table, including any keys the plugin defines. An item's `kind` is `issue`, `pr`, `mr`, or `task`, and it may add `ref`, the short key a list shows in place of an opaque `id` (empty for none), `state`, `assignee`, and, for a PR or MR, `repo` (the origin slug) and `branch` (the head branch), which the Work board links agents by. To fail, exit non-zero with the reason on the first line of stderr. The caller kills a plugin still running after `timeoutMs`, and reports a failure, a timeout, or output that breaks the contract as an error on that source alone.
 
 A plugin can be any executable, such as a shell script around a CLI. One written in TypeScript calls `runSource` from `#rex-project/source-plugin` with a zod schema for its table, as `config/sources/rex-source-github` does.
 

@@ -36,7 +36,7 @@ export function filtered(rows: Row[], filter: string | undefined): Row[] {
   if (!wanted) {
     return rows;
   }
-  return rows.filter((row) => `${row.id} ${row.title} ${row.project}`.toLowerCase().includes(wanted));
+  return rows.filter((row) => `${row.ref ?? row.id} ${row.title} ${row.project}`.toLowerCase().includes(wanted));
 }
 
 function fit(text: string, width: number): string {
@@ -61,7 +61,7 @@ function line(row: Row, width: number, keyWidth: number, selected: boolean): str
   const bar = selected ? color("▌") : " ";
   const parts = [
     `${bar} ${color(glyph)} `,
-    key === 0 ? "" : `${dim(fit(row.id, key))}  `,
+    key === 0 ? "" : `${dim(fit(row.ref ?? row.id, key))}  `,
     selected ? bold(fit(row.title, titleWidth)) : fit(row.title, titleWidth),
     rightWidth === 0 ? "" : `  ${color(fit(right, rightWidth))}`,
   ];
@@ -138,7 +138,7 @@ export function render(view: View): string[] {
   } else if (shown.length === 0) {
     body = [dim(view.loading ? " Loading tasks…" : " No tasks")];
   } else {
-    const keyWidth = Math.min(24, Math.max(...shown.map((row) => [...row.id].length)));
+    const keyWidth = Math.min(24, Math.max(...shown.map((row) => [...(row.ref ?? row.id)].length)));
     const top = topOf(view, shown.length, room);
     body = shown.slice(top, top + room).map((row, index) => line(row, view.width - 1, keyWidth, top + index === view.selected));
   }
