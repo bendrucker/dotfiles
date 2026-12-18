@@ -24,10 +24,13 @@ export interface View {
   tab?: string;
 }
 
+// Every column but the title has one width for the whole table, so each lines up from row to row.
 interface Layout {
-  width: number;
-  keyWidth: number;
   icons: IconSet;
+  keyWidth: number;
+  titleWidth: number;
+  agentWidth: number;
+  whereWidth: number;
 }
 
 const ESC = "\u001B[";
@@ -66,25 +69,45 @@ function fit(text: string, width: number): string {
   return width <= 0 ? "" : pad(truncate(text, width), width);
 }
 
-function agentText(agent: Worker | undefined): string {
-  return agent === undefined ? "" : `${agent.detail ?? agent.status} · ${place(agent)}`;
+const agentStatus = (agent: Worker) => agent.detail ?? agent.status;
+
+const PREFIX = 7;
+const GAP = "  ";
+
+// The widest of a column's texts and its label, up to a cap.
+function widest(texts: string[], label: string, cap: number): number {
+  return Math.min(cap, Math.max(label.length, ...texts.map((t) => Bun.stringWidth(t))));
 }
 
-function line(row: Row, { width, keyWidth, icons }: Layout, selected: boolean): string {
+// A narrow pane drops the where, agent, and key columns in turn, so the title keeps its room.
+function layout(rows: Row[], width: number, icons: IconSet): Layout {
+  const agents = rows.flatMap((row) => row.agents?.slice(0, 1) ?? []);
+  const keyWidth = width >= 50 ? widest(rows.map((row) => row.ref ?? row.id), "KEY", 24) : 0;
+  const agentWidth = width >= 70 ? widest(agents.map(agentStatus), "AGENT", 24) : 0;
+  const whereWidth = width >= 80 ? widest(agents.map(place), "WHERE", 20) : 0;
+  const fixed = [keyWidth, agentWidth, whereWidth].reduce((sum, w) => sum + (w === 0 ? 0 : w + GAP.length), PREFIX);
+  return { icons, keyWidth, titleWidth: Math.max(1, width - fixed), agentWidth, whereWidth };
+}
+
+function cells(l: Layout, key: string, title: string, agent: string, where: string): string[] {
+  return [
+    l.keyWidth === 0 ? "" : `${fit(key, l.keyWidth)}${GAP}`,
+    fit(title, l.titleWidth),
+    l.agentWidth === 0 ? "" : `${GAP}${fit(agent, l.agentWidth)}`,
+    l.whereWidth === 0 ? "" : `${GAP}${fit(where, l.whereWidth)}`,
+  ];
+}
+
+function columnHeader(l: Layout): string {
+  return dim(`${" ".repeat(4)}${fit("", 2)} ${cells(l, "KEY", "TITLE", "AGENT", "WHERE").join("")}`);
+}
+
+function line(row: Row, l: Layout, selected: boolean): string {
   const agent = row.agents?.[0];
   const { glyph, color } = GLYPHS[agent?.status ?? "none"];
-  const right = width >= 70 ? agentText(agent) : "";
-  const rightWidth = right === "" ? 0 : Math.min(Bun.stringWidth(right), Math.floor(width * 0.4));
-  const key = width >= 50 ? keyWidth : 0;
-  const titleWidth = width - 7 - (key === 0 ? 0 : key + 2) - (rightWidth === 0 ? 0 : rightWidth + 2);
   const bar = selected ? color("▌") : " ";
-  const parts = [
-    `${bar} ${color(glyph)} ${dim(fit(sourceIcon(row.provider, icons, row.icon), 2))} `,
-    key === 0 ? "" : `${dim(fit(row.ref ?? row.id, key))}  `,
-    selected ? bold(fit(row.title, titleWidth)) : fit(row.title, titleWidth),
-    rightWidth === 0 ? "" : `  ${color(fit(right, rightWidth))}`,
-  ];
-  const text = parts.join("");
+  const [key = "", title = "", status = "", where = ""] = cells(l, row.ref ?? row.id, row.title, agent === undefined ? "" : agentStatus(agent), agent === undefined ? "" : place(agent));
+  const text = [`${bar} ${color(glyph)} ${dim(fit(sourceIcon(row.provider, l.icons, row.icon), 2))} `, dim(key), selected ? bold(title) : title, color(status), dim(where)].join("");
   return selected ? selectedBg(text) : text;
 }
 
@@ -174,15 +197,17 @@ export function render(view: View): string[] {
   const errors = (view.errors ?? []).map((error) => paint("31")(` ${fit(error, view.width - 2)}`));
   const room = roomOf(view);
   let body: string[];
+  let underHeader = rule;
   if (view.help) {
     body = help(view.width);
   } else if (shown.length === 0) {
     body = [dim(view.loading ? " Loading tasks…" : " No tasks")];
   } else {
-    const keyWidth = Math.min(24, Math.max(...shown.map((row) => Bun.stringWidth(row.ref ?? row.id))));
+    const l = layout(shown, view.width - 1, view.icons ?? "plain");
     const top = topOf(view, shown.length, room);
-    body = shown.slice(top, top + room).map((row, index) => line(row, { width: view.width - 1, keyWidth, icons: view.icons ?? "plain" }, top + index === view.selected));
+    underHeader = columnHeader(l);
+    body = shown.slice(top, top + room).map((row, index) => line(row, l, top + index === view.selected));
   }
   const padded = [...body, ...Array.from({ length: Math.max(0, room - body.length) }, () => "")].slice(0, room);
-  return [header(view, shown), rule, ...padded, ...errors, rule, footer(view)];
+  return [header(view, shown), underHeader, ...padded, ...errors, rule, footer(view)];
 }
