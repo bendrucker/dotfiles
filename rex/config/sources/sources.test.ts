@@ -95,7 +95,7 @@ test.each<{ name: string; config: z.ZodType; table: Record<string, Json> }>([
 const todo = (id: string, attributes: Record<string, Json> = {}) => ({ id, type: "to-do", attributes: { title: `To-do ${id}`, ...attributes } });
 
 const LISTS: Json[] = [
-  { id: "AR", type: "area", attributes: { title: "Work" } },
+  { id: "AR", type: "area", attributes: { title: "🖥\uFE0F Work" } },
   { id: "PR", type: "project", attributes: { title: "Launch", "area-id": "AR" } },
   { id: "LONE", type: "project", attributes: { title: "Loose ends" } },
 ];
@@ -115,7 +115,7 @@ function thingsClient(pages: Record<string, Json>, calls: Json[] = []): ToolClie
   };
 }
 
-test("Things to-dos follow the cursor, keep only to-dos, and are keyed by their area", async () => {
+test("Things to-dos follow the cursor, keep only to-dos, and are keyed by their area without its emoji", async () => {
   const calls: Json[] = [];
   const client = thingsClient(
     {

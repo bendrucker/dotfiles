@@ -67,10 +67,14 @@ async function pages(client: ToolClient, { name, args }: Call): Promise<Found[]>
   return found;
 }
 
-/** Each area's title, keyed by the area's id and by the id of every project in it. */
+// A leading emoji, with its presentation selector, as in "🖥️ Open Source". Terminals disagree on its width,
+// which would shift the columns after it.
+const LEADING_EMOJI = /^\p{Extended_Pictographic}\uFE0F?\s*/u;
+
+/** Each area's title without a leading emoji, keyed by the area's id and by the id of every project in it. */
 async function areaTitles(client: ToolClient): Promise<Map<string, string>> {
   const lists = await pages(client, { name: "FindItems", args: { types: ["area", "project"] } });
-  const titles = new Map(lists.flatMap((list) => (list.type === "area" && list.id !== undefined ? [[list.id, list.attributes.title ?? ""] as const] : [])));
+  const titles = new Map(lists.flatMap((list) => (list.type === "area" && list.id !== undefined ? [[list.id, (list.attributes.title ?? "").replace(LEADING_EMOJI, "")] as const] : [])));
   for (const project of lists) {
     const area = project.attributes["area-id"];
     const title = area === undefined ? undefined : titles.get(area);

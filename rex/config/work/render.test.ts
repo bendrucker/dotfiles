@@ -132,3 +132,14 @@ test.each<{ name: string; state: Partial<State>; keys: string[]; selected: numbe
   }
   expect({ selected: current.selected, filter: current.filter, action: last }).toEqual({ selected, filter, action });
 });
+
+test("a wide character in a key keeps the title column aligned", () => {
+  const todo = (ref: string, title: string) => makeTask({ kind: "task", id: title, ref, title, url: `things:///show?id=${title}`, provider: "things" });
+  const lines = plain(render(makeView({ rows: [todo("🌀 Whirl", "Alpha"), todo("東京 Office", "Beta"), todo("", "Gamma")] })));
+  const starts = ["Alpha", "Beta", "Gamma"].map((title) => {
+    const line = lines.find((l) => l.includes(title)) ?? "";
+    return Bun.stringWidth(line.slice(0, line.indexOf(title)));
+  });
+  expect(new Set(starts).size).toBe(1);
+  expect(lines.every((line) => Bun.stringWidth(line) <= 90)).toBe(true);
+});

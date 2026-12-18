@@ -1,3 +1,4 @@
+import { pad, truncate } from "#cells";
 import type { Group } from "#rex-claude/sessions";
 import { place } from "./board";
 import type { Row, Worker } from "./board";
@@ -60,12 +61,9 @@ export function shownRows(view: Pick<View, "rows" | "filter" | "tab">): Row[] {
   return rows.filter((row) => `${row.ref ?? row.id} ${row.title} ${row.project}`.toLowerCase().includes(wanted));
 }
 
+// Measured in terminal cells, so a wide character keeps the columns after it aligned.
 function fit(text: string, width: number): string {
-  if (width <= 0) {
-    return "";
-  }
-  const chars = [...text];
-  return chars.length <= width ? text.padEnd(width) : `${chars.slice(0, width - 1).join("")}…`;
+  return width <= 0 ? "" : pad(truncate(text, width), width);
 }
 
 function agentText(agent: Worker | undefined): string {
@@ -76,7 +74,7 @@ function line(row: Row, { width, keyWidth, icons }: Layout, selected: boolean): 
   const agent = row.agents?.[0];
   const { glyph, color } = GLYPHS[agent?.status ?? "none"];
   const right = width >= 70 ? agentText(agent) : "";
-  const rightWidth = right === "" ? 0 : Math.min([...right].length, Math.floor(width * 0.4));
+  const rightWidth = right === "" ? 0 : Math.min(Bun.stringWidth(right), Math.floor(width * 0.4));
   const key = width >= 50 ? keyWidth : 0;
   const titleWidth = width - 7 - (key === 0 ? 0 : key + 2) - (rightWidth === 0 ? 0 : rightWidth + 2);
   const bar = selected ? color("▌") : " ";
@@ -112,7 +110,7 @@ function tabStrip(view: View): { text: string; width: number } {
     const label = ` ${name ?? "All"} ${inTab(view.rows, name).length} `;
     return { label, text: name === view.tab ? inverse(label) : dim(label) };
   });
-  return { text: ` ${labels.map((l) => l.text).join("")}`, width: 1 + labels.reduce((sum, l) => sum + [...l.label].length, 0) };
+  return { text: ` ${labels.map((l) => l.text).join("")}`, width: 1 + labels.reduce((sum, l) => sum + Bun.stringWidth(l.label), 0) };
 }
 
 function header(view: View, shown: Row[]): string {
@@ -170,7 +168,7 @@ export function render(view: View): string[] {
   } else if (shown.length === 0) {
     body = [dim(view.loading ? " Loading tasks…" : " No tasks")];
   } else {
-    const keyWidth = Math.min(24, Math.max(...shown.map((row) => [...(row.ref ?? row.id)].length)));
+    const keyWidth = Math.min(24, Math.max(...shown.map((row) => Bun.stringWidth(row.ref ?? row.id))));
     const top = topOf(view, shown.length, room);
     body = shown.slice(top, top + room).map((row, index) => line(row, { width: view.width - 1, keyWidth, icons: view.icons ?? "plain" }, top + index === view.selected));
   }
