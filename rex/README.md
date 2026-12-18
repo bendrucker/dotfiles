@@ -224,9 +224,9 @@ A Claude session belongs to the project when a pane in the project's Rex session
 
 `config/work/` lists your tasks from every project's `[[session.source]]` and ties each one to the Claude sessions working on it. A `mine` source, or a GitHub search such as `is:open author:@me`, gives the tasks that are yours. Every source is read live on the machine. Nothing caches task titles.
 
-Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
+Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **New Agent**, **New Background Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
 
-**Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `↩` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
+**Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `↩` goes to the selected task's agent, `n` starts a new agent on it beside the board, `b` starts one in the background, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
 
 A `view` key on a `[[session.source]]` table puts its tasks under a tab of that name. The board opens on All, the union of every source with each task once, and `⇥`, `⇧⇥`, or `1` to `9` switch tabs. Tabs only filter what one refresh loaded, so switching is instant and costs no calls. Sources in different projects can share a view, and `view` can be a list, so a source can sit under its own tab and a broader one, such as a Work tab of employer sources declared only in that machine's `sessions.toml`:
 
@@ -270,12 +270,32 @@ The ledger is `$REX_WORK_LEDGER`, or `~/.local/state/rex-work/links.json` when t
 ```sh
 rex do work                                     # tasks with their agents, as JSON
 rex do work go=ENG-123                          # bring up the task's agent
+rex do work new=ENG-123 block="$REX_BLOCK"      # start an agent on it beside that pane
+rex do work background=owner/repo#12            # start a background agent on it
 rex do work claim=ENG-123 block="$REX_BLOCK"    # link the agent in that pane
 rex do work open=group/api!7                    # open the task in the browser
 rex do work board=float                         # the interactive board
 ```
 
 A task is named by its key (`ENG-123`, `owner/repo#12`, `group/api!7`) or its URL. An empty value, like `go=`, asks for the task, and `go=` offers only tasks with an agent.
+
+### New Agent
+
+**New Agent** (`new=`) starts an interactive `claude` on the task in a split to the right of the focused pane, or of the board when you press `n` there. **New Background Agent** (`background=`, `b` on the board) dispatches `claude --bg` instead, as `claude-launch` does, and the board shows it as `background` until you go to it. Either way the agent starts in a worktree for the task:
+
+| Task | Repository | Worktree |
+| --- | --- | --- |
+| PR or MR | its own repo | the one on its head branch, else `wt switch <url>` checks the branch out |
+| Issue with a repo (GitHub, GitLab) | its own repo | the one on the task's branch, else `wt switch --create` |
+| Issue or to-do without one (Linear, Things) | `repo=`, else the project's first repo with a checkout | the one on the task's branch, else `wt switch --create` |
+
+A task's own repo is the project's checkout of it, then `$PROJECTS/<slug>`, then a fresh `clone-repo`. A project with no `repos` starts the agent in its `path`, in a worktree when the path is a git checkout. From the palette, a task with a choice of repos asks which one first. The board takes the first.
+
+The branch for an issue or to-do is its key and the first words of its title, such as `eng-123-refactor-auth`. A Linear key in the branch is also what links the agent to the task by `key`, so the link holds even without the ledger. The agent's first prompt names the task's key, title, and URL, and its Claude session is named like the branch.
+
+New Agent records the link in the ledger under the Claude session id it starts the agent with (`claude --session-id`), and New Background Agent under the id `claude --bg` prints, so the board shows the agent on its task at the next refresh.
+
+Every new link labels the agent's pane with the task's key and title, like `ENG-123 Refactor auth`, so Rex shows which task a pane works on. New Agent sets the label when it opens the split, and **Link Focused Agent** (`claim=`) renames the pane it links. A rename that fails leaves the link in place and warns on stderr.
 
 ## Agent Resume
 
