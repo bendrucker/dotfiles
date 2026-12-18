@@ -44,8 +44,11 @@ function reply(line: string): z.infer<typeof Reply> | undefined {
   }
 }
 
-/** Start the server and complete the initialize handshake. */
-export async function connectStdio(argv: readonly string[], clientName: string): Promise<ToolClient> {
+/**
+ * Start the server and complete the initialize handshake. When `signal` aborts, the server is killed and every call,
+ * the handshake included, rejects with the signal's reason, so a hung server can't outlive its caller's deadline.
+ */
+export async function connectStdio(argv: readonly string[], clientName: string, signal?: AbortSignal): Promise<ToolClient> {
   const proc = Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   const pending = new Map<number, PromiseWithResolvers<Json>>();
   let nextId = 1;
@@ -64,16 +67,31 @@ export async function connectStdio(argv: readonly string[], clientName: string):
       waiter.reject(new Error(message.error.message));
     }
   });
-  // Whatever is still waiting when output ends will never be answered, and nothing asked after it will be.
+  // Whatever is still waiting when the client ends will never be answered, and nothing asked after it will be.
   let ended: Error | undefined;
-  void (async () => {
-    await reading;
-    ended = await exitError(proc, argv, stderr);
+  const end = (error: Error) => {
+    ended ??= error;
     for (const waiter of pending.values()) {
       waiter.reject(ended);
     }
     pending.clear();
+  };
+  void (async () => {
+    await reading;
+    end(await exitError(proc, argv, stderr));
   })();
+  const kill = () => {
+    proc.stdin.end();
+    proc.kill();
+  };
+  const abort = () => {
+    end(signal?.reason instanceof Error ? signal.reason : new Error(`${basename(argv[0] ?? "server")} aborted`));
+    kill();
+  };
+  if (signal?.aborted) {
+    abort();
+  }
+  signal?.addEventListener("abort", abort, { once: true });
 
   // A server that has exited closes the pipe, so a write fails with EPIPE. Its waiter then rejects with the exit above.
   const send = (message: Record<string, Json>) => {
@@ -96,13 +114,16 @@ export async function connectStdio(argv: readonly string[], clientName: string):
     return waiter.promise;
   };
 
-  await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: clientName, version: "1" } });
-  send({ method: "notifications/initialized" });
-  return {
-    callTool: (name, args) => request("tools/call", { name, arguments: args }),
-    close: () => {
-      proc.stdin.end();
-      proc.kill();
-    },
+  const close = () => {
+    signal?.removeEventListener("abort", abort);
+    kill();
   };
+  try {
+    await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: clientName, version: "1" } });
+  } catch (error) {
+    close();
+    throw error;
+  }
+  send({ method: "notifications/initialized" });
+  return { callTool: (name, args) => request("tools/call", { name, arguments: args }), close };
 }
