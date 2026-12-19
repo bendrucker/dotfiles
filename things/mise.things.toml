@@ -3,11 +3,6 @@
 # mise/miserc.toml.tera finds that server, so CI and machines without Things
 # skip the install.
 
-# mcpx is a private module, so go install fetches it with git, through the gh
-# credential helper, instead of the public proxy and checksum database.
-# install_env keeps GOPRIVATE out of the shell, where it would replace any value
-# set for other modules.
 [tools."go:github.com/bendrucker/mcpx"]
-version = "0.0.0-20261219000313-f41dd84fae54"
+version = "0.0.0-20261219025810-1af942dc40e8"
 os = ["macos"]
-install_env = { GOPRIVATE = "github.com/bendrucker/mcpx" }
