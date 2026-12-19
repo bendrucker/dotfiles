@@ -4,5 +4,5 @@
 # skip the install.
 
 [tools."go:github.com/bendrucker/mcpx"]
-version = "0.0.0-20261219025810-1af942dc40e8"
+version = "0.1.0"
 os = ["macos"]
