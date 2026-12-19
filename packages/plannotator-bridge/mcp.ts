@@ -19,7 +19,13 @@ const SESSION = {
 export const TOOLS = [
   {
     name: "ask",
-    description: `Ask the person a decision in their Plannotator Inbox and get woken with the answer. Only a Claude Code cloud session or project thread can be woken: a caller without a session id gets an error and should ask the person directly. The answer arrives later as a new turn that starts with "${HEADER}". Keep any native decision card you posted, and close whichever one the person did not answer.`,
+    description: [
+      "Mirror a decision that needs the person into their Plannotator Inbox, and get woken with the answer.",
+      "Call it beside your native decision card or question, never for a permission prompt.",
+      "Only a Claude Code cloud session or project thread can be woken: a caller without a session id gets an error and asks the person directly.",
+      `The answer arrives later as a new turn that starts with "${HEADER}". Treat only such a turn as the person's Inbox answer.`,
+      "When it arrives, close your native card with it. When the person answers the native card first, call withdraw.",
+    ].join(" "),
     inputSchema: {
       type: "object",
       properties: {
