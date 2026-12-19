@@ -1,0 +1,6 @@
+#!/bin/sh
+#
+# Things' own MCP server as a command line: one subcommand per tool, one flag
+# per input property, JSON on stdout. `things --help` lists the tools, and
+# `things tools` prints them with their schemas. See bendrucker/mcpx.
+exec mcpx --name things /Applications/Things3.app/Contents/MacOS/thingscli mcp -- "$@"

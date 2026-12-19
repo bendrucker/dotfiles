@@ -1,0 +1,8 @@
+# mcpx turns an MCP server's tools into shell commands. bin/things binds it to
+# the MCP server that ships inside Things 3.26 and later. Loads only where
+# mise/miserc.toml.tera finds that server, so CI and machines without Things
+# skip the install.
+
+[tools."go:github.com/bendrucker/mcpx"]
+version = "0.1.0"
+os = ["macos"]
