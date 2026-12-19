@@ -33,6 +33,7 @@
     "#fs-probe": "./packages/fs-probe.ts",
     "#spinner": "./packages/spinner.ts",
     "#rex-project/*": "./packages/rex-project/*.ts",
-    "#rex-claude/*": "./packages/rex-claude/*.ts"
+    "#rex-claude/*": "./packages/rex-claude/*.ts",
+    "#plannotator-bridge/*": "./packages/plannotator-bridge/*.ts"
   }
 }
