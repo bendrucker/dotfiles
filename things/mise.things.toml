@@ -8,6 +8,6 @@
 # install_env keeps GOPRIVATE out of the shell, where it would replace any value
 # set for other modules.
 [tools."go:github.com/bendrucker/mcpx"]
-version = "0.0.0-20261218232246-7770063f6da0"
+version = "0.0.0-20261219000313-f41dd84fae54"
 os = ["macos"]
 install_env = { GOPRIVATE = "github.com/bendrucker/mcpx" }
