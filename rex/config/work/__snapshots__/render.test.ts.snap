@@ -10,7 +10,7 @@ exports[`render wide 1`] = `
   "",
   "",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -24,7 +24,7 @@ exports[`render narrow drops the agent column 1`] = `
   "",
   "",
   "────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -38,7 +38,7 @@ exports[`render very narrow drops the key 1`] = `
   "",
   "",
   "────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys…",
 ]
 `;
 
@@ -52,7 +52,7 @@ exports[`render filtered 1`] = `
   "",
   "",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " /eng  ↩ go  o open  / filter  ? keys  q quit",
+  " /eng  ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -77,10 +77,10 @@ exports[`render help 1`] = `
   " Keys",
   "",
   "   ↩        go to the task's agent                                                       ",
-  "   o        open the task in the browser                                                 ",
-  "   j k ↑ ↓  move                                                                         ",
+  "   n        new agent on the task, beside the board                                      ",
+  "   b        new background agent on the task                                             ",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -94,7 +94,7 @@ exports[`render empty while loading 1`] = `
   "",
   "",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -108,7 +108,7 @@ exports[`render Nerd Font icons 1`] = `
   "",
   "",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -122,7 +122,7 @@ exports[`render views as tabs after All 1`] = `
   "",
   "",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -136,7 +136,7 @@ exports[`render a view's tab 1`] = `
   "",
   "",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -150,7 +150,7 @@ exports[`render an error line 1`] = `
   "",
   " sources: Work: linear:mine: linear is not installed                                     ",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;
 
@@ -164,6 +164,6 @@ exports[`render a Things to-do keyed by its area 1`] = `
   "  · TH Home         Charge mouse                                                         ",
   "",
   "──────────────────────────────────────────────────────────────────────────────────────────",
-  " ↩ go  o open  / filter  ? keys  q quit",
+  " ↩ go  n new  o open  / filter  ? keys  q quit",
 ]
 `;

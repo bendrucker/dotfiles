@@ -1,8 +1,13 @@
 // The interactive Work board: draws render() full screen, refreshes on a timer, and acts on keys.
 
 import { $ } from "bun";
+import { createExec } from "#rex-project/exec";
+import { defaultEnvironment } from "#rex-project/records";
 import type { Row } from "./board";
+import { ledgerFile } from "./ledger";
 import { goTo, load, ownerOf } from "./load";
+import type { Loaded } from "./load";
+import { labelFor, start, START_TIMEOUT_MS } from "./start";
 import { iconSet } from "./icons";
 import { render, rowAt, shownRows } from "./render";
 import type { View } from "./render";
@@ -26,9 +31,9 @@ function drawn(state: State): View {
   return state.status === undefined ? state : { ...state, errors: [...(state.errors ?? []), state.status] };
 }
 
-type Action = "go" | "open" | "refresh" | "quit";
+type Action = "go" | "new" | "background" | "open" | "refresh" | "quit";
 
-const ACTIONS: Record<string, Action> = { q: "quit", "\u0003": "quit", r: "refresh", o: "open", "\r": "go" };
+const ACTIONS: Record<string, Action> = { q: "quit", "\u0003": "quit", r: "refresh", o: "open", "\r": "go", n: "new", b: "background" };
 
 function typing(state: State, key: string): State {
   if (key === "\r" || key === "\u001B") {
@@ -126,10 +131,31 @@ export async function runBoard(): Promise<number> {
     }
   };
 
+  let context: Pick<Loaded, "projects" | "panes"> = { projects: [], panes: [] };
+  // One start at a time, so a second press can't put two agents in one worktree.
+  let starting: string | undefined;
+
+  // The agent opens beside the board, in the project's first repo with a checkout for a task without its own.
+  const startAgent = async (row: Row, background: boolean) => {
+    starting = `starting an agent on ${labelFor(row)}…`;
+    state = { ...state, status: starting };
+    draw();
+    try {
+      const started = await start(createExec(START_TIMEOUT_MS), context, row, { background, beside: process.env.REX_BLOCK, environment: defaultEnvironment(), ledger: ledgerFile() });
+      state = { ...state, status: `started ${background ? "a background agent" : "an agent"} in ${started.dir}` };
+    } catch (error) {
+      state = { ...state, status: error instanceof Error ? error.message : String(error) };
+    }
+    starting = undefined;
+    draw();
+    await refresh();
+  };
+
   const refresh = async () => {
     state = { ...state, loading: true };
     draw();
     const loaded = await load();
+    context = loaded;
     const { tab: _, ...rest } = state;
     const tab = state.tab !== undefined && loaded.views.includes(state.tab) ? { tab: state.tab } : null;
     const shown = shownRows({ ...rest, ...tab, rows: loaded.rows }).length;
@@ -148,7 +174,7 @@ export async function runBoard(): Promise<number> {
 
   for await (const chunk of process.stdin) {
     const { state: next, action } = onKey(state, String(chunk));
-    state = { ...next, status: undefined };
+    state = { ...next, status: starting };
     draw();
     const row = selectedRow(state);
     if (action === "quit") {
@@ -160,6 +186,8 @@ export async function runBoard(): Promise<number> {
       void openLink(row.url, owner);
     } else if (action === "go" && row !== undefined) {
       void report(goTo(row, env));
+    } else if ((action === "new" || action === "background") && row !== undefined && starting === undefined) {
+      void startAgent(row, action === "background");
     }
   }
   clearInterval(timer);

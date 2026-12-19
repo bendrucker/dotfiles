@@ -7,21 +7,31 @@
 //   work go <task> [--agent ID]                bring up the task's agent in Rex
 //   work url <task>                            print the task's URL
 //   work claim <task> [--block B | --agent ID] link an agent to the task
+//   work new <task> [--block B] [--repo R]     start an agent on the task beside the block
+//   work new <task> --background [--repo R]    start a background agent on the task
 //   work board                                 the interactive board, for a Rex pane
 //
 // A task is named by its key (ENG-123, owner/repo#12, group/api!7) or its URL.
-// claim links the agent the block shows, $REX_BLOCK by default. go --agent
-// brings up that agent without reading the sources again, for a caller that
-// already listed the task.
+// claim links the agent the block shows, $REX_BLOCK by default, and labels
+// that pane with the task. go --agent brings up that agent without reading the
+// sources again, for a caller that already listed the task. new opens the agent
+// in a worktree for the task, beside the block or in the background, and
+// records its link. --repo picks the project repo for a task without its own.
 
 import { parseArgs } from "node:util";
 import { showsAgent } from "#rex-claude/sessions";
-import { agentKey, findTask, pickItems } from "./board";
+import { createExec } from "#rex-project/exec";
+import { defaultEnvironment } from "#rex-project/records";
+import { agentKey, agentKeys, findTask, pickItems } from "./board";
+import type { PickItem } from "./board";
 import { claim, ledgerFile } from "./ledger";
 import { attach, goTo, load } from "./load";
+import type { Loaded } from "./load";
+import { labelPane, repoChoices, start, START_TIMEOUT_MS } from "./start";
 import { runBoard } from "./tui";
 
-const USAGE = "usage: work list | items | board | go <task> [--agent ID] | url <task> | claim <task> [--block BLOCK | --agent ID]";
+const USAGE =
+  "usage: work list | items | board | go <task> [--agent ID] | url <task> | claim <task> [--block BLOCK | --agent ID] | new <task> [--block BLOCK | --background] [--repo REPO]";
 
 function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -50,7 +60,8 @@ async function go(query: string, id: string | undefined): Promise<number> {
 
 async function claimTask(query: string, block: string | undefined, id: string | undefined): Promise<number> {
   const { rows, agents, panes } = await load();
-  const url = findTask(rows, query)?.url ?? (/^https?:\/\//.test(query) ? query : undefined);
+  const row = findTask(rows, query);
+  const url = row?.url ?? (/^https?:\/\//.test(query) ? query : undefined);
   if (url === undefined) {
     return fail(`no task ${query}`);
   }
@@ -59,22 +70,53 @@ async function claimTask(query: string, block: string | undefined, id: string | 
   if (agent === undefined) {
     return fail(id === undefined ? `no Claude session in block ${block ?? "(none)"}` : `no Claude session ${id}`);
   }
-  await claim(ledgerFile(), agentKey(agent), url, agents.map(agentKey));
+  await claim(ledgerFile(), agentKey(agent), url, agents.flatMap(agentKeys));
+  // Only a pane can carry the label, and a claim by URL alone has no title to put on it.
+  const shown = pane ?? panes.find((p) => showsAgent(p, agent));
+  const warning = row === undefined || shown === undefined ? undefined : await labelPane(createExec(5000), row, shown);
+  if (warning !== undefined) {
+    process.stderr.write(`${warning}\n`);
+  }
   print({ task: url, agent: agent.id ?? agentKey(agent) });
   return 0;
+}
+
+async function newAgent(query: string, options: { block?: string; repo?: string; background: boolean }): Promise<number> {
+  const loaded = await load();
+  const row = findTask(loaded.rows, query);
+  if (row === undefined) {
+    return fail(`no task ${query}`);
+  }
+  try {
+    const started = await start(createExec(START_TIMEOUT_MS), loaded, row, { background: options.background, repo: options.repo, beside: options.block, environment: defaultEnvironment(), ledger: ledgerFile() });
+    print(started);
+    return 0;
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
+// A task without a repo of its own in a project with several carries them, so the palette asks which one.
+function withRepos(items: PickItem[], loaded: Loaded): PickItem[] {
+  return items.map((item, index) => {
+    const row = loaded.rows[index];
+    const repos = row === undefined ? [] : repoChoices(row, loaded.projects.find((p) => p.name === row.project));
+    return repos.length === 0 ? item : { ...item, repos };
+  });
 }
 
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
-    options: { block: { type: "string" }, agent: { type: "string" } },
+    options: { block: { type: "string" }, agent: { type: "string" }, repo: { type: "string" }, background: { type: "boolean" } },
     allowPositionals: true,
   });
   const [command, task] = positionals;
   if (command === "list" || command === "items") {
-    const { rows, errors } = await load();
+    const loaded = await load();
+    const { rows, errors } = loaded;
     if (command === "items") {
-      print(pickItems(rows));
+      print(withRepos(pickItems(rows), loaded));
       return 0;
     }
     print(errors.length === 0 ? { tasks: rows } : { tasks: rows, errors });
@@ -93,6 +135,9 @@ export async function main(argv: string[]): Promise<number> {
   }
   if (command === "go" && task !== undefined) {
     return go(task, values.agent);
+  }
+  if (command === "new" && task !== undefined) {
+    return newAgent(task, { block: values.block ?? process.env.REX_BLOCK, repo: values.repo, background: values.background ?? false });
   }
   if (command === "claim" && task !== undefined) {
     return claimTask(task, values.block ?? process.env.REX_BLOCK, values.agent);

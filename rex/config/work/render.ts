@@ -137,6 +137,8 @@ function line(row: Row, l: Layout, selected: boolean): string {
 
 const KEYS: [string, string][] = [
   ["↩", "go to the task's agent"],
+  ["n", "new agent on the task, beside the board"],
+  ["b", "new background agent on the task"],
   ["o", "open the task in the browser"],
   ["j k ↑ ↓", "move"],
   ["⇥ ⇧⇥ 1-9", "next, previous, or nth view"],
@@ -180,7 +182,7 @@ function footer(view: View): string {
   if (view.filtering) {
     return fit(` /${view.filter ?? ""}▏`, room).trimEnd();
   }
-  const keys = "↩ go  o open  / filter  ? keys  q quit";
+  const keys = "↩ go  n new  o open  / filter  ? keys  q quit";
   if (!view.filter) {
     return dim(fit(` ${keys}`, room).trimEnd());
   }
