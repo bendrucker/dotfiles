@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setEnv } from "#harness/env";
 import { archivedIn, countsIn, discover, display, failureBlock, frame, jobs, projectsRoot, pruneTable, roots, rowsFor, summarize } from "./wt-all";
 import type { Result } from "./wt-all";
 
@@ -151,54 +152,27 @@ function log(name: "WT_LOG" | "WT_ENV_LOG" | "GUM_LOG"): string[] {
   return readFileSync(file, "utf8").split("\n").filter((line) => line !== "").toSorted();
 }
 
-// Assigning undefined to process.env stores the string "undefined", so a
-// variable that was unset has to be removed rather than written back.
-function restore(name: string, value: string | undefined): void {
-  if (value === undefined) {
-    delete process.env[name];
-  } else {
-    process.env[name] = value;
-  }
-}
-
 describe("roots", () => {
-  const saved = { ...process.env };
-
-  afterEach(() => {
-    for (const name of ["WT_ALL_ROOT", "PROJECTS", "HOME"]) {
-      restore(name, saved[name]);
-    }
-  });
-
   test("splits $WT_ALL_ROOT on colons the way $PATH is written", () => {
-    process.env.WT_ALL_ROOT = "/a:/b::/c";
+    setEnv({ WT_ALL_ROOT: "/a:/b::/c" });
     expect(roots()).toEqual(["/a", "/b", "/c"]);
   });
 
   test("falls back to $PROJECTS", () => {
-    process.env.WT_ALL_ROOT = "";
-    process.env.PROJECTS = "/work";
+    setEnv({ WT_ALL_ROOT: "", PROJECTS: "/work" });
     expect(roots()).toEqual(["/work"]);
     expect(projectsRoot()).toBe("/work");
   });
 
   test("falls back to src under the home directory", () => {
-    process.env.WT_ALL_ROOT = "";
-    process.env.PROJECTS = "";
-    process.env.HOME = "/home/someone";
+    setEnv({ WT_ALL_ROOT: "", PROJECTS: "", HOME: "/home/someone" });
     expect(roots()).toEqual(["/home/someone/src"]);
   });
 });
 
 describe("jobs", () => {
-  const saved = process.env.WT_ALL_JOBS;
-
-  afterEach(() => {
-    restore("WT_ALL_JOBS", saved);
-  });
-
   test("takes a positive count from $WT_ALL_JOBS", () => {
-    process.env.WT_ALL_JOBS = "3";
+    setEnv({ WT_ALL_JOBS: "3" });
     expect(jobs()).toBe(3);
   });
 
@@ -210,7 +184,7 @@ describe("jobs", () => {
     ["-4", 8],
     ["many", 8],
   ])("falls back to eight for %p", (value, expected) => {
-    process.env.WT_ALL_JOBS = value;
+    setEnv({ WT_ALL_JOBS: value });
     expect(jobs()).toBe(expected);
   });
 });

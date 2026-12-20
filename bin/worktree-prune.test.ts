@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeStub } from "#harness";
+import { setEnv } from "#harness/env";
 import { auditRows, capturedLog, driftFingerprint, driftTitle, findingsTable, investigation, main, orphanTable, parseFinding, parseOrphan, repoPath } from "./worktree-prune";
 import type { Finding, Orphan } from "./worktree-prune";
 
@@ -225,15 +226,8 @@ describe("driftFingerprint", () => {
   });
 });
 
-const environment = {
-  PATH: process.env.PATH,
-  HOME: process.env.HOME,
-  DOTFILES_HOME: process.env.DOTFILES_HOME,
-  XDG_STATE_HOME: process.env.XDG_STATE_HOME,
-  PROJECTS: process.env.PROJECTS,
-  WT_PRUNE_MIN_AGE: process.env.WT_PRUNE_MIN_AGE,
-  THINGS_DATABASE: process.env.THINGS_DATABASE,
-};
+// The runner's own PATH, where the examples that need real git find it.
+const runnerPath = process.env.PATH;
 
 let sandbox: string;
 let stubs: string;
@@ -359,13 +353,15 @@ beforeEach(() => {
   // command at all rather than this machine's. It also keeps git off the path,
   // which pins the revision to "unknown" for every example that does not put it
   // back.
-  process.env.PATH = stubs;
-  process.env.HOME = sandbox;
-  process.env.DOTFILES_HOME = dotfiles;
-  process.env.XDG_STATE_HOME = state;
-  process.env.THINGS_DATABASE = join(sandbox, "things.sqlite");
-  delete process.env.PROJECTS;
-  delete process.env.WT_PRUNE_MIN_AGE;
+  setEnv({
+    PATH: stubs,
+    HOME: sandbox,
+    DOTFILES_HOME: dotfiles,
+    XDG_STATE_HOME: state,
+    THINGS_DATABASE: join(sandbox, "things.sqlite"),
+    PROJECTS: undefined,
+    WT_PRUNE_MIN_AGE: undefined,
+  });
 
   // A stub that failed to shadow the real command would file real to-dos, so
   // prove the shadowing before every example rather than discovering it from
@@ -379,23 +375,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  restore("PATH", environment.PATH);
-  restore("HOME", environment.HOME);
-  restore("DOTFILES_HOME", environment.DOTFILES_HOME);
-  restore("XDG_STATE_HOME", environment.XDG_STATE_HOME);
-  restore("THINGS_DATABASE", environment.THINGS_DATABASE);
-  restore("PROJECTS", environment.PROJECTS);
-  restore("WT_PRUNE_MIN_AGE", environment.WT_PRUNE_MIN_AGE);
   rmSync(sandbox, { recursive: true, force: true });
 });
-
-function restore(name: string, value: string | undefined): void {
-  if (value === undefined) {
-    delete process.env[name];
-  } else {
-    process.env[name] = value;
-  }
-}
 
 function spawnPrune(): { stdout: string; stderr: string; status: number } {
   const run = Bun.spawnSync({
@@ -478,7 +459,7 @@ describe("the prune pass", () => {
   // The reporter travels with the script, and only wt-all is resolved under
   // $DOTFILES_HOME.
   test("defaults $DOTFILES_HOME to ~/.dotfiles", async () => {
-    delete process.env.DOTFILES_HOME;
+    setEnv({ DOTFILES_HOME: undefined });
     dotfiles = join(sandbox, ".dotfiles");
     mkdirSync(join(dotfiles, "bin"), { recursive: true });
     stubWtAll({ audit: { stdout: LEAK } });
@@ -723,7 +704,7 @@ describe("drift", () => {
   });
 
   test("rebuilds each repo path under the discovery root", async () => {
-    process.env.PROJECTS = "/elsewhere/src";
+    setEnv({ PROJECTS: "/elsewhere/src" });
     stubWtAll({ audit: { stdout: LEAK } });
 
     await main();
@@ -741,7 +722,7 @@ describe("drift", () => {
   // rather than worktrunk's default, and the guard reaches them as text: it is
   // never passed to either pass.
   test("reproduces the min-age guard the run applied", async () => {
-    process.env.WT_PRUNE_MIN_AGE = "3d";
+    setEnv({ WT_PRUNE_MIN_AGE: "3d" });
     stubWtAll({ audit: { stdout: LEAK } });
 
     await main();
@@ -790,7 +771,7 @@ describe("drift", () => {
 
 describe("the revision", () => {
   function useRealGit(): void {
-    const git = Bun.which("git", { PATH: environment.PATH });
+    const git = Bun.which("git", { PATH: runnerPath });
     if (!git) {
       throw new Error("git is not on PATH");
     }
@@ -804,7 +785,7 @@ describe("the revision", () => {
         cmd: ["git", "-C", repo, ...args],
         env: {
           ...process.env,
-          PATH: environment.PATH,
+          PATH: runnerPath,
           GIT_CONFIG_GLOBAL: "/dev/null",
           GIT_CONFIG_SYSTEM: "/dev/null",
           GIT_AUTHOR_NAME: "test",

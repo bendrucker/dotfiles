@@ -94,6 +94,8 @@ A new pin changes the plist, and applying a changed plist restarts the agent. `d
 
 Put a test beside what it covers, named after it: `scripts/install-taps.test.ts` covers `scripts/install-taps`. Test shell scripts from TypeScript with `#harness`. Run `bun run test` to match the `bun` job, since bare `bun test` runs files serially. It points `GIT_CONFIG_GLOBAL` at `/dev/null` and zeroes `GIT_CONFIG_COUNT`, which drops the agent identity Claude Code sessions include, so fixture commits never reach a signing agent, and keeps that out of `bunfig.toml` because the integration tests read the installed git config. It records each file's duration in `tmp/test-timings.json` and starts the slowest files first on the next run. Run `mise run lint` to match the `lint` job.
 
+Set an environment variable in a TypeScript test with `setEnv` from `#harness/env`, in the test or a `beforeEach`. It puts back each variable's earlier value, or unsets it, when the test finishes. An `afterEach` that restores `process.env` by hand misses a variable an example sets and the hook doesn't name.
+
 To call a shell library function directly, source the library inside a `shell()` snippet. Functions redefined after the `source` line override the library's.
 
 The test's name and location pick its CI job:
