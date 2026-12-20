@@ -10,6 +10,7 @@ import {
   installedPlugins,
   knownMarketplaces,
   localMarketplaces,
+  marketplaceAddSource,
   pluginInventory,
   pluginMarketplaces,
   pluginSource,
@@ -46,6 +47,7 @@ beforeEach(async () => {
 
   process.env.HOME = sandbox;
   process.env.PATH = `${stubs}:${environment.PATH}`;
+  process.env.CLAUDE_MANAGED_DIR = join(sandbox, "managed");
   delete process.env.CLAUDE_LIST_STATUS;
 
   writeList([{ id: "probe@stub", scope: "user", installPath: "" }]);
@@ -64,6 +66,7 @@ afterEach(() => {
   process.env.HOME = environment.HOME;
   process.env.PATH = environment.PATH;
   delete process.env.CLAUDE_LIST_STATUS;
+  delete process.env.CLAUDE_MANAGED_DIR;
   rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -500,6 +503,34 @@ describe("declaredMarketplaces", () => {
   test("fails when extraKnownMarketplaces is not an object", () => {
     writeSettings({ extraKnownMarketplaces: ["first"] });
     expect(declaredMarketplaces().ok).toBe(false);
+  });
+});
+
+describe("marketplaceAddSource", () => {
+  test.each<{ name: string; source: unknown; expected: string | undefined }>([
+    { name: "a GitHub repository", source: { source: "github", repo: "owner/repo" }, expected: "owner/repo" },
+    { name: "a pinned GitHub repository", source: { source: "github", repo: "owner/repo", ref: "v2" }, expected: "owner/repo#v2" },
+    { name: "a pinned git URL", source: { source: "git", url: "https://example.com/m.git", ref: "main" }, expected: "https://example.com/m.git#main" },
+    { name: "a URL", source: { source: "url", url: "https://example.com/marketplace.json" }, expected: "https://example.com/marketplace.json" },
+    { name: "a directory", source: { source: "directory", path: "/repo" }, expected: "/repo" },
+    { name: "a repository subdirectory", source: { source: "github", repo: "owner/repo", path: "sub" }, expected: undefined },
+    { name: "a sparse checkout", source: { source: "github", repo: "owner/repo", sparsePaths: ["a"] }, expected: undefined },
+    { name: "an empty ref", source: { source: "github", repo: "owner/repo", ref: "" }, expected: undefined },
+    { name: "an unknown kind", source: { source: "npm", package: "m" }, expected: undefined },
+    { name: "no source", source: undefined, expected: undefined },
+  ])("spells $name", ({ source, expected }) => {
+    writeSettings({ extraKnownMarketplaces: { market: source === undefined ? {} : { source } } });
+    expect(marketplaceAddSource("market")).toBe(expected);
+  });
+
+  test("leaves a marketplace a managed drop-in declares", () => {
+    writeSettings({ extraKnownMarketplaces: { market: { source: { source: "github", repo: "owner/repo" } } } });
+    mkdirSync(join(sandbox, "managed"));
+    writeFileSync(
+      join(sandbox, "managed", "60-local.json"),
+      JSON.stringify({ extraKnownMarketplaces: { market: { source: { source: "directory", path: "/repo" } } } }),
+    );
+    expect(marketplaceAddSource("market")).toBeUndefined();
   });
 });
 

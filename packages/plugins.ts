@@ -3,7 +3,7 @@
 // plugins.
 
 import { $ } from "bun";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDirectory, isFile } from "#fs-probe";
@@ -287,16 +287,62 @@ export function declaredMarketplacePins(): Map<string, string> {
   return pins;
 }
 
+// The managed-settings drop-ins install.sh links. Claude Code reads them over
+// settings.json, so a marketplace one of them declares is registered from its
+// source, as the config repo is on every machine.
+function managedSettingsDir(): string {
+  const fallback =
+    process.platform === "darwin"
+      ? "/Library/Application Support/ClaudeCode/managed-settings.d"
+      : "/etc/claude-code/managed-settings.d";
+  return process.env.CLAUDE_MANAGED_DIR || fallback;
+}
+
+// A drop-in that can't be read or parsed is skipped, which at worst reports a
+// marketplace it declares as unapplied.
+function managedMarketplaces(): JsonObject {
+  const dir = managedSettingsDir();
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => name.endsWith(".json")).toSorted(byCodeUnit);
+  } catch {
+    return {};
+  }
+
+  const declared: JsonObject = {};
+  for (const name of names) {
+    let settings: unknown;
+    try {
+      settings = parse(readFileSync(join(dir, name), "utf8"), name);
+    } catch {
+      continue;
+    }
+    const named = isJsonObject(settings) ? settings.extraKnownMarketplaces : undefined;
+    if (isJsonObject(named)) {
+      Object.assign(declared, named);
+    }
+  }
+  return declared;
+}
+
+type Declared = { ok: true; user: JsonObject; managed: JsonObject } | { ok: false; reason: string };
+
+function declaredMarketplaceEntries(): Declared {
+  try {
+    return { ok: true, user: settingsMap("extraKnownMarketplaces") ?? {}, managed: managedMarketplaces() };
+  } catch (error) {
+    return { ok: false, reason: describe(error) };
+  }
+}
+
 // The declared marketplaces the CLI will not resolve: never registered, or
 // registered from a source other than the declared one, which Claude Code
 // hides until the declaration is applied again. A declaration that names no
 // source is only checked for a registration.
 export function unappliedMarketplaces(): Registry {
-  let declared: JsonObject | undefined;
-  try {
-    declared = settingsMap("extraKnownMarketplaces");
-  } catch (error) {
-    return { ok: false, reason: describe(error) };
+  const declared = declaredMarketplaceEntries();
+  if (!declared.ok) {
+    return declared;
   }
   const registered = readRegistry();
   if (!registered.ok) {
@@ -304,7 +350,7 @@ export function unappliedMarketplaces(): Registry {
   }
 
   const names: string[] = [];
-  for (const [name, entry] of Object.entries(declared ?? {})) {
+  for (const [name, entry] of Object.entries({ ...declared.user, ...declared.managed })) {
     const registration = registered.entries[name];
     if (!isJsonObject(registration)) {
       names.push(name);
@@ -316,6 +362,49 @@ export function unappliedMarketplaces(): Registry {
     }
   }
   return { ok: true, names: names.toSorted(byCodeUnit) };
+}
+
+// What `claude plugin marketplace add` takes to register a marketplace from the
+// source settings.json declares for it. Undefined for one a drop-in declares,
+// since an add records its source in settings.json, and for a source the
+// argument can't spell, such as a subdirectory of a repository.
+export function marketplaceAddSource(name: string): string | undefined {
+  const declared = declaredMarketplaceEntries();
+  if (!declared.ok || name in declared.managed) {
+    return undefined;
+  }
+  const entry = declared.user[name];
+  const source = isJsonObject(entry) ? entry.source : undefined;
+  if (!isJsonObject(source)) {
+    return undefined;
+  }
+
+  const { source: kind, ref, ...rest } = source;
+  const keys = Object.keys(rest);
+  const only = (key: string): string | undefined => {
+    const value = rest[key];
+    return keys.length === 1 && typeof value === "string" && value !== "" ? value : undefined;
+  };
+  const pinned = (base: string | undefined): string | undefined => {
+    if (base === undefined || (ref !== undefined && (typeof ref !== "string" || ref === ""))) {
+      return undefined;
+    }
+    return ref === undefined ? base : `${base}#${ref}`;
+  };
+
+  switch (kind) {
+    case "github":
+      return pinned(only("repo"));
+    case "git":
+      return pinned(only("url"));
+    case "url":
+      return ref === undefined ? only("url") : undefined;
+    case "directory":
+    case "file":
+      return ref === undefined ? only("path") : undefined;
+    default:
+      return undefined;
+  }
 }
 
 // What `claude plugin marketplace update` walks. A bare `marketplace add` lands
