@@ -129,6 +129,11 @@ const claudeStub = [
   "  marketplace)",
   String.raw`    [ "$3" = "update" ] && printf 'update %s\n' "$4" >>"$HOME/refresh.log"`,
   '    [ "$3" = "update" ] && [ -n "$CLAUDE_REFRESH_FAILS" ] && exit 1',
+  '    [ "$3" = "add" ] && {',
+  String.raw`    printf 'marketplace add %s\n' "$4" >>"$CLAUDE_PLUGIN_LOG"`,
+  '    [ -f "$HOME/added.json" ] && cp "$HOME/added.json" "$HOME/.claude/plugins/known_marketplaces.json"',
+  "    exit 0",
+  "  }",
   '    [ "$3" = "remove" ] || exit 0',
   String.raw`    printf 'marketplace remove %s\n' "$4" >>"$CLAUDE_PLUGIN_LOG"`,
   '    case " $CLAUDE_REMOVE_FAILS " in *" $4 "*) exit 1 ;; esac',
@@ -398,6 +403,7 @@ beforeEach(() => {
   process.env.HOME = sandbox;
   process.env.PATH = `${stubs}:${environment.PATH}`;
   process.env.XDG_STATE_HOME = join(sandbox, "state");
+  process.env.CLAUDE_MANAGED_DIR = join(sandbox, "managed");
   process.env.THINGS_DATABASE = join(sandbox, "things.sqlite");
   process.env.CLAUDE_PLUGIN_LOG = join(sandbox, "plugin.log");
   process.env.CLAUDE_UPDATE_FAILS = "";
@@ -449,6 +455,7 @@ afterEach(() => {
     process.env.CLAUDECODE = environment.CLAUDECODE;
   }
   delete process.env.CLAUDE_PLUGIN_LOG;
+  delete process.env.CLAUDE_MANAGED_DIR;
   delete process.env.CLAUDE_UPDATE_FAILS;
   delete process.env.CLAUDE_UPDATE_FAILS_ONCE;
   delete process.env.CLAUDE_REFRESH_FAILS;
@@ -879,12 +886,54 @@ describe("applyMarketplaces", () => {
     expect(readLog("apply.log")).toBe("");
   });
 
-  test("names a marketplace the session left unapplied", async () => {
+  // The session can return with the marketplace still unapplied and no error.
+  test("adds a marketplace the session left unapplied from its declared source", async () => {
+    writeSettings({}, { first: {}, pinned: { source: PINNED } });
+    registerPinned({ ...PINNED, ref: "v1" });
+    registerPinned(PINNED, join(sandbox, "added.json"));
+
+    expect(await syncCall("applyMarketplaces", process.env)).toBe(true);
+    expect(readLog("plugin.log")).toBe("marketplace add owner/pinned#v2\n");
+    expect(output).not.toContain("Could not apply");
+  });
+
+  test("names a marketplace neither the session nor an add applied", async () => {
     writeSettings({}, { first: {}, pinned: { source: PINNED } });
     registerPinned({ ...PINNED, ref: "v1" });
 
     expect(await syncCall("applyMarketplaces", process.env)).toBe(false);
+    expect(readLog("plugin.log")).toBe("marketplace add owner/pinned#v2\n");
     expect(output).toContain("Could not apply pinned as settings.json declares it");
+  });
+
+  // install.sh declares the config repo clone in a drop-in, over the GitHub
+  // source settings.json names, and Claude Code registers it from the drop-in.
+  describe("a marketplace a managed drop-in declares", () => {
+    const LOCAL = { source: "directory", path: "/repo" };
+
+    beforeEach(() => {
+      writeSettings({}, { first: {}, pinned: { source: PINNED } });
+      const managed = join(sandbox, "managed");
+      mkdirSync(managed, { recursive: true });
+      writeFileSync(join(managed, "60-local.json"), JSON.stringify({ extraKnownMarketplaces: { pinned: { source: LOCAL } } }));
+    });
+
+    test("counts as applied when registered from the drop-in's source", async () => {
+      registerPinned(LOCAL);
+
+      expect(await syncCall("applyMarketplaces", process.env)).toBe(true);
+      expect(readLog("apply.log")).toBe("");
+    });
+
+    // An add records its source in settings.json, which would put the drop-in's
+    // path into the tracked file.
+    test("is left to the session, never added", async () => {
+      registerPinned(PINNED);
+
+      expect(await syncCall("applyMarketplaces", process.env)).toBe(false);
+      expect(readLog("apply.log")).toBe("1 --setting-sources user -p /usage\n");
+      expect(readLog("plugin.log")).toBe("");
+    });
   });
 });
 

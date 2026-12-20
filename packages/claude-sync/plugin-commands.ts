@@ -15,6 +15,7 @@ import {
   installedPlugins,
   knownMarketplaces,
   localMarketplaces,
+  marketplaceAddSource,
   pluginInventory,
   pluginMarketplaces,
   pluginSource,
@@ -27,11 +28,15 @@ export type Env = Record<string, string | undefined>;
 
 // Claude Code hides a registered marketplace whose source no longer matches its
 // declaration, so after a ref bump in settings.json `marketplace update` answers
-// "not found" for it and `plugin update` for each of its plugins, until a session
-// applies the declaration again. A declared marketplace never added fails the
+// "not found" for it and `plugin update` for each of its plugins, until the
+// declaration is applied again. A declared marketplace never added fails the
 // same way. A session started with CLAUDE_CODE_SYNC_PLUGIN_INSTALL applies them
 // before it returns, which is what the CLI's own error names, and /usage spends
 // no tokens. Only the user tier, so no project's declarations come along.
+//
+// The session can return without applying them and say nothing about why. What
+// it leaves is added from its declared source, which writes nothing back to a
+// settings.json that already declares it.
 export async function applyMarketplaces(env: Env): Promise<boolean> {
   // Unreadable settings or registry are the prune's and the refresh's to report.
   const pending = unappliedMarketplaces();
@@ -46,7 +51,19 @@ export async function applyMarketplaces(env: Env): Promise<boolean> {
     .nothrow()
     .quiet();
 
-  const left = unappliedMarketplaces();
+  const skipped = unappliedMarketplaces();
+  if (!skipped.ok) {
+    return true;
+  }
+  for (const name of skipped.names) {
+    const source = marketplaceAddSource(name);
+    if (source !== undefined) {
+      await log("info", `Adding ${name} from ${source}...`);
+      await claude(["plugin", "marketplace", "add", source], env);
+    }
+  }
+
+  const left = skipped.names.length === 0 ? skipped : unappliedMarketplaces();
   if (!left.ok) {
     return true;
   }
