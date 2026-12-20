@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setEnv } from "#harness/env";
 import {
   autoInstalledPlugins,
   claudePluginsDir,
@@ -20,7 +21,7 @@ import type { JsonObject } from "#json";
 
 let sandbox: string;
 let plugins: string;
-const environment = { HOME: process.env.HOME, PATH: process.env.PATH };
+const runnerPath = process.env.PATH;
 
 // `claude plugin list --json` is the only call the inventory makes, so a file the
 // example writes is the whole of what the CLI reports. CLAUDE_LIST_STATUS makes
@@ -45,10 +46,12 @@ beforeEach(async () => {
   writeFileSync(join(stubs, "claude"), claudeStub);
   chmodSync(join(stubs, "claude"), 0o755);
 
-  process.env.HOME = sandbox;
-  process.env.PATH = `${stubs}:${environment.PATH}`;
-  process.env.CLAUDE_MANAGED_DIR = join(sandbox, "managed");
-  delete process.env.CLAUDE_LIST_STATUS;
+  setEnv({
+    HOME: sandbox,
+    PATH: `${stubs}:${runnerPath}`,
+    CLAUDE_MANAGED_DIR: join(sandbox, "managed"),
+    CLAUDE_LIST_STATUS: undefined,
+  });
 
   writeList([{ id: "probe@stub", scope: "user", installPath: "" }]);
 
@@ -63,10 +66,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  process.env.HOME = environment.HOME;
-  process.env.PATH = environment.PATH;
-  delete process.env.CLAUDE_LIST_STATUS;
-  delete process.env.CLAUDE_MANAGED_DIR;
   rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -150,7 +149,7 @@ function writeManifest(marketplace: string, manifest: unknown): void {
 describe("claudePluginsDir", () => {
   test("resolves under HOME at call time", () => {
     expect(claudePluginsDir()).toBe(plugins);
-    process.env.HOME = join(sandbox, "elsewhere");
+    setEnv({ HOME: join(sandbox, "elsewhere") });
     expect(claudePluginsDir()).toBe(join(sandbox, "elsewhere", ".claude", "plugins"));
   });
 });
@@ -271,14 +270,14 @@ describe("unreadable inventory", () => {
     {
       name: "the CLI exits non-zero",
       arrange: () => {
-        process.env.CLAUDE_LIST_STATUS = "1";
+        setEnv({ CLAUDE_LIST_STATUS: "1" });
       },
       reason: "claude plugin list failed",
     },
     {
       name: "the CLI is not installed",
       arrange: () => {
-        process.env.PATH = join(sandbox, "empty");
+        setEnv({ PATH: join(sandbox, "empty") });
       },
       reason: "claude plugin list could not be run",
     },
@@ -465,7 +464,7 @@ describe("installedPlugins", () => {
   });
 
   test("fails when the CLI could not be read", async () => {
-    process.env.CLAUDE_LIST_STATUS = "1";
+    setEnv({ CLAUDE_LIST_STATUS: "1" });
     expect((await installedPlugins()).ok).toBe(false);
   });
 });
@@ -612,7 +611,7 @@ describe("pluginMarketplaces", () => {
   });
 
   test("fails when the CLI could not be read", async () => {
-    process.env.CLAUDE_LIST_STATUS = "1";
+    setEnv({ CLAUDE_LIST_STATUS: "1" });
     expect((await pluginMarketplaces()).ok).toBe(false);
   });
 });

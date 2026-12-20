@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { ignoresModes, writeStub } from "#harness";
 import { fixture } from "#harness/fixture";
 import { call } from "#harness/call";
+import { setEnv } from "#harness/env";
 import {
   claudeRepoHome,
   deniedWrites,
@@ -30,14 +31,8 @@ let repo: string;
 // What the last syncCall wrote, both streams in the order they arrived.
 let output = "";
 
-const environment = {
-  HOME: process.env.HOME,
-  PATH: process.env.PATH,
-  XDG_STATE_HOME: process.env.XDG_STATE_HOME,
-  THINGS_DATABASE: process.env.THINGS_DATABASE,
-  CLAUDE_REPO_HOME: process.env.CLAUDE_REPO_HOME,
-  CLAUDECODE: process.env.CLAUDECODE,
-};
+// The runner's own PATH, which the stubs go in front of.
+const runnerPath = process.env.PATH;
 
 // Every branch under test is a sequence of real git and CLI calls, so the
 // children run for real, in a child bun whose two streams are the log the job
@@ -400,21 +395,29 @@ beforeEach(() => {
   writeStub(join(stubs, "rex"), rexStub(hookLog));
   writeStub(join(stubs, "atuin"), atuinStub(hookLog));
 
-  process.env.HOME = sandbox;
-  process.env.PATH = `${stubs}:${environment.PATH}`;
-  process.env.XDG_STATE_HOME = join(sandbox, "state");
-  process.env.CLAUDE_MANAGED_DIR = join(sandbox, "managed");
-  process.env.THINGS_DATABASE = join(sandbox, "things.sqlite");
-  process.env.CLAUDE_PLUGIN_LOG = join(sandbox, "plugin.log");
-  process.env.CLAUDE_UPDATE_FAILS = "";
-  process.env.CLAUDE_UPDATE_FAILS_ONCE = "";
-  process.env.CLAUDE_UNINSTALL_FAILS = "";
-  process.env.CLAUDE_REMOVE_FAILS = "";
-  process.env.CLAUDE_DRAINS_STDIN = "";
-  process.env.REX_FAILS = "";
-  process.env.REX_STDERR = "";
-  process.env.ATUIN_FAILS = "";
-  process.env.BUN_INSTALL_FAILS = "";
+  // Each example's own setEnv goes back with these, so the variables it names
+  // start from the same values every time.
+  setEnv({
+    HOME: sandbox,
+    PATH: `${stubs}:${runnerPath}`,
+    XDG_STATE_HOME: join(sandbox, "state"),
+    CLAUDE_MANAGED_DIR: join(sandbox, "managed"),
+    THINGS_DATABASE: join(sandbox, "things.sqlite"),
+    CLAUDE_PLUGIN_LOG: join(sandbox, "plugin.log"),
+    CLAUDE_REPO_HOME: process.env.CLAUDE_REPO_HOME,
+    CLAUDECODE: process.env.CLAUDECODE,
+    CLAUDE_UPDATE_FAILS: "",
+    CLAUDE_UPDATE_FAILS_ONCE: "",
+    CLAUDE_REFRESH_FAILS: undefined,
+    CLAUDE_UNINSTALL_FAILS: "",
+    CLAUDE_REMOVE_FAILS: "",
+    CLAUDE_DRAINS_STDIN: "",
+    CLAUDE_PRUNE_SKIPS: undefined,
+    REX_FAILS: "",
+    REX_STDERR: "",
+    ATUIN_FAILS: "",
+    BUN_INSTALL_FAILS: "",
+  });
   writeFileSync(process.env.CLAUDE_PLUGIN_LOG, "");
 
   writePluginFixture();
@@ -432,40 +435,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.HOME = environment.HOME;
-  process.env.PATH = environment.PATH;
-  if (environment.XDG_STATE_HOME === undefined) {
-    delete process.env.XDG_STATE_HOME;
-  } else {
-    process.env.XDG_STATE_HOME = environment.XDG_STATE_HOME;
-  }
-  if (environment.THINGS_DATABASE === undefined) {
-    delete process.env.THINGS_DATABASE;
-  } else {
-    process.env.THINGS_DATABASE = environment.THINGS_DATABASE;
-  }
-  if (environment.CLAUDE_REPO_HOME === undefined) {
-    delete process.env.CLAUDE_REPO_HOME;
-  } else {
-    process.env.CLAUDE_REPO_HOME = environment.CLAUDE_REPO_HOME;
-  }
-  if (environment.CLAUDECODE === undefined) {
-    delete process.env.CLAUDECODE;
-  } else {
-    process.env.CLAUDECODE = environment.CLAUDECODE;
-  }
-  delete process.env.CLAUDE_PLUGIN_LOG;
-  delete process.env.CLAUDE_MANAGED_DIR;
-  delete process.env.CLAUDE_UPDATE_FAILS;
-  delete process.env.CLAUDE_UPDATE_FAILS_ONCE;
-  delete process.env.CLAUDE_REFRESH_FAILS;
-  delete process.env.CLAUDE_UNINSTALL_FAILS;
-  delete process.env.CLAUDE_DRAINS_STDIN;
-  delete process.env.CLAUDE_PRUNE_SKIPS;
-  delete process.env.REX_FAILS;
-  delete process.env.REX_STDERR;
-  delete process.env.ATUIN_FAILS;
-  delete process.env.BUN_INSTALL_FAILS;
   rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -517,7 +486,7 @@ describe("prunePlugins", () => {
       { id: "cc-plugin-privacy@builtin" },
     ]);
     writeSettings({ "alpha@first": true });
-    process.env.CLAUDE_UNINSTALL_FAILS = "cc-plugin-privacy@builtin";
+    setEnv({ CLAUDE_UNINSTALL_FAILS: "cc-plugin-privacy@builtin" });
 
     expect(await syncCall("prunePlugins", process.env)).toBe(true);
     expect(readLog("plugin.log")).toBe("prune\n");
@@ -535,7 +504,7 @@ describe("prunePlugins", () => {
 
   test("fails when the CLI declines to prune", async () => {
     writeSettings({ "alpha@first": true });
-    process.env.CLAUDE_PRUNE_SKIPS = "1";
+    setEnv({ CLAUDE_PRUNE_SKIPS: "1" });
 
     expect(await syncCall("prunePlugins", process.env)).toBe(false);
     expect(output).toContain("Skipped");
@@ -585,7 +554,7 @@ describe("prunePlugins", () => {
   test("fails when an uninstall fails", async () => {
     writePluginList([{ id: "stray@first", installPath: payload("first", "stray", "1.0.0") }]);
     writeSettings({ "alpha@first": true });
-    process.env.CLAUDE_UNINSTALL_FAILS = "stray@first";
+    setEnv({ CLAUDE_UNINSTALL_FAILS: "stray@first" });
 
     expect(await syncCall("prunePlugins", process.env)).toBe(false);
     expect(output).toContain("Failed to uninstall stray@first");
@@ -666,7 +635,7 @@ describe("pruneMarketplaces", () => {
 
   test("fails when a removal fails", async () => {
     writeKnownMarketplaces(["first", "third", "stray"]);
-    process.env.CLAUDE_REMOVE_FAILS = "stray";
+    setEnv({ CLAUDE_REMOVE_FAILS: "stray" });
 
     expect(await syncCall("pruneMarketplaces", process.env)).toBe(false);
     expect(output).toContain("Failed to remove stray");
@@ -683,7 +652,7 @@ describe("updatePlugins", () => {
   // Counting failures and returning 0 is what let a machine where every update
   // failed still report success and file no to-do.
   test("fails when an update fails", async () => {
-    process.env.CLAUDE_UPDATE_FAILS = "beta@third";
+    setEnv({ CLAUDE_UPDATE_FAILS: "beta@third" });
     expect(await syncCall("updatePlugins", process.env)).toBe(false);
     expect(output).toContain("Failed to update beta@third");
   });
@@ -692,7 +661,7 @@ describe("updatePlugins", () => {
   // marketplace manifest lists, and the same plugin updates on the next nightly
   // run. Every one of those filed a to-do naming a plugin that was never broken.
   test("takes a second attempt at a plugin whose first update refuses", async () => {
-    process.env.CLAUDE_UPDATE_FAILS_ONCE = "beta@third";
+    setEnv({ CLAUDE_UPDATE_FAILS_ONCE: "beta@third" });
 
     expect(await syncCall("updatePlugins", process.env)).toBe(true);
     expect(output).not.toContain("Failed to update beta@third");
@@ -705,7 +674,7 @@ describe("updatePlugins", () => {
   // The retry absorbs a flake without hiding a plugin that is genuinely stuck,
   // which stays reported after it has failed every attempt.
   test("reports a plugin that refuses every attempt", async () => {
-    process.env.CLAUDE_UPDATE_FAILS = "beta@third";
+    setEnv({ CLAUDE_UPDATE_FAILS: "beta@third" });
 
     expect(await syncCall("updatePlugins", process.env)).toBe(false);
     const attempts = readLog("plugin.log")
@@ -740,7 +709,7 @@ describe("updatePlugins", () => {
   // inventory and leave every plugin after it unattempted, with nothing in the
   // exit status to say so.
   test("updates every plugin even when the CLI reads stdin", async () => {
-    process.env.CLAUDE_DRAINS_STDIN = "1";
+    setEnv({ CLAUDE_DRAINS_STDIN: "1" });
 
     expect(await syncCall("updatePlugins", process.env)).toBe(true);
     expect(readLog("plugin.log")).toContain("update alpha@first");
@@ -807,7 +776,7 @@ describe("installDependencies", () => {
   });
 
   test("warns when the install fails", async () => {
-    process.env.BUN_INSTALL_FAILS = "1";
+    setEnv({ BUN_INSTALL_FAILS: "1" });
     expect(await syncCall("installDependencies", repo, process.env)).toBe(false);
     expect(output).toContain("bun install failed in the Claude repository");
   });
@@ -845,7 +814,7 @@ describe("updateMarketplaces", () => {
     cloneAtTag("pinned", "v1");
     writeKnownMarketplaces(["first", "pinned"]);
     writeSettings({}, { first: {}, pinned: { source: { source: "github", ref: "v1" } } });
-    process.env.CLAUDE_REFRESH_FAILS = "1";
+    setEnv({ CLAUDE_REFRESH_FAILS: "1" });
 
     expect(await syncCall("updateMarketplaces", process.env)).toBe(false);
   });
@@ -1152,12 +1121,12 @@ describe("versionMeta", () => {
 
 describe("claudeRepoHome", () => {
   test("prefers the environment over the default location", () => {
-    process.env.CLAUDE_REPO_HOME = repo;
+    setEnv({ CLAUDE_REPO_HOME: repo });
     expect(claudeRepoHome()).toBe(repo);
   });
 
   test("falls back to ~/.claude-repo", () => {
-    delete process.env.CLAUDE_REPO_HOME;
+    setEnv({ CLAUDE_REPO_HOME: undefined });
     expect(claudeRepoHome()).toBe(join(sandbox, ".claude-repo"));
   });
 });
@@ -1301,7 +1270,7 @@ describe("sync", () => {
     { name: "full", interactive: false },
     { name: "interactive", interactive: true },
   ])("fails when the dependency install fails, and still updates the plugins: $name", async ({ interactive }) => {
-    process.env.BUN_INSTALL_FAILS = "1";
+    setEnv({ BUN_INSTALL_FAILS: "1" });
     expect(await syncCall("sync", repo, { interactive })).toBe(1);
     expect(readLog("plugin.log")).toContain("update alpha@first");
   });
@@ -1313,18 +1282,18 @@ describe("sync", () => {
   });
 
   test("fails when a hook install fails, and still updates the plugins", async () => {
-    process.env.REX_FAILS = "1";
+    setEnv({ REX_FAILS: "1" });
     expect(await syncCall("sync", repo)).toBe(1);
     expect(readLog("plugin.log")).toContain("update alpha@first");
   });
 
   test("fails when a plugin update fails", async () => {
-    process.env.CLAUDE_UPDATE_FAILS = "beta@third";
+    setEnv({ CLAUDE_UPDATE_FAILS: "beta@third" });
     expect(await syncCall("sync", repo)).toBe(1);
   });
 
   test("updates the plugins alone when interactive", async () => {
-    process.env.REX_FAILS = "1";
+    setEnv({ REX_FAILS: "1" });
     expect(await syncCall("sync", repo, { interactive: true })).toBe(0);
     const log = output;
     expect(readLog("plugin.log")).toContain("update alpha@first");
@@ -1335,7 +1304,7 @@ describe("sync", () => {
   });
 
   test("fails an interactive run when a plugin update fails", async () => {
-    process.env.CLAUDE_UPDATE_FAILS = "beta@third";
+    setEnv({ CLAUDE_UPDATE_FAILS: "beta@third" });
     expect(await syncCall("sync", repo, { interactive: true })).toBe(1);
   });
 
@@ -1343,7 +1312,7 @@ describe("sync", () => {
     { name: "full", interactive: false },
     { name: "interactive", interactive: true },
   ])("failed refresh fails the run and still updates: $name", async ({ interactive }) => {
-    process.env.CLAUDE_REFRESH_FAILS = "1";
+    setEnv({ CLAUDE_REFRESH_FAILS: "1" });
     expect(await syncCall("sync", repo, { interactive })).toBe(1);
     expect(readLog("plugin.log")).toContain("update alpha@first");
   });
@@ -1377,13 +1346,13 @@ describe("sync", () => {
 
 describe("deniedWrites", () => {
   test("passes over a directory that is not there", () => {
-    process.env.HOME = join(sandbox, "nowhere");
+    setEnv({ HOME: join(sandbox, "nowhere") });
 
     expect(deniedWrites(join(sandbox, "missing"))).toEqual([]);
   });
 
   test.skipIf(ignoresModes)("names the git directory it cannot write", () => {
-    process.env.HOME = join(sandbox, "nowhere");
+    setEnv({ HOME: join(sandbox, "nowhere") });
     chmodSync(join(repo, ".git"), 0o555);
     try {
       expect(deniedWrites(repo)).toEqual([join(repo, ".git")]);
@@ -1393,7 +1362,7 @@ describe("deniedWrites", () => {
   });
 
   test("leaves no probe behind", () => {
-    process.env.HOME = join(sandbox, "nowhere");
+    setEnv({ HOME: join(sandbox, "nowhere") });
 
     expect(deniedWrites(repo)).toEqual([]);
     expect(git("status", "--porcelain", "--ignored")).toBe("");
@@ -1405,7 +1374,7 @@ describe("main", () => {
   // fails too and the to-do lists all of them.
   describe.skipIf(ignoresModes)("when it cannot write the clone", () => {
     beforeEach(() => {
-      process.env.CLAUDE_REPO_HOME = repo;
+      setEnv({ CLAUDE_REPO_HOME: repo });
       chmodSync(join(repo, ".git"), 0o555);
     });
 
@@ -1414,7 +1383,7 @@ describe("main", () => {
     });
 
     test("stops before any step and files a to-do", async () => {
-      delete process.env.CLAUDECODE;
+      setEnv({ CLAUDECODE: undefined });
 
       expect(await syncCall("main", ["--full"])).toBe(1);
       expect(output).not.toContain("Syncing Claude repository");
@@ -1423,7 +1392,7 @@ describe("main", () => {
     });
 
     test("files nothing when a Claude Code session ran it", async () => {
-      process.env.CLAUDECODE = "1";
+      setEnv({ CLAUDECODE: "1" });
 
       expect(await syncCall("main", ["--full"])).toBe(1);
       expect(output).toContain("run `claude-sync` as the whole Bash command");
@@ -1434,7 +1403,7 @@ describe("main", () => {
   // The whole run is captured as it happens, and a failure files a Things to-do
   // built from that log.
   test("files a to-do built from the captured log when the sync fails", async () => {
-    process.env.CLAUDE_REPO_HOME = join(sandbox, "missing");
+    setEnv({ CLAUDE_REPO_HOME: join(sandbox, "missing") });
 
     expect(await syncCall("main", ["--full"])).toBe(1);
     expect(todoCount()).toBe(1);
@@ -1442,7 +1411,7 @@ describe("main", () => {
   });
 
   test("runs the interactive sync through the re-exec without --full", async () => {
-    process.env.CLAUDE_REPO_HOME = repo;
+    setEnv({ CLAUDE_REPO_HOME: repo });
 
     expect(await syncCall("main", [])).toBe(0);
     expect(readLog("plugin.log")).toContain("update alpha@first");
@@ -1456,9 +1425,9 @@ describe("main", () => {
     const said = join(sandbox, "rex-said");
     const filler = `${"x".repeat(60)}\n`.repeat(lines - 1);
     writeFileSync(said, `${filler}rex-said-the-last-line\n`);
-    process.env.CLAUDE_REPO_HOME = repo;
-    process.env.REX_STDERR = said;
-    process.env.REX_FAILS = "1";
+    setEnv({ CLAUDE_REPO_HOME: repo });
+    setEnv({ REX_STDERR: said });
+    setEnv({ REX_FAILS: "1" });
 
     expect(await syncCall("main", ["--full"])).toBe(1);
     expect(output.split("x".repeat(60)).length - 1).toBe(lines - 1);
@@ -1468,7 +1437,7 @@ describe("main", () => {
   // Nothing else runs the whole of a clean night, and the branch it ends on has
   // no output to assert against beyond the latch it clears.
   test("clears the sync latch when the run succeeds", async () => {
-    process.env.CLAUDE_REPO_HOME = repo;
+    setEnv({ CLAUDE_REPO_HOME: repo });
 
     expect(await syncCall("main", ["--full"])).toBe(0);
     expect(todoCount()).toBe(0);
