@@ -29,26 +29,47 @@ local function agents(ctx)
   -- directory.
   local dir = ctx.block_id and block_dir(ctx.block_id)
 
-  local _, err = rex.session.new_layer{
+  local _, err = rex.session.new_layer({
     bounds = { 0.73, 0.1, 0.25, 0.8 },
     focus = true,
-    layout = rex.layout.block{
+    layout = rex.layout.block({
       flavor = "com.superlogical.terminal.shell",
       options = {
         cwd = dir,
         command = { "claude", "agents" },
       },
-    },
-  }
+    }),
+  })
   if err ~= nil then
     error(err, 0)
   end
 end
 
 local filters = {
-  { id = "filter:waiting", title = "Only sessions needing input", icon = "person", keep = function(item) return item.group == "waiting" end },
-  { id = "filter:active", title = "Hide finished sessions", icon = "clock", keep = function(item) return item.group ~= "done" end },
-  { id = "filter:all", title = "Show all sessions", icon = "star", keep = function() return true end },
+  {
+    id = "filter:waiting",
+    title = "Only sessions needing input",
+    icon = "person",
+    keep = function(item)
+      return item.group == "waiting"
+    end,
+  },
+  {
+    id = "filter:active",
+    title = "Hide finished sessions",
+    icon = "clock",
+    keep = function(item)
+      return item.group ~= "done"
+    end,
+  },
+  {
+    id = "filter:all",
+    title = "Show all sessions",
+    icon = "star",
+    keep = function()
+      return true
+    end,
+  },
 }
 
 local placements = {
@@ -84,11 +105,18 @@ local function pick_session(sessions)
         items[#items + 1] = { id = other.id, title = other.title, icon = other.icon }
       end
     end
-    local id = cli.answered(rex.ui.pick{ title = "Attach Claude Session", placeholder = "Filter sessions", items = items })
-    if id == nil then return nil end
-    if by_id[id] then return by_id[id] end
+    local id =
+      cli.answered(rex.ui.pick({ title = "Attach Claude Session", placeholder = "Filter sessions", items = items }))
+    if id == nil then
+      return nil
+    end
+    if by_id[id] then
+      return by_id[id]
+    end
     for _, other in ipairs(filters) do
-      if other.id == id then filter = other end
+      if other.id == id then
+        filter = other
+      end
     end
   end
 end
@@ -103,13 +131,17 @@ local function attach(ctx, id, as)
       error("no Claude sessions to attach", 0)
     end
     session = pick_session(sessions)
-    if session == nil then return end
+    if session == nil then
+      return
+    end
     id = session.id
   end
   -- A session a pane already shows gets that pane's focus, wherever it is.
   if as == nil and session and not session.shown then
-    as = cli.answered(rex.ui.pick{ title = "Open " .. session.title .. " in", items = placements })
-    if as == nil then return end
+    as = cli.answered(rex.ui.pick({ title = "Open " .. session.title .. " in", items = placements }))
+    if as == nil then
+      return
+    end
   end
   local args = { "attach", id, "--beside", ctx.block_id or "" }
   if as then
@@ -120,11 +152,21 @@ local function attach(ctx, id, as)
 end
 
 local verbs = {
-  { id = "attach", title = "Attach Claude Session", subtitle = "Go to a session's pane, or attach it in a tab, split, or float", icon = "person" },
-  { id = "agents", title = "Claude Agents", subtitle = "Manage background sessions in a floating pane", icon = "terminal" },
+  {
+    id = "attach",
+    title = "Attach Claude Session",
+    subtitle = "Go to a session's pane, or attach it in a tab, split, or float",
+    icon = "person",
+  },
+  {
+    id = "agents",
+    title = "Claude Agents",
+    subtitle = "Manage background sessions in a floating pane",
+    icon = "terminal",
+  },
 }
 
-rex.action{
+rex.action({
   name = "claude",
   title = "Claude",
   description = "List the Claude sessions the attach picker offers as data, waiting ones first, with each one's status, directory, kind, and the Rex session, window, and block showing it. attach=ID goes to that session's pane, or attaches it where as=tab, pane, or float says. An empty attach= picks the session. open=agents manages background sessions in a narrow floating pane. From the palette, it asks which.",
@@ -137,10 +179,14 @@ rex.action{
       error("pass attach or open, not both", 0)
     end
     local verb = args.open
-    if args.attach then verb = "attach" end
+    if args.attach then
+      verb = "attach"
+    end
     if verb == nil and ctx.origin == "palette" then
-      verb = cli.answered(rex.ui.pick{ title = "Claude", items = verbs })
-      if verb == nil then return end
+      verb = cli.answered(rex.ui.pick({ title = "Claude", items = verbs }))
+      if verb == nil then
+        return
+      end
     end
     if verb == "attach" then
       return attach(ctx, args.attach ~= "" and args.attach or nil, args.as)
@@ -153,4 +199,4 @@ rex.action{
     end
     return cli.json(CLI, { "list" }, { timeout = 30 })
   end,
-}
+})

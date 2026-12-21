@@ -72,23 +72,31 @@ local function ask_review(args, has_base)
     asked[key] = value
   end
   if asked.app == nil and asked.doc == nil then
-    asked.app = cli.answered(rex.ui.pick{ title = "Reviewer", items = review_apps })
-    if asked.app == nil then return nil end
+    asked.app = cli.answered(rex.ui.pick({ title = "Reviewer", items = review_apps }))
+    if asked.app == nil then
+      return nil
+    end
   end
   if not has_base and asked.base == nil and asked.doc == nil then
-    local base = cli.answered(rex.ui.input{
+    local base = cli.answered(rex.ui.input({
       title = "Base",
       placeholder = "A ref like main. Empty reviews uncommitted changes.",
       confirm = "Review",
-    })
-    if base == nil then return nil end
+    }))
+    if base == nil then
+      return nil
+    end
     asked.base = base:match("^%s*(.-)%s*$")
-    if asked.base == "" then asked.base = nil end
+    if asked.base == "" then
+      asked.base = nil
+    end
   end
   -- Only Hunk has a live mode.
   if asked.mode == nil and asked.app == "hunk" then
-    asked.mode = cli.answered(rex.ui.pick{ title = "Review mode", items = review_modes })
-    if asked.mode == nil then return nil end
+    asked.mode = cli.answered(rex.ui.pick({ title = "Review mode", items = review_modes }))
+    if asked.mode == nil then
+      return nil
+    end
   end
   return asked
 end
@@ -98,7 +106,9 @@ local function open(ctx, args, base)
   -- An agent's `rex do` passes what it wants and must never wait on a prompt.
   if ctx.origin == "palette" then
     args = ask_review(args, base ~= nil)
-    if args == nil then return end
+    if args == nil then
+      return
+    end
   end
   local block = args.block or ctx.block_id
   local dir = block and pane_dir(block)
@@ -143,7 +153,9 @@ end
 local scopes = {
   changes = false,
   branch = branch_base,
-  commit = function() return "HEAD~1" end,
+  commit = function()
+    return "HEAD~1"
+  end,
 }
 
 local function scope_review(ctx, args, scope)
@@ -174,14 +186,33 @@ end
 
 local outcomes = {
   send = send,
-  approve = function(ctx) review(ctx, { "approve", ctx.block_id }) end,
-  dismiss = function(ctx) review(ctx, { "dismiss", ctx.block_id }) end,
+  approve = function(ctx)
+    review(ctx, { "approve", ctx.block_id })
+  end,
+  dismiss = function(ctx)
+    review(ctx, { "dismiss", ctx.block_id })
+  end,
 }
 
 local verbs = {
-  { id = "changes", title = "Review Changes", subtitle = "Uncommitted changes, or from a base you give", icon = "code" },
-  { id = "branch", title = "Review Branch", subtitle = "Everything since the branch left the default branch", icon = "code" },
-  { id = "commit", title = "Review Last Commit", subtitle = "The last commit, plus uncommitted changes", icon = "code" },
+  {
+    id = "changes",
+    title = "Review Changes",
+    subtitle = "Uncommitted changes, or from a base you give",
+    icon = "code",
+  },
+  {
+    id = "branch",
+    title = "Review Branch",
+    subtitle = "Everything since the branch left the default branch",
+    icon = "code",
+  },
+  {
+    id = "commit",
+    title = "Review Last Commit",
+    subtitle = "The last commit, plus uncommitted changes",
+    icon = "code",
+  },
   { id = "send", title = "Send", subtitle = "Send the review's new comments to the agent", icon = "person" },
   { id = "approve", title = "Approve", subtitle = "Approve the changes and close the review", icon = "star" },
   { id = "dismiss", title = "Dismiss", subtitle = "Close the review without feedback", icon = "clock" },
@@ -190,7 +221,9 @@ local verbs = {
 local function only_one(args, keys)
   local given = {}
   for _, key in ipairs(keys) do
-    if args[key] ~= nil then given[#given + 1] = key end
+    if args[key] ~= nil then
+      given[#given + 1] = key
+    end
   end
   if #given > 1 then
     error("pass one of " .. table.concat(keys, ", ") .. ", not " .. table.concat(given, " and "), 0)
@@ -199,15 +232,22 @@ end
 
 -- Run by the agent for reply. The server runs the app's CLI outside the
 -- agent's sandbox, which can't reach the app's storage.
-rex.action{
+rex.action({
   name = "review",
   title = "Review",
   description = "Review an agent pane's changes split to its right, in plannotator-tui or Hunk with app=hunk. scope=changes (the default, from base=REF when given), scope=branch, or scope=commit. doc=FILE reviews a document with an Approve gate. outcome=send, approve, or dismiss hands the open review back to the agent. reply=ID text=TEXT answers a Hunk comment from the agent's pane. From the palette, it asks which.",
   category = "Review",
   keywords = "plannotator hunk diff code review agent claude uncommitted branch pull request pr commit head send submit comments approve lgtm dismiss close",
   args = {
-    scope = "string?", outcome = "string?", reply = "string?", text = "string?",
-    block = "string?", base = "string?", mode = "string?", app = "string?", doc = "string?",
+    scope = "string?",
+    outcome = "string?",
+    reply = "string?",
+    text = "string?",
+    block = "string?",
+    base = "string?",
+    mode = "string?",
+    app = "string?",
+    doc = "string?",
   },
   run = function(ctx, args)
     args = args or {}
@@ -221,8 +261,10 @@ rex.action{
       return
     end
     if verb == nil and args.doc == nil and ctx.origin == "palette" then
-      verb = cli.answered(rex.ui.pick{ title = "Review", items = verbs })
-      if verb == nil then return end
+      verb = cli.answered(rex.ui.pick({ title = "Review", items = verbs }))
+      if verb == nil then
+        return
+      end
     end
     if outcomes[verb] then
       outcomes[verb](ctx)
@@ -233,7 +275,7 @@ rex.action{
     end
     scope_review(ctx, args, verb or "changes")
   end,
-}
+})
 
 -- Outside a review's two panes, the key goes to the program.
 local function bind(key, outcome)

@@ -68,6 +68,36 @@ repos:
         # mirrors and a prefix here would be a second answer to that.
         files: (\.ts$|^\.oxlintrc\.json$|(^|/)[^./]+$)
         pass_filenames: false
+      - id: stylua
+        name: stylua
+        language: system
+        entry: stylua --check
+        types: [lua]
+      # Each config names its own std: rex.yml lists the members of Rex's
+      # `rex` global this config calls, and neovim.yml lets any `vim` member
+      # pass. Neither can sit at the root, where mise reads a *.toml as config.
+      - id: selene-rex
+        name: selene (rex)
+        language: system
+        entry: selene --config rex/selene.toml --quiet
+        files: ^(rex/config/|\.claude/skills/rex-preview/scripts/).*\.lua$
+      - id: selene-neovim
+        name: selene (neovim)
+        language: system
+        entry: selene --config neovim/selene.toml --quiet
+        files: ^neovim/.*\.lua$
+      # Loads the whole config with the rex binary, the way the server would,
+      # following every dofile. Nothing in a function body runs, so it catches
+      # syntax errors and a bad rex.* call at load, not inside an action. Rex
+      # runs only on a Mac with the app, so CI and cloud sessions skip it.
+      # REX_TRY_IGNORE keeps init.lua from handing off to a loaded rex:try
+      # trial, and the init.lua dofiles the rest, so it takes no filenames.
+      - id: rex-config-check
+        name: rex config check
+        language: system
+        entry: bash -c 'command -v rex >/dev/null || exit 0; out=$(REX_TRY_IGNORE=1 rex config check "$PWD/rex/config/init.lua" 2>&1) || { printf "%s\n" "$out"; exit 1; }'
+        files: ^rex/config/.*\.lua$
+        pass_filenames: false
       # ~/.config/mise/conf.d links to the repo root, and mise loads every
       # non-dot *.toml there as global config, so a stray one would change, or
       # with invalid TOML break, every mise command on the machine.

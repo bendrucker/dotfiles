@@ -1,0 +1,73 @@
+# The members of Rex's `rex` global this config calls, so selene flags a
+# misspelled one. Rex publishes no type definitions: add an entry when a plugin
+# calls a new member, after checking it in Rex's API docs.
+globals:
+  rex.action:
+    args:
+      - type: table
+  rex.bind:
+    args:
+      - type: string
+      - type: any
+  rex.block.call:
+    args:
+      - type: any
+      - type: string
+      - required: false
+        type: table
+  rex.call:
+    args:
+      - type: string
+      - required: false
+        type: table
+  rex.client.queue:
+    args:
+      - type: string
+      - required: false
+        type: table
+  rex.exec:
+    args:
+      - type: table
+      - required: false
+        type: table
+  rex.exec.start:
+    args:
+      - type: table
+      - required: false
+        type: table
+  rex.invoke:
+    args:
+      - type: string
+      - required: false
+        type: table
+  rex.json.decode:
+    args:
+      - type: string
+  rex.layout.block:
+    args:
+      - type: table
+  rex.log:
+    args:
+      - type: string
+      - type: string
+  rex.session.focus_block:
+    args:
+      - type: table
+  rex.session.new_layer:
+    args:
+      - type: table
+  rex.session.new_split:
+    args:
+      - type: table
+  rex.session.new_window:
+    args:
+      - type: table
+  rex.session.view:
+    args:
+      - type: table
+  rex.ui.input:
+    args:
+      - type: table
+  rex.ui.pick:
+    args:
+      - type: table

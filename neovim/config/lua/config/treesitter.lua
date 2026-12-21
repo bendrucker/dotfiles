@@ -1,12 +1,29 @@
 local treesitter = require("nvim-treesitter")
 
 local languages = {
-  "bash", "diff", "dockerfile",
-  "git_config", "git_rebase", "gitcommit", "go", "gomod",
-  "hcl", "javascript", "json", "lua",
-  "markdown", "markdown_inline",
-  "python", "ruby", "rust", "ssh_config", "terraform",
-  "toml", "typescript", "tsx", "yaml",
+  "bash",
+  "diff",
+  "dockerfile",
+  "git_config",
+  "git_rebase",
+  "gitcommit",
+  "go",
+  "gomod",
+  "hcl",
+  "javascript",
+  "json",
+  "lua",
+  "markdown",
+  "markdown_inline",
+  "python",
+  "ruby",
+  "rust",
+  "ssh_config",
+  "terraform",
+  "toml",
+  "typescript",
+  "tsx",
+  "yaml",
 }
 
 treesitter.install(languages)

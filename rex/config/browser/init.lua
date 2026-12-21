@@ -13,7 +13,7 @@ local rex_bin_dir = os.getenv("HOME")
 
 -- terminal-browser splits the block itself, which lets it open a tab in a
 -- browser already beside the block instead of a second browser.
-rex.action{
+rex.action({
   name = "browser",
   title = "Open Browser",
   description = "Open terminal-browser in a split to the right of the focused pane, or a new tab in the browser already there.",
@@ -28,4 +28,4 @@ rex.action{
       timeout = 25,
     })
   end,
-}
+})
