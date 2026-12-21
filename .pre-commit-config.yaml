@@ -76,15 +76,17 @@ repos:
       # Each config names its own std: rex.yml lists the members of Rex's
       # `rex` global this config calls, and neovim.yml lets any `vim` member
       # pass. Neither can sit at the root, where mise reads a *.toml as config.
+      # An arm64 Linux VM has no selene build, so the hooks skip there and the
+      # x64 lint job enforces them.
       - id: selene-rex
         name: selene (rex)
         language: system
-        entry: selene --config rex/selene.toml --quiet
+        entry: bash -c 'command -v selene >/dev/null || exit 0; exec selene --config rex/selene.toml --quiet "$@"' --
         files: ^(rex/config/|\.claude/skills/rex-preview/scripts/).*\.lua$
       - id: selene-neovim
         name: selene (neovim)
         language: system
-        entry: selene --config neovim/selene.toml --quiet
+        entry: bash -c 'command -v selene >/dev/null || exit 0; exec selene --config neovim/selene.toml --quiet "$@"' --
         files: ^neovim/.*\.lua$
       # Loads the whole config with the rex binary, the way the server would,
       # following every dofile. Nothing in a function body runs, so it catches
