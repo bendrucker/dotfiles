@@ -5,7 +5,8 @@ node_modules/
 # migrations/202612110001-remove-herdr-leftovers.ts deletes.
 # EXPIRES: 2027-03-11 delete with that migration
 /herdr/
-# Machine-local Rex session descriptions, read by claude-dispatch sessions
-rex/config/sessions.toml
+# Machine-local Rex session descriptions, read by claude-dispatch sessions,
+# and any backup copy of them, which holds the same machine-local content
+rex/config/sessions.toml*
 # Rewritten by every `bun run test`
 /tmp/test-timings.json
