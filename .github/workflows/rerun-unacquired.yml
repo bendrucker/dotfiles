@@ -15,7 +15,9 @@ permissions: {}
 
 jobs:
   rerun:
-    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 3
+    # A starved job is cancelled, but the run concludes failure, so the job's
+    # annotation decides rather than the run's conclusion.
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     permissions:
       actions: write
