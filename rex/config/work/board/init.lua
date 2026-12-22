@@ -30,7 +30,7 @@ local STATUS = {
 }
 
 local HELP = {
-  { "↩", "go to the task's agent" },
+  { "enter", "go to the task's agent" },
   { "o", "open the task in the browser" },
   { "j k ↑ ↓", "move" },
   { "⇥ ⇧⇥ 1-9", "next, previous, or nth view" },
@@ -389,5 +389,5 @@ function Board:draw(frame)
 
   for i, note in ipairs(notes) do bottom:print(2, i, note) end
   local filter = self.state.filter and (bold("/") .. self.state.filter .. "  ") or ""
-  bottom:print(2, #notes + 1, filter, dim("↩ go  o open  / filter  ⇥ view  ? keys  q close"))
+  bottom:print(2, #notes + 1, filter, dim("enter go  o open  / filter  ⇥ view  ? keys  q close"))
 end
