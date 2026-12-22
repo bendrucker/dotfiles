@@ -274,10 +274,12 @@ end
 
 -- One start at a time, so a second press can't put two agents in one worktree.
 -- An interactive agent opens beside the board, or in a tab when the board floats.
-function Board:start(background)
-  local row = self:current()
-  if row == nil or self.cache.starting then
-    return
+function Board:start(row, background)
+  if row == nil then
+    return "no task"
+  end
+  if self.cache.starting then
+    return "an agent is already starting"
   end
   local args = { "new", row.url }
   if background then
@@ -289,6 +291,29 @@ function Board:start(background)
   self:run(args, START_SECONDS, started(background))
   self.cache.starting = true
   self.cache.status = { text = "starting an agent on " .. cut(row.title, 48) .. "…" }
+end
+
+-- Brings up the agent working on a task, or says why it can't.
+function Board:go(row)
+  if row == nil then
+    return "no task"
+  end
+  if row.go == nil then
+    return "no agent in Rex works on " .. row.key
+  end
+  self:run({ "go", row.url, "--agent", row.go })
+end
+
+-- The task a method names by key or URL, among every loaded task, or the selected one.
+function Board:find(task)
+  if task == nil or task == "" then
+    return self:current()
+  end
+  for _, row in ipairs(self.cache.tasks) do
+    if row.key == task or row.url == task then
+      return row
+    end
+  end
 end
 
 function Board:switch(index)
@@ -347,21 +372,17 @@ end
 
 function Board.keys:enter()
   local row = self:current()
-  if row == nil then
-    return
+  local problem = row and self:go(row)
+  if problem then
+    self.cache.status = { text = problem, failed = true }
   end
-  if row.go == nil then
-    self.cache.status = { text = "no agent in Rex works on " .. row.key, failed = true }
-    return
-  end
-  self:run({ "go", row.url, "--agent", row.go })
 end
 
 function Board.keys:n()
-  self:start(false)
+  self:start(self:current(), false)
 end
 function Board.keys:b()
-  self:start(true)
+  self:start(self:current(), true)
 end
 
 function Board.keys:o()
@@ -410,6 +431,51 @@ Board.methods.refresh = {
     return {}
   end,
 }
+
+Board.methods.selected = {
+  description = "The task under the board's cursor, with its key, URL, title, and agent, or nothing when the board is empty.",
+  args = {},
+  run = function(self)
+    return { task = self:current(), view = self.state.tab, filter = self.state.filter }
+  end,
+}
+
+-- Each acting method takes a task key or URL and falls back to the selected task.
+local function acting(description, act_on)
+  return {
+    description = description
+      .. " Pass task as a key such as owner/repo#12 or a URL, or leave it out for the selected task.",
+    args = { task = "string?" },
+    run = function(self, args)
+      local task = args and args.task
+      local row = self:find(task)
+      if row == nil then
+        error("no task " .. (task or "selected"), 0)
+      end
+      local problem = act_on(self, row)
+      if problem then
+        error(problem, 0)
+      end
+      return { task = row.key }
+    end,
+  }
+end
+
+Board.methods.go = acting("Bring up the agent working on a task, as enter does.", function(self, row)
+  return self:go(row)
+end)
+Board.methods.start = acting("Start an agent on a task beside the board, as n does.", function(self, row)
+  return self:start(row, false)
+end)
+Board.methods.start_background = acting("Start a background agent on a task, as b does.", function(self, row)
+  return self:start(row, true)
+end)
+Board.methods.open = acting(
+  "Open a task in the browser of the app that shows the board, as o does.",
+  function(self, row)
+    self:run({ "open", row.url })
+  end
+)
 
 Board.methods.tasks = {
   description = "The tasks the board shows in its current view and filter, each with its key, URL, title, and first agent.",
