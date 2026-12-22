@@ -74,8 +74,7 @@ for attempt = 1, ATTEMPTS do
   attempts_made = attempt
   -- pwait, because wait() raises on timeout, replacing the FAIL: lines with a
   -- traceback.
-  local finished, reason =
-    require("nvim-treesitter").install(pending, { force = attempt > 1 }):pwait(remaining)
+  local finished, reason = require("nvim-treesitter").install(pending, { force = attempt > 1 }):pwait(remaining)
   pending = not_installed(pending)
   if #pending == 0 then
     break
@@ -87,8 +86,13 @@ for attempt = 1, ATTEMPTS do
     break
   end
   if attempt < ATTEMPTS then
-    note("attempt %d left %d parser(s) uninstalled, retrying in %ds: %s",
-      attempt, #pending, BACKOFF_S[attempt], table.concat(pending, ", "))
+    note(
+      "attempt %d left %d parser(s) uninstalled, retrying in %ds: %s",
+      attempt,
+      #pending,
+      BACKOFF_S[attempt],
+      table.concat(pending, ", ")
+    )
     vim.uv.sleep(BACKOFF_S[attempt] * 1000)
   end
 end

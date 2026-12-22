@@ -4,6 +4,9 @@
 # majors included. Tools used only by hand stay on Homebrew and track latest.
 [tools]
 "aqua:BurntSushi/ripgrep" = "15.2.0"
+"aqua:JohnnyMorganz/StyLua" = "2.7.0"
+# selene publishes no linux/arm64 build.
+"aqua:Kampfkarren/selene" = { version = "0.33.0", os = ["macos", "linux/x64"] }
 "aqua:ast-grep/ast-grep" = "0.51.3"
 "github:duckdb/duckdb" = "2.0.1"
 "aqua:gitleaks/gitleaks" = "8.30.1"

@@ -1,0 +1,9 @@
+# Neovim's globals for selene. The `vim` API is too large to list, so any
+# member passes.
+globals:
+  vim:
+    any: true
+  # selene's lua51 std flags every io.stderr:write, and an override of
+  # io.stderr alone doesn't take, so all of io passes.
+  io:
+    any: true

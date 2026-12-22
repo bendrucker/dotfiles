@@ -24,7 +24,7 @@ vim.fn.writefile({
   'echo "$*" >> "' .. log .. '"',
   'case "$1 $2" in',
   '  "block close") [ -e "' .. dead .. '" ] && exit 3; [ -e "' .. slow .. '" ] && exit 124 ;;',
-  'esac',
+  "esac",
   'case "$1" in',
   '  split) echo \'{"block_ids":["block:stub"]}\' ;;',
   "esac",
@@ -74,7 +74,10 @@ expect("<leader>mp is mapped in markdown buffers", map.buffer == 1)
 
 vim.cmd("MarkdownPreview")
 local split = calls()[1] or ""
-expect("first toggle opens mdd beside nvim", vim.startswith(split, "split -b block:nvim") and split:find("-- mdd " .. path, 1, true))
+expect(
+  "first toggle opens mdd beside nvim",
+  vim.startswith(split, "split -b block:nvim") and split:find("-- mdd " .. path, 1, true)
+)
 expect("the opened block is tracked", count("split") == 1)
 
 reset()
