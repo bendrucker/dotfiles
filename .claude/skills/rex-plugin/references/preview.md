@@ -1,11 +1,6 @@
----
-name: rex-preview
-description: Produce pictures of a Rex mod's palette prompts (rex.ui.pick and rex.ui.input), screenshots and screencasts of a pane or prototype TUI running on an isolated Rex server, and the Plannotator Inbox message that offers them for review, plus a live trial of the worktree's config. Use when a change to rex/config or a Rex pane prototype should be seen before it merges or before someone tries it by hand.
----
+# Previews
 
-# Rex Preview
-
-Each UI change to `rex/config` ends with an Inbox message that shows every proposed screen as a picture choice and offers a live trial. This skill makes the pictures and the message.
+Each UI change to `rex/config` ends with an Inbox message that shows every proposed screen as a picture choice and offers a live trial. `scripts/rex-preview` makes the pictures.
 
 ## Scenes
 
@@ -27,7 +22,7 @@ Write one scene per screen you want reviewed.
 Run the script from the worktree root, outside the sandbox (agent-browser launches Chrome and `rex do` needs the server socket):
 
 ```bash
-.claude/skills/rex-preview/scripts/rex-preview draw tmp/<scene>.json
+.claude/skills/rex-plugin/scripts/rex-preview draw tmp/<scene>.json
 ```
 
 `draw` runs the action headlessly against this worktree's config, records the prompt it asks, and renders it as `tmp/<scene>.drawing.png`, styled like the palette under a banner saying it is a drawing. It works without `rex:try` and never touches the screen. It prints `{"kind":"drawing","path":...}`. `record` prints the recorded prompt as JSON instead, to check what a scene shows.
@@ -39,7 +34,7 @@ Get palette pictures only from `draw`. Running a prompting action through `rex d
 To check what an action does without a picture, run it on a throwaway server that loads this worktree's config. It never reaches the person's server, sessions, or Rex app, and doesn't need `rex:try`:
 
 ```bash
-.claude/skills/rex-preview/scripts/rex-preview server start
+.claude/skills/rex-plugin/scripts/rex-preview server start
 ```
 
 It prints `{"endpoint", "rex", "log"}`. Prefix every command with the printed `rex` value, which includes `--autostart=false` and `-S <endpoint>`. With those, a mistyped endpoint fails instead of reaching the real server:
@@ -80,8 +75,8 @@ A cast script is a JSON file under `tmp/`:
 - `interval` (100 ms) is how often the screen is sampled. `hold` (1500 ms) is how long the last frame stays.
 
 ```bash
-.claude/skills/rex-preview/scripts/rex-preview cast tmp/filter.cast.json
-.claude/skills/rex-preview/scripts/rex-preview shoot -b <block> -o tmp/filter.png
+.claude/skills/rex-plugin/scripts/rex-preview cast tmp/filter.cast.json
+.claude/skills/rex-plugin/scripts/rex-preview shoot -b <block> -o tmp/filter.png
 ```
 
 `cast` starts the isolated server when none is running, and stops it after. On a server that was already running, it closes its `cast-<pid>` session instead. It prints `{"kind":"cast","mp4","gif","shots"}` and keeps the rendered frames in `tmp/<name>.frames/`, emptied at the start of each cast. `shoot` needs a running server, writes `tmp/block-<n>.png` under the worktree when `-o` is left out, and prints `{"kind":"pane","path"}`. Both need `agent-browser`, and `cast` needs `ffmpeg`. Run both outside the sandbox, since the server needs a pseudo-terminal.
