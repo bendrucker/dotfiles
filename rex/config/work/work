@@ -7,7 +7,8 @@
 //   work go <task> [--agent ID]                bring up the task's agent in Rex
 //   work url <task>                            print the task's URL
 //   work claim <task> [--block B | --agent ID] link an agent to the task
-//   work board                                 the interactive board, for a Rex pane
+//   work rows                                  rows for the Work board block
+//   work open <url> [--client C]               open a task's URL on client C, or on this machine
 //
 // A task is named by its key (ENG-123, owner/repo#12, group/api!7) or its URL.
 // claim links the agent the block shows, $REX_BLOCK by default. go --agent
@@ -15,13 +16,15 @@
 // already listed the task.
 
 import { parseArgs } from "node:util";
+import { $ } from "bun";
 import { showsAgent } from "#rex-claude/sessions";
 import { agentKey, findTask, pickItems } from "./board";
 import { claim, ledgerFile } from "./ledger";
+import { iconSet } from "./icons";
 import { attach, goTo, load } from "./load";
-import { runBoard } from "./tui";
+import { boardRows } from "./rows";
 
-const USAGE = "usage: work list | items | board | go <task> [--agent ID] | url <task> | claim <task> [--block BLOCK | --agent ID]";
+const USAGE = "usage: work list | items | rows | go <task> [--agent ID] | url <task> | open <url> [--client C] | claim <task> [--block BLOCK | --agent ID]";
 
 function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -48,6 +51,17 @@ async function go(query: string, id: string | undefined): Promise<number> {
   return code;
 }
 
+// The app that owns the board's block opens the link, so it lands on the device the person is using.
+async function openUrl(url: string, client: string | undefined): Promise<number> {
+  if (client !== undefined && client !== "") {
+    const result = await $`rex -C ${client} do client.url.open url=${url}`.nothrow().quiet();
+    if (result.exitCode === 0) {
+      return 0;
+    }
+  }
+  return (await $`open ${url}`.nothrow().quiet()).exitCode;
+}
+
 async function claimTask(query: string, block: string | undefined, id: string | undefined): Promise<number> {
   const { rows, agents, panes } = await load();
   const url = findTask(rows, query)?.url ?? (/^https?:\/\//.test(query) ? query : undefined);
@@ -67,7 +81,7 @@ async function claimTask(query: string, block: string | undefined, id: string | 
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
-    options: { block: { type: "string" }, agent: { type: "string" } },
+    options: { block: { type: "string" }, agent: { type: "string" }, client: { type: "string" } },
     allowPositionals: true,
   });
   const [command, task] = positionals;
@@ -80,8 +94,13 @@ export async function main(argv: string[]): Promise<number> {
     print(errors.length === 0 ? { tasks: rows } : { tasks: rows, errors });
     return 0;
   }
-  if (command === "board") {
-    return runBoard();
+  if (command === "rows") {
+    const { rows, views, errors } = await load();
+    print({ tasks: boardRows(rows, iconSet()), views, errors });
+    return 0;
+  }
+  if (command === "open" && task !== undefined) {
+    return openUrl(task, values.client);
   }
   if (command === "url" && task !== undefined) {
     const row = findTask((await load()).rows, task);

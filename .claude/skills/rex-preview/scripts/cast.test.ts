@@ -4,12 +4,17 @@ import { castBase, concatList, firstBlock, paneShotPath, parseScript, parseSize,
 test("Script fills defaults and refuses an unknown step", () => {
   const script = parseScript({ steps: [{ type: "ls" }, { send: "q", submit: true }, { key: "enter" }, { until: String.raw`\$` }] });
   expect(script).toEqual({
-    size: "100x30", cwd: undefined, command: undefined, interval: 100, hold: 1500,
+    size: "100x30", cwd: undefined, command: undefined, flavor: undefined, interval: 100, hold: 1500,
     steps: [{ type: "ls", delay: 60 }, { send: "q", submit: true }, { key: ["enter"] }, { until: String.raw`\$`, timeout: 10_000 }],
   });
   expect(() => parseScript({ steps: [{ click: "x" }] })).toThrow("name no step");
   expect(() => parseScript({ steps: [{ wait: 1, shot: "x" }] })).toThrow("name no step");
   expect(() => parseScript({ size: "wide", steps: [] })).toThrow("COLUMNSxROWS");
+});
+
+test("Script opens a block flavor in place of a command, never both", () => {
+  expect(parseScript({ flavor: "bendrucker.work.board", steps: [] }).flavor).toBe("bendrucker.work.board");
+  expect(() => parseScript({ flavor: "a.b.c", command: ["ls"], steps: [] })).toThrow("both a command and a flavor");
 });
 
 test("parseSize reads columns by rows", () => {
