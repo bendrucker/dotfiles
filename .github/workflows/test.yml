@@ -292,6 +292,13 @@ jobs:
         path: ~/.local/share/nvim
     - name: Run topic integration tests
       run: bun test integration.test.ts
+    # GitHub cancels a macOS job no runner takes in time, so each one is a
+    # risk to the run. bootstrap (macos) runs the skill tests too, on the tools its
+    # install pinned. skill tests (macos) runs alone only on a PR that changes
+    # them and no install.
+    - name: Run skill tests
+      if: ${{ runner.os == 'macOS' }}
+      run: bun test ./.claude/skills/ ./.claude/hooks/
     - name: Benchmark shell startup
       run: |
         hyperfine --warmup 3 --runs 10 --shell=none --input null \
@@ -483,7 +490,7 @@ jobs:
   skill-tests-macos:
     name: skill tests (macos)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.skill-tests != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.skill-tests == 'true' && needs.changes.outputs.bootstrap == 'false' }}
     runs-on: macos-26
     env: *skill-tests-env
     steps: *skill-tests-steps
