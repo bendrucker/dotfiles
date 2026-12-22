@@ -45,13 +45,15 @@ local function verbs(ctx, item)
   return list
 end
 
--- The board stays open in a pane until the person quits it, which closes the pane.
+-- The board block lives in work/board/init.lua, which Rex runs as a plugin
+-- process. That process names its own file relative to the config root, so it
+-- learns where the CLI is from the environment.
+if rex.plugin then
+  rex.plugin{ name = "work", module = "work.board", env = { REX_WORK_DIR = DIR } }
+end
+
 local function board_layout()
-  return rex.layout.block{
-    flavor = "com.superlogical.terminal.shell",
-    label = "Work",
-    options = { command = cli.argv(CLI, { "board" }) },
-  }
+  return rex.layout.block{ flavor = "bendrucker.work.board", label = "Work" }
 end
 
 -- A float along the right edge of the action's session, or a split beside the focused pane.

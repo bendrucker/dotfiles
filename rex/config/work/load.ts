@@ -2,7 +2,6 @@
 
 import { join } from "node:path";
 import { $ } from "bun";
-import { z } from "zod";
 import { parseRemote } from "#forges";
 import { createExec, messageOf } from "#rex-project/exec";
 import type { Exec } from "#rex-project/exec";
@@ -93,18 +92,4 @@ export async function goTo(row: Row, env: Env = process.env): Promise<{ code: nu
     return { code: 1, message: row.agents === undefined ? `no agent works on ${row.id}` : `${row.id}'s agent runs outside Rex` };
   }
   return attach(agent.id, env);
-}
-
-const Inspect = z.object({ block: z.object({ owner: z.string().nullish() }) });
-
-/** The app that owns a block, which may be an iPad, so focus and links go to the device the person is using. */
-export async function ownerOf(block: string | undefined): Promise<string | undefined> {
-  if (block === undefined) {
-    return undefined;
-  }
-  const result = await $`rex block inspect ${block} --json`.nothrow().quiet();
-  if (result.exitCode !== 0) {
-    return undefined;
-  }
-  return Inspect.safeParse(JSON.parse(result.stdout.toString())).data?.block.owner ?? undefined;
 }

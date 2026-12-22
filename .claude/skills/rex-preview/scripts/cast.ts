@@ -19,6 +19,8 @@ export interface Script {
   size: string;
   cwd?: string;
   command?: string[];
+  /** A block flavor to open in place of a terminal, such as a Lua block a plugin defines. */
+  flavor?: string;
   interval: number;
   hold: number;
   steps: Step[];
@@ -56,6 +58,9 @@ export function parseStep(value: unknown, what: string): Step {
 export function parseScript(value: unknown): Script {
   const script = record(value, "script");
   const size = optionalString(script.size, "script.size") ?? "100x30";
+  if (script.command !== undefined && script.flavor !== undefined) {
+    throw new ShapeError("script names both a command and a flavor");
+  }
   if (!/^\d+x\d+$/.test(size)) {
     throw new ShapeError(`script.size ${size} isn't COLUMNSxROWS`);
   }
@@ -63,6 +68,7 @@ export function parseScript(value: unknown): Script {
     size,
     cwd: optionalString(script.cwd, "script.cwd"),
     command: script.command === undefined ? undefined : strings(script.command, "script.command"),
+    flavor: optionalString(script.flavor, "script.flavor"),
     interval: script.interval === undefined ? 100 : number(script.interval, "script.interval"),
     hold: script.hold === undefined ? 1500 : number(script.hold, "script.hold"),
     steps: array(script.steps, "script.steps").map((step, i) => parseStep(step, `script.steps[${i}]`)),
@@ -100,7 +106,9 @@ async function rex(iso: Isolated, args: string[], stdin?: string): Promise<strin
 export async function openBlock(iso: Isolated, script: Script, label: string, worktree: string): Promise<string> {
   const cwd = resolve(worktree, script.cwd ?? ".");
   await rex(iso, ["session", "new", label, "-c", cwd, ...(script.command ? ["--keep-open", "--", ...script.command] : [])]);
-  const block = firstBlock(await rex(iso, ["block", "ls", "-s", label, "--json"]));
+  const block = script.flavor === undefined
+    ? firstBlock(await rex(iso, ["block", "ls", "-s", label, "--json"]))
+    : (await rex(iso, ["block", "new", "-s", label, script.flavor])).trim();
   const { columns, rows } = parseSize(script.size);
   await rex(iso, ["block", "call", "-b", block, "resize", JSON.stringify({ columns, rows })]);
   return block;
