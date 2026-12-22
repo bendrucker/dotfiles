@@ -1,7 +1,7 @@
 # Toolchain for mise/docker-test. Tools install to a volume at run time.
 FROM debian:13-slim
 
-COPY --from=ghcr.io/jdx/mise:2026.12.14 /usr/local/bin/mise /usr/local/bin/mise
+COPY --from=ghcr.io/jdx/mise:2026.12.15 /usr/local/bin/mise /usr/local/bin/mise
 COPY --from=oven/bun:1.5.0-debian /usr/local/bin/bun /usr/local/bin/bun
 
 RUN apt-get update \
