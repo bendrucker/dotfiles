@@ -92,6 +92,16 @@ local function act(id, args, timeout, done)
   end)
 end
 
+local function cut(s, width)
+  if width <= 0 then
+    return ""
+  end
+  if text.width(s) <= width then
+    return s
+  end
+  return text.truncate(s, width - 1) .. "…"
+end
+
 -- What a start reports: the worktree the agent runs in, under ~.
 local function started(background)
   return function(stdout)
