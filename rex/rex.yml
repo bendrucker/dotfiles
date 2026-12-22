@@ -5,9 +5,16 @@ globals:
   rex.action:
     args:
       - type: table
+  rex.after:
+    args:
+      - type: number
+      - type: function
   rex.bind:
     args:
       - type: string
+      - type: any
+  rex.block:
+    args:
       - type: any
   rex.block.call:
     args:
@@ -15,6 +22,9 @@ globals:
       - type: string
       - required: false
         type: table
+  rex.block_type:
+    args:
+      - type: table
   rex.call:
     args:
       - type: string
@@ -50,6 +60,9 @@ globals:
     args:
       - type: string
       - type: string
+  rex.plugin:
+    args:
+      - type: table
   rex.session.focus_block:
     args:
       - type: table
@@ -63,6 +76,11 @@ globals:
     args:
       - type: table
   rex.session.view:
+    args:
+      - type: table
+  rex.text:
+    any: true
+  rex.tui.style:
     args:
       - type: table
   rex.ui.input:

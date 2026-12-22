@@ -226,7 +226,13 @@ A Claude session belongs to the project when a pane in the project's Rex session
 
 Run **Work** from the command palette to pick a task, with tasks whose agent waits on you first. Then pick **Go to Agent**, **Open in Browser**, or **Link Focused Agent**. Go focuses the pane showing the agent, wherever it is, and attaches a background session in a tab of its repo's Rex session.
 
-**Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `↩` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it.
+**Open Work Board** (`board=float`) shows the same tasks in a floating pane along the right edge, refreshed every 30 seconds, and **Open Work Board in Split** (`board=pane`) beside the focused pane. Any other `board=` value is an error. `enter` goes to the selected task's agent, `o` opens the task on the device that owns the pane, `/` filters, `?` lists the keys, and `q` closes it. Each key is a link to its task.
+
+The board is a Rex block, `bendrucker.work.board`, which needs Rex 1.1. `config/work/board/init.lua` draws it and handles its keys, and runs `work rows` for its data without holding up its keys. Its `refresh` method reads every source again, and `tasks` returns the rows it shows:
+
+```sh
+rex block call -b <block> tasks '{}'
+```
 
 A `view` key on a `[[session.source]]` table puts its tasks under a tab of that name. The board opens on All, the union of every source with each task once, and `⇥`, `⇧⇥`, or `1` to `9` switch tabs. Tabs only filter what one refresh loaded, so switching is instant and costs no calls. Sources in different projects can share a view, and `view` can be a list, so a source can sit under its own tab and a broader one, such as a Work tab of employer sources declared only in that machine's `sessions.toml`:
 

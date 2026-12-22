@@ -10,7 +10,9 @@ A Rex plugin is a folder of Rex config that gives people palette actions and giv
 - A command that changes or opens something returns nil and acts through `rex.client.queue` or `rex.session`. A keybinding runs one with `rex.invoke("<plugin>", { <key> = <value> })`.
 - Have the CLI build data. Render it as JSON for agents, with empty and null fields dropped and paths under `~`, and as a table of text for people.
 - Raise a whole failure as a Lua error with stderr as its message, so `rex do` exits non-zero. Return a partial failure as one flat `errors` list of strings in the data. Time out each external call inside the CLI, below the `rex.exec` timeout.
-- Put new logic in TypeScript with `#harness` tests beside it. New Lua only wires actions to the CLI, and its only check is `rex do`. Calling a `rex` member the config doesn't use yet means adding it to `rex.yml`, which selene checks every call against. Lua helpers a plugin takes over from existing config, such as `focus_inbox` and `inbox_layout`, stay in Lua and move to TypeScript only when they change.
+- Put data logic (reading sources, joining, parsing) in TypeScript with `#harness` tests beside it. Lua wires actions to the CLI, and Lua helpers a plugin takes over from existing config, such as `focus_inbox` and `inbox_layout`, stay in Lua and move to TypeScript only when they change.
+- Calling a `rex` member the config doesn't use yet means adding it to `rex.yml`, which selene checks every call against.
+- Write an interactive pane as a Lua block (`rex.block_type`, Rex 1.1) in `config/<name>/<block>/init.lua`, declared with `rex.plugin` from the plugin's `init.lua`, rather than as a TUI program. The block draws and handles keys, and its CLI gives it rows ready to show, as `config/work/board/` does.
 - For a quick load check, run the worktree's config: `rex do <abs worktree>/rex/config/init.lua --action <name> key=value`. It runs the action in the caller's process, not on the server, so a sandboxed run sees only what the sandbox sees, such as background Claude sessions alone. Run it unsandboxed when the data must be complete.
 - Check behaviour (a pane it opens, a prompt, a run on the server) on an isolated Rex server loaded with the worktree's config. Start it outside the sandbox with `.claude/skills/rex-preview/scripts/rex-preview server start --worktree "$PWD"`, put the `rex` value it prints in front of every command, and run `server stop` when done. With no app connected there, a prompt fails at once with `no answer: no_client`, and an action that calls `rex.client.queue` fails with `no client is targeted. Use -C`. Either error proves everything before it ran. A CLI the action runs reaches that server too, unless it passes its own `-S`.
 - `rex do -s <session>` sets `ctx.session_id` on the isolated server too. Make a test session there with `session.create` and `initial_windows`, as `config/projects/init.lua` does.
@@ -23,6 +25,13 @@ A Rex plugin is a folder of Rex config that gives people palette actions and giv
 - `ctx.block_id` is the focused block the invoking client reports. Use it to place something beside the pane a keybinding or the Mac palette ran from, never from the iPad palette, which can report it stale. To choose where to act, use `ctx.session_id` and that session's active window.
 - Decoding and re-encoding JSON in Lua sorts keys and drops nulls. An empty table encodes as `{}`.
 - `rex do` ignores `$REX_SESSION`. Pass `-s <session>` to set `ctx.session_id`, which is nil otherwise. `ctx.block_id` is nil from `rex do`, and `ctx.origin` is `api`.
+
+## Lua Blocks
+
+- A block plugin runs in its own process, and `debug.getinfo` there gives its file relative to the config root. Pass it the plugin folder through `rex.plugin{ env = ... }` rather than reading `debug.getinfo`.
+- The plugin runs Lua 5.1: no `//` or `table.unpack`.
+- `rex.exec` in a block callback holds up the block's keys. Run it from a plugin `rex.after(0, ...)` that stores the result by block id, and pick it up with a `self:every` poller. Neither `rex.exec` nor an API call works inside `pcall`.
+- A block draws only once it has a size. On an isolated server, send one with `rex block call -b <block> resize '{"columns":N,"rows":N}'`, and check it with `rex block capture -b <block> --format text`. `rex config check` reports a block file that doesn't parse.
 
 ## `config/lib/cli.lua`
 

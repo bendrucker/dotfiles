@@ -75,7 +75,7 @@ A cast script is a JSON file under `tmp/`:
 }
 ```
 
-- `size`: columns x rows of the block. `cwd` is relative to the worktree, and `command` replaces the shell, and its block stays open after it exits.
+- `size`: columns x rows of the block. `cwd` is relative to the worktree, and `command` replaces the shell, and its block stays open after it exits. `flavor` opens a block of that flavor in place of a terminal, such as a Lua block a plugin in the worktree's config defines.
 - Steps: `type` sends text a character at a time, `send` pastes it (`submit` presses Enter), `key` takes `rex send-key` names such as `enter`, `down`, or `ctrl+c`, `wait` sleeps in ms, `until` waits for a regex on the screen text, `shot` writes `<name>.png` beside the output, and `rex` runs a `rex` command on the isolated server, such as `["do", "<action>", "<key>=<value>"]` for an action in the worktree's `rex/config/init.lua`.
 - `interval` (100 ms) is how often the screen is sampled. `hold` (1500 ms) is how long the last frame stays.
 

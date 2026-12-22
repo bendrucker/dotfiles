@@ -1,5 +1,5 @@
-import { mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { mkdirSync, openSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 // macOS rejects a Unix socket path longer than 104 bytes.
 const MAX_SOCKET_PATH = 103;
@@ -40,6 +40,16 @@ dofile(${JSON.stringify(config)})
 `;
 }
 
+/**
+ * Links from the wrapper's folder to each entry beside the worktree's init.lua.
+ * Rex resolves a plugin's module against the folder of the config it loaded,
+ * which is the wrapper's.
+ */
+export function configLinks(iso: Isolated, entries: string[]): [target: string, path: string][] {
+  const root = dirname(iso.config);
+  return entries.filter((name) => name !== "init.lua").map((name) => [join(root, name), join(iso.dir, name)]);
+}
+
 /** REX_SERVER points every rex CLI the server's actions spawn at the isolated socket. */
 export function serverEnv(iso: Isolated, env: Record<string, string | undefined>): Record<string, string | undefined> {
   return { ...env, REX_TRY_IGNORE: "1", REX_SERVER: iso.endpoint };
@@ -74,6 +84,9 @@ export async function startIsolated(worktree: string): Promise<Isolated> {
   rmSync(iso.dir, { recursive: true, force: true });
   mkdirSync(join(iso.dir, "state"), { recursive: true });
   writeFileSync(iso.wrapper, wrapperLua(iso.config));
+  for (const [target, path] of configLinks(iso, readdirSync(dirname(iso.config)))) {
+    symlinkSync(target, path);
+  }
   const check = Bun.spawn(["rex", "--autostart=false", "config", "check", iso.wrapper], { stdout: "ignore", stderr: "inherit" });
   if ((await check.exited) !== 0) {
     throw new Error(`${iso.config} has errors; the server would start with no actions`);

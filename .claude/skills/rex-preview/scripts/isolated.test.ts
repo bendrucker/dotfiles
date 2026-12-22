@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { clientArgs, isolatedFor, serverArgs, serverEnv, wrapperLua } from "./isolated.ts";
+import { clientArgs, configLinks, isolatedFor, serverArgs, serverEnv, wrapperLua } from "./isolated.ts";
 
 test("isolatedFor keeps everything under the worktree's tmp/", () => {
   expect(isolatedFor("/wt")).toEqual({
@@ -41,4 +41,11 @@ test("serverEnv sends the actions' rex calls to the isolated socket", () => {
     REX_TRY_IGNORE: "1",
     REX_SERVER: "unix:///wt/tmp/rex-isolated/s.sock",
   });
+});
+
+test("configLinks puts the worktree's plugin folders beside the wrapper, which stays its own init.lua", () => {
+  expect(configLinks(isolatedFor("/wt"), ["init.lua", "lib", "work"])).toEqual([
+    ["/wt/rex/config/lib", "/wt/tmp/rex-isolated/lib"],
+    ["/wt/rex/config/work", "/wt/tmp/rex-isolated/work"],
+  ]);
 });

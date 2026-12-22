@@ -18,6 +18,7 @@ env_conf_d = true
 {% set plannotator_inbox = [env.HOME, ".plannotator", "inbox", "inbox.json"] | join_path %}
 {% set rex_server = [env.HOME, "Library", "Application Support", "com.superlogical.rex", "RexServer", "Versions", "Current", "Rex Server.app", "Contents", "MacOS", "rex"] | join_path %}
 {% set agent_signing_key = [env.HOME, ".ssh", "agent_signing_ed25519"] | join_path %}
+{% set thingscli = ["/Applications", "Things3.app", "Contents", "MacOS", "thingscli"] | join_path %}
 
 env = [
   # [bootstrap.repos] has no os filter.
@@ -42,6 +43,10 @@ env = [
   # The Rex app installs its server outside this repo, and rex-mcp has nothing
   # to serve without it.
   {% if rex_server is file %}"rex-mcp",{% endif %}
+
+  # mcpx is a private module that only bin/things uses, and Things 3.26 and
+  # later ship the MCP server it binds to.
+  {% if thingscli is file %}"things",{% endif %}
 
   # git/install-agent-signing creates the key only on a machine that opts in.
   {% if agent_signing_key is file %}"agent-signing",{% endif %}
