@@ -6,7 +6,7 @@ import { parseRemote } from "#forges";
 import { createExec, messageOf } from "#rex-project/exec";
 import type { Exec } from "#rex-project/exec";
 import { defaultEnvironment, defaultRecordsFile, loadRecords } from "#rex-project/records";
-import type { Source } from "#rex-project/records";
+import type { Project, Source } from "#rex-project/records";
 import { sourceViews, sourcesSection } from "#rex-project/sources";
 import { listAgents, listPanes } from "#rex-claude/sessions";
 import type { Agent, Pane } from "#rex-claude/sessions";
@@ -24,7 +24,7 @@ function viewsOf(projects: readonly { sources: readonly Source[] }[]): string[] 
   return [...new Set(projects.flatMap((project) => project.sources.flatMap(sourceViews)))];
 }
 
-async function tasks(exec: Exec, errors: string[]): Promise<{ found: Task[]; views: string[] }> {
+async function tasks(exec: Exec, errors: string[]): Promise<{ found: Task[]; views: string[]; projects: Project[] }> {
   const records = await loadRecords(defaultRecordsFile(), defaultEnvironment());
   errors.push(...records.errors.map((e) => `records: ${e}`));
   const perProject = await Promise.all(
@@ -34,7 +34,7 @@ async function tasks(exec: Exec, errors: string[]): Promise<{ found: Task[]; vie
       return section.data.map((item) => ({ ...item, project: project.name }));
     }),
   );
-  return { found: perProject.flat(), views: viewsOf(records.projects) };
+  return { found: perProject.flat(), views: viewsOf(records.projects), projects: records.projects };
 }
 
 async function checkout(exec: Exec, agent: Agent): Promise<Checkout> {
@@ -51,6 +51,8 @@ export interface Loaded {
   rows: Row[];
   /** The views the sources name, in source order. */
   views: string[];
+  /** The projects the sources belong to, which say where a task's repos are. */
+  projects: Project[];
   agents: Agent[];
   panes: Pane[];
   errors: string[];
@@ -59,7 +61,7 @@ export interface Loaded {
 export async function load(): Promise<Loaded> {
   const exec = createExec(TIMEOUT_MS);
   const errors: string[] = [];
-  const [{ found, views }, agents, panes, claims, dispatches] = await Promise.all([
+  const [{ found, views, projects }, agents, panes, claims, dispatches] = await Promise.all([
     tasks(exec, errors),
     listAgents(exec).catch((error: unknown) => {
       errors.push(`claude: ${messageOf(error)}`);
@@ -74,7 +76,7 @@ export async function load(): Promise<Loaded> {
   ]);
   const ledger = { ...dispatches, ...claims };
   const checkouts = new Map(await Promise.all(agents.map(async (a) => [a, await checkout(exec, a)] as const)));
-  return { rows: board(found, agents, checkouts, panes, ledger), views, agents, panes, errors };
+  return { rows: board(found, agents, checkouts, panes, ledger), views, projects, agents, panes, errors };
 }
 
 type Env = Record<string, string | undefined>;

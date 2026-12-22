@@ -47,9 +47,13 @@ export async function readLedger(file: string): Promise<Ledger> {
   return parsed.success ? parsed.data : {};
 }
 
-/** Record that the agent works on the task, replacing its previous task, and drop sessions no longer listed. */
-export async function claim(file: string, agent: string, url: string, live: readonly string[]): Promise<Ledger> {
-  const kept = Object.entries(await readLedger(file)).filter(([key]) => live.includes(key));
+/**
+ * Record that the agent works on the task, replacing its previous task. With `live`, the keys of every listed
+ * session, entries for sessions no longer listed are dropped. Without it nothing is dropped, for a caller whose
+ * listing may be stale or missing.
+ */
+export async function claim(file: string, agent: string, url: string, live?: readonly string[]): Promise<Ledger> {
+  const kept = Object.entries(await readLedger(file)).filter(([key]) => live === undefined || live.includes(key));
   const ledger: Ledger = { ...Object.fromEntries(kept), [agent]: url };
   await mkdir(dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}`;

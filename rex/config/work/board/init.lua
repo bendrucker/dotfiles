@@ -9,6 +9,8 @@ local CLI = DIR .. "/work"
 local cli = dofile(DIR .. "/../lib/cli.lua")
 
 local REFRESH_SECONDS = 30
+-- A start loads the tasks, may clone, and runs a worktree's setup hooks, each bounded at 90s by the CLI.
+local START_SECONDS = 300
 local POLL_SECONDS = 0.2
 
 local text = rex.text
@@ -30,6 +32,8 @@ local STATUS = {
 
 local HELP = {
   { "enter", "go to the task's agent" },
+  { "n", "new agent on the task, beside the board" },
+  { "b", "new background agent on the task" },
   { "o", "open the task in the browser" },
   { "j k ↑ ↓", "move" },
   { "⇥ ⇧⇥ 1-9", "next, previous, or nth view" },
@@ -73,9 +77,10 @@ local function fetch(id)
   end)
 end
 
--- Runs a work command for a key, reporting a failure on the status line. The
+-- Runs a work command for a key and posts a status: the command's first
+-- stderr line when it fails, or what done(stdout) says when it succeeds. The
 -- app that owns the block gets the focus or the link.
-local function act(id, args)
+local function act(id, args, timeout, done)
   rex.after(0, function()
     local size = rex.block(id):size({})
     local owner = size and size.owner or ""
@@ -87,8 +92,12 @@ local function act(id, args)
       argv[#argv + 1] = "--client"
       argv[#argv + 1] = owner
     end
-    local r, err = rex.exec(cli.argv(CLI, argv), { env = { REX_CLIENT = owner }, timeout = 30 })
-    post(id, "status", failure(r, err, "work " .. args[1]) or false)
+    local r, err = rex.exec(cli.argv(CLI, argv), { env = { REX_CLIENT = owner }, timeout = timeout })
+    local problem = failure(r, err, "work " .. args[1])
+    if problem then
+      return post(id, "status", { text = problem, failed = true })
+    end
+    post(id, "status", done and { text = done(r.stdout) } or false)
   end)
 end
 
@@ -100,6 +109,19 @@ local function cut(s, width)
     return s
   end
   return text.truncate(s, width - 1) .. "…"
+end
+
+-- What a start reports: the worktree the agent runs in, under ~.
+local function started(background)
+  return function(stdout)
+    local data = rex.json.decode(stdout) or {}
+    local home = os.getenv("HOME") or ""
+    local dir = data.dir or "its worktree"
+    if home ~= "" and dir:sub(1, #home) == home then
+      dir = "~" .. dir:sub(#home + 1)
+    end
+    return "started " .. (background and "a background agent" or "an agent") .. " in " .. dir
+  end
 end
 
 -- A key like owner/name#12 cut to `width` cells. The number stays whole, and
@@ -215,6 +237,10 @@ function Board:take()
   if got and got.status ~= nil then
     self.cache.status = got.status or nil
     self.cache.acting = false
+    if self.cache.starting then
+      self.cache.starting = false
+      self:reload()
+    end
   end
   if not self.cache.loading and not self.cache.acting and self.cache.poller then
     self.cache.poller:stop()
@@ -239,11 +265,30 @@ function Board:current()
   return self:shown()[self.state.selected]
 end
 
-function Board:run(args)
+function Board:run(args, timeout, done)
   self.cache.acting = true
   self.cache.status = nil
-  act(self.id, args)
+  act(self.id, args, timeout or 30, done)
   self:watch()
+end
+
+-- One start at a time, so a second press can't put two agents in one worktree.
+-- An interactive agent opens beside the board, or in a tab when the board floats.
+function Board:start(background)
+  local row = self:current()
+  if row == nil or self.cache.starting then
+    return
+  end
+  local args = { "new", row.url }
+  if background then
+    args[#args + 1] = "--background"
+  else
+    args[#args + 1] = "--block"
+    args[#args + 1] = self.id
+  end
+  self:run(args, START_SECONDS, started(background))
+  self.cache.starting = true
+  self.cache.status = { text = "starting an agent on " .. cut(row.title, 48) .. "…" }
 end
 
 function Board:switch(index)
@@ -256,7 +301,9 @@ function Board:switch(index)
   end
   self.state.tab = names[index] or nil
   self.state.selected = 1
-  self.cache.status = nil
+  if not self.cache.starting then
+    self.cache.status = nil
+  end
 end
 
 function Board:tab_index()
@@ -273,7 +320,9 @@ end
 
 function Board:move(by)
   local count = #self:shown()
-  self.cache.status = nil
+  if not self.cache.starting then
+    self.cache.status = nil
+  end
   self.state.selected = math.max(1, math.min(self.state.selected + by, math.max(count, 1)))
 end
 
@@ -302,10 +351,17 @@ function Board.keys:enter()
     return
   end
   if row.go == nil then
-    self.cache.status = "no agent in Rex works on " .. row.key
+    self.cache.status = { text = "no agent in Rex works on " .. row.key, failed = true }
     return
   end
   self:run({ "go", row.url, "--agent", row.go })
+end
+
+function Board.keys:n()
+  self:start(false)
+end
+function Board.keys:b()
+  self:start(true)
 end
 
 function Board.keys:o()
@@ -451,8 +507,9 @@ function Board:draw(frame)
   for _, e in ipairs(self.cache.errors) do
     notes[#notes + 1] = red(e)
   end
-  if self.cache.status then
-    notes[#notes + 1] = red(self.cache.status)
+  local status = self.cache.status
+  if status then
+    notes[#notes + 1] = (status.failed and red or dim)(status.text)
   end
 
   local top, rest = frame:cut_top(1)
@@ -490,5 +547,5 @@ function Board:draw(frame)
     bottom:print(2, i, note)
   end
   local filter = self.state.filter and (bold("/") .. self.state.filter .. "  ") or ""
-  bottom:print(2, #notes + 1, filter, dim("enter go  o open  / filter  ⇥ view  ? keys  q close"))
+  bottom:print(2, #notes + 1, filter, dim("enter go  n new  o open  / filter  ⇥ view  ? keys  q close"))
 end

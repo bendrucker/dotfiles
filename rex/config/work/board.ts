@@ -40,6 +40,11 @@ export function agentKey(agent: Agent): string {
   return `claude:${agent.sessionId ?? agent.id ?? agent.name ?? ""}`;
 }
 
+/** Every key the ledger may hold for an agent: a claim's session id, and a dispatch's background id or name. */
+export function agentKeys(agent: Agent): string[] {
+  return [agent.sessionId, agent.id, agent.name].filter((id) => id !== undefined && id !== "").map((id) => `claude:${id}`);
+}
+
 const DEFAULT_BRANCHES = new Set(["main", "master", "trunk", "develop"]);
 
 // A Linear key appears in a branch as a whole word, like eng-123 in ben/eng-123-fix.
@@ -166,6 +171,8 @@ export interface PickItem {
   icon: string;
   url: string;
   agent?: string;
+  /** The project repos a new agent could start in, for a task without a repo of its own. */
+  repos?: string[];
 }
 
 // A field every row shares tells the person nothing, so the subtitle leaves it out.
