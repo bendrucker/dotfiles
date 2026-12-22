@@ -82,7 +82,7 @@ repos:
         name: selene (rex)
         language: system
         entry: bash -c 'command -v selene >/dev/null || exit 0; exec selene --config rex/selene.toml --quiet "$@"' --
-        files: ^(rex/config/|\.claude/skills/rex-preview/scripts/).*\.lua$
+        files: ^(rex/config/|\.claude/skills/rex-plugin/scripts/).*\.lua$
       - id: selene-neovim
         name: selene (neovim)
         language: system
