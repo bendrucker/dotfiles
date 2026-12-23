@@ -1,0 +1,14 @@
+# Serves local models on 127.0.0.1:11434. Loads only where mise/miserc.toml.tera
+# finds the machine's untracked ~/.config/ollama/env, which opts it in and holds
+# what depends on its memory, like OLLAMA_CONTEXT_LENGTH.
+[bootstrap.macos.launchd.agents.ollama]
+program = "/bin/zsh"
+args = ["-c", 'set -a; source "{{ xdg_config_home }}/ollama/env"; exec ollama serve']
+run_at_load = true
+keep_alive = true
+throttle_interval = 60
+stdout_path = "~/Library/Logs/ollama.log"
+stderr_path = "~/Library/Logs/ollama.log"
+# Ollama has no authentication, so it stays on loopback. OLLAMA_NO_CLOUD turns
+# off its remote models and web search.
+environment = { PATH = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", OLLAMA_HOST = "127.0.0.1:11434", OLLAMA_MAX_LOADED_MODELS = "1", OLLAMA_NO_CLOUD = "1" }
