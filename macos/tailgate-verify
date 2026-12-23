@@ -11,9 +11,10 @@
 
 set -eu
 
-# The SHA-1 of the "tailgate Code Signing" certificate. It is public.
-leaf=21ac91b8053252265030c342786ede0b1407370b
-requirement="designated => identifier \"dev.bendrucker.tailgate\" and certificate leaf = H\"$leaf\""
+# The Apple Developer team that signs releases. It is public. The quotes in the
+# requirement are how codesign prints a team that starts with a digit.
+team=3GRE64PMBP
+requirement="designated => anchor apple generic and identifier \"dev.bendrucker.tailgate\" and certificate leaf[subject.OU] = \"$team\""
 config="${XDG_CONFIG_HOME:-$HOME/.config}/tailgate/tailgate.hujson"
 binary=$1
 
@@ -22,7 +23,7 @@ fail() {
   exit 1
 }
 
-[ -n "$leaf" ] || fail "the signing certificate's SHA-1 is not set in $0"
+[ -n "$team" ] || fail "the signing team is not set in $0"
 
 actual=$(codesign --display --requirements - "$binary" 2>&1 | grep '^designated =>' || true)
 [ "$actual" = "$requirement" ] || fail "$binary has the requirement '$actual', expected '$requirement'"
