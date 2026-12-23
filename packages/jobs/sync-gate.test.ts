@@ -26,7 +26,7 @@ import {
 import { writeStub } from "#harness";
 import { call } from "#harness/call";
 import { fixture } from "#harness/fixture";
-import { landCommit } from "#harness/git";
+import { createSigner, landCommit, trustSigner } from "#harness/git";
 
 let sandbox: string;
 let stubs: string;
@@ -92,7 +92,9 @@ function ghLog(): string {
 // Land a commit on origin the clone has not pulled, so origin/<branch> carries a
 // rule this checkout has no way to know about yet.
 function pushIgnoreRule(rule: string): void {
-  landCommit(origin, { ".gitignore": `${rule}\n` }, `ignore ${rule}`);
+  const signer = createSigner(join(sandbox, "signer"));
+  trustSigner(repo, signer);
+  landCommit(origin, { ".gitignore": `${rule}\n` }, `ignore ${rule}`, "main", signer);
 }
 
 function run(cmd: string[]): void {

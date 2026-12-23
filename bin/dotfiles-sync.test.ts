@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeStub } from "#harness";
 import { fixture } from "#harness/fixture";
-import { landCommit } from "#harness/git";
+import { createSigner, landCommit, trustSigner } from "#harness/git";
 
 // Run as the launchd job runs it, so the exit status, the log, and the
 // notification are read off the real script rather than off its parts.
@@ -96,7 +96,9 @@ function pushCommit(rule?: string): void {
   if (rule !== undefined) {
     files[".gitignore"] = `${rule}\n`;
   }
-  landCommit(origin, files, "landed");
+  const signer = createSigner(join(sandbox, "signer"));
+  trustSigner(repo, signer);
+  landCommit(origin, files, "landed", "main", signer);
 }
 
 // An uninitialized submodule is what a failed update, or one newly added

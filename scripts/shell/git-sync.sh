@@ -31,16 +31,31 @@
 #
 # git_sync <repo_dir> [branch]
 #   Guard the target (reject symlinks, non-repos, and dirty working trees),
-#   move origin's fetch URL to HTTPS, fetch with retry, and fast-forward only.
+#   move origin's fetch URL to HTTPS, fetch with retry, and fast-forward only,
+#   once git_sync_verify passes the incoming commits.
 #   Returns:
 #     0  updated   (new short rev echoed to stdout)
 #     2  current   (already up to date)
 #     1  failed    (guard, fetch, or fast-forward failure; reason logged)
 #   Callers own their own notification and post-update side effects.
+#
+# git_sync_verify <repo_dir> <from> <to>
+#   Succeed when every commit in <from>..<to> is signed by a key in git's
+#   allowed signers file or by GitHub, which signs the merges it makes. A
+#   GitHub signature needs gpg to check.
 
 GIT_SYNC_UPDATED=0
 GIT_SYNC_CURRENT=2
 GIT_SYNC_FAILED=1
+
+# GitHub's web-flow signing key, checked from a keyring that holds nothing else.
+# The eval keeps zsh's expansion syntax away from bash's parser.
+if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+  GIT_SYNC_GITHUB_KEY="$(dirname "${BASH_SOURCE[0]}")/github-web-flow.asc"
+else
+  eval 'GIT_SYNC_GITHUB_KEY="${${(%):-%x}:A:h}/github-web-flow.asc"'
+fi
+GIT_SYNC_GITHUB_FINGERPRINT=968479A1AFF927E37D1A566BB5690EEEBB952194
 
 git_default_branch() {
   local repo_dir="${1:-.}"
@@ -224,6 +239,43 @@ git_sync_fetch() {
   return 1
 }
 
+git_sync_verify() {
+  local repo_dir="$1" from="$2" to="$3"
+
+  local keyring
+  keyring=$(mktemp -d "${TMPDIR:-/tmp}/git-sync-keyring.XXXXXX") || return 1
+
+  # Without gpg the keyring stays empty, which fails every GitHub signature and
+  # leaves the SSH ones to stand on their own.
+  local commits="" failed=0
+  if command -v gpg >/dev/null 2>&1; then
+    gpg --homedir "$keyring" --batch --quiet --no-autostart --import "$GIT_SYNC_GITHUB_KEY" >/dev/null 2>&1 || failed=1
+  else
+    gum log --level warn "gpg is not installed, so no GitHub signature can pass"
+  fi
+  if ((failed == 0)); then
+    commits=$(GNUPGHOME="$keyring" git -C "$repo_dir" log --format='%G? %h %GP' "$from..$to") || failed=1
+  fi
+  rm -rf "$keyring"
+
+  if ((failed != 0)); then
+    gum log --level error "Could not check signatures on ${from:0:7}..${to:0:7}"
+    return 1
+  fi
+
+  # git reports a GitHub signature as U, good but from a key nothing here
+  # trusts, and an SSH signature from a key outside the allowed signers the
+  # same way. The fingerprint tells them apart.
+  local unsigned
+  unsigned=$(echo "$commits" |
+    awk -v github="$GIT_SYNC_GITHUB_FINGERPRINT" '!($1 == "G" || ($1 == "U" && $3 == github)) { out = out sep $2; sep = " " } END { printf "%s", out }')
+
+  if [[ -n "$unsigned" ]]; then
+    gum log --level error "Refusing to update: no trusted signature on $unsigned"
+    return 1
+  fi
+}
+
 git_sync() {
   local repo_dir="$1"
   local branch="${2:-}"
@@ -263,6 +315,8 @@ git_sync() {
   fi
 
   gum log --level info "Updating from ${local_rev:0:7} to ${remote_rev:0:7}..."
+
+  git_sync_verify "$repo_dir" "$local_rev" "$remote_rev" || return "$GIT_SYNC_FAILED"
 
   # remote_rev was already fetched above, so merge it directly.
   if ! git -C "$repo_dir" merge --ff-only "$remote_rev" 1>&2; then
