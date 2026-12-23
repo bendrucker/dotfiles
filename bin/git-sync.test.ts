@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { must, repoRoot, run, sandbox, stubGum } from "#harness";
 import type { Run, Sandbox } from "#harness";
+import { createSigner, signingFlags, trustSigner } from "#harness/git";
+import type { Signer } from "#harness/git";
 
 // bin/git-sync is the command form of scripts/shell/git-sync.sh, for the
 // TypeScript callers that cannot source it. These cover the boundary: the
@@ -60,19 +62,52 @@ describe("bin/git-sync", () => {
       expect(r.stderr).not.toBe("");
     });
 
-    test("prints the new short rev when the clone moves", () => {
+    // Land a commit on origin that the clone has not pulled.
+    function land(signer?: Signer): void {
       const scratch = box.path("scratch");
       must(["git", "clone", "-q", "--branch", "main", origin, scratch]);
-      must(["git", "-C", scratch, "config", "user.email", "spec@example.com"]);
-      must(["git", "-C", scratch, "config", "user.name", "Spec"]);
-      must(["git", "-C", scratch, "config", "commit.gpgsign", "false"]);
-      must(["git", "-C", scratch, "commit", "-q", "--allow-empty", "-m", "second"]);
+      const identity = ["-c", "user.email=spec@example.com", "-c", "user.name=Spec", "-c", "commit.gpgsign=false"];
+      const signing = signer ? signingFlags(signer) : [];
+      must(["git", "-C", scratch, ...identity, ...signing, "commit", "-q", "--allow-empty", "-m", "second"]);
       must(["git", "-C", scratch, "push", "-q", "origin", "HEAD:main"]);
+    }
+
+    function head(dir: string): string {
+      return must(["git", "-C", dir, "rev-parse", "--short", "HEAD"]).trim();
+    }
+
+    test("prints the new short rev when the clone moves", () => {
+      const signer = createSigner(box.path("signer"));
+      trustSigner(repo, signer);
+      land(signer);
 
       const r = runScript(["sync", repo, "main"]);
       expect(r.status).toBe(0);
       expect(r.stdout.trim()).toBe(must(["git", "-C", origin, "rev-parse", "--short", "main"]).trim());
       expect(r.stderr).not.toBe("");
+    });
+
+    // An unattended sync runs whatever it pulls. It takes only commits signed by
+    // a key it was told to trust.
+    test("refuses an unsigned commit", () => {
+      const before = head(repo);
+      land();
+
+      const r = runScript(["sync", repo, "main"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(`no trusted signature on ${must(["git", "-C", origin, "rev-parse", "--short", "main"]).trim()}`);
+      expect(head(repo)).toBe(before);
+    });
+
+    test("refuses a commit signed by a key outside the allowed signers", () => {
+      const before = head(repo);
+      trustSigner(repo, createSigner(box.path("signer")));
+      land(createSigner(box.path("stranger")));
+
+      const r = runScript(["sync", repo, "main"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("no trusted signature");
+      expect(head(repo)).toBe(before);
     });
 
     test("fails on a directory that is not a repository", () => {

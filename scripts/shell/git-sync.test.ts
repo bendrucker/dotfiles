@@ -345,3 +345,81 @@ describe("git_https_env", () => {
     expect(value0).toBe("GIT_CONFIG_VALUE_0=cat");
   });
 });
+
+// No test can sign as GitHub, so a commit signed ahead of time by a key made for
+// this file takes the place of a GitHub merge, and that key the place of GitHub's.
+describe.skipIf(Bun.which("gpg") === null)("git_sync_verify", () => {
+  const fingerprint = "35A51FE7DD5D16844A5D52CC160166628F0D1FCF";
+  const publicKey = [
+    "-----BEGIN PGP PUBLIC KEY BLOCK-----",
+    "",
+    "mDMEaywArBYJKwYBBAHaRw8BAQdAGV7FCpcN9hfIuuJdICxjnSkq4o522RyUoXym",
+    "M7RDO3m0GFNwZWMgPHNwZWNAZXhhbXBsZS50ZXN0PoiQBBMWCAA4FiEENaUf591d",
+    "FoRKXVLMFgFmYo8NH88FAmssAKwCGwMFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AA",
+    "CgkQFgFmYo8NH8+ragEApiRV7VPQdATaZdZdYck1gQVdMA7a24M84Md3a6hmQE0B",
+    "AOr1Aurqej22fLXNptN/OefQslboRcpe5X9Mtl67nzoN",
+    "=22zN",
+    "-----END PGP PUBLIC KEY BLOCK-----",
+    "",
+  ].join("\n");
+  const identity = ["author Spec <spec@example.test> 946684800 +0000", "committer Spec <spec@example.test> 946684800 +0000"];
+  const emptyTree = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+  const first = [emptyTree, ...identity, "", "first", ""].join("\n");
+  const second = [
+    emptyTree,
+    "parent 612a0a747d9d030200a5c6b38841780683d63413",
+    ...identity,
+    "gpgsig -----BEGIN PGP SIGNATURE-----",
+    " ",
+    " iHUEABYIAB0WIQQ1pR/n3V0WhEpdUswWAWZijw0fzwUCaywArQAKCRAWAWZijw0f",
+    " z3s2AQDRVlCqmwQx5J/pg74d1Aw0PGP7rNXEIHsEVyPExfXBTAD/RA+IosEufJfh",
+    " eXHop5qeL7Uoi98BrKyx0FqJVGfy7QQ=",
+    " =fzn6",
+    " -----END PGP SIGNATURE-----",
+    "",
+    "second",
+    "",
+  ].join("\n");
+
+  let base: string;
+  let signed: string;
+  let key: string;
+
+  function writeCommit(text: string): string {
+    return must(["git", "-C", repo, "hash-object", "-t", "commit", "-w", box.write("commit", text)], { env: baseEnv }).trim();
+  }
+
+  function verify(assignments: string[] = []): Run {
+    return runLib([...assignments, `git_sync_verify ${quote(repo)} ${base} ${signed}`].join("\n"));
+  }
+
+  beforeEach(() => {
+    base = writeCommit(first);
+    signed = writeCommit(second);
+    key = box.write("github.asc", publicKey);
+  });
+
+  test("accepts a commit signed by the GitHub key", () => {
+    const r = verify([`GIT_SYNC_GITHUB_KEY=${quote(key)}`, `GIT_SYNC_GITHUB_FINGERPRINT=${fingerprint}`]);
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+  });
+
+  test("refuses a commit signed by another GPG key", () => {
+    const r = verify();
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`no trusted signature on ${signed.slice(0, 7)}`);
+  });
+
+  test("refuses a good signature from a key other than the pinned one", () => {
+    const r = verify([`GIT_SYNC_GITHUB_KEY=${quote(key)}`]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("no trusted signature");
+  });
+
+  test("refuses when the GitHub key cannot be loaded", () => {
+    const r = verify([`GIT_SYNC_GITHUB_KEY=${quote(box.path("missing.asc"))}`]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("Could not check signatures");
+  });
+});
