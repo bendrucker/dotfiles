@@ -83,6 +83,11 @@
       "matchSourceUrls": ["https://github.com/bendrucker/**"],
       "minimumReleaseAge": null,
       "schedule": ["at any time"]
+    },
+    {
+      "description": "Held: a tailgate upgrade restarts it, which signs out every connector. Delete this rule to upgrade.",
+      "matchDepNames": ["github:bendrucker/tailgate"],
+      "enabled": false
     }
   ]
 }
