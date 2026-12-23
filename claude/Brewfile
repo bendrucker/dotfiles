@@ -3,6 +3,8 @@ tap 'lightpanda-io/browser', trusted: true
 # A forced `brew bundle` cleanup fails to untap rjyo/moshi while moshi-hook is
 # installed. Remove this line with migrations/202612020002-remove-moshi-hook.ts.
 tap 'rjyo/moshi', trusted: true
+# The same for steipete/tap and peekaboo, until
+# migrations/202612230001-remove-peekaboo.ts expires.
 tap 'steipete/tap', trusted: true
 
 cask 'anthropics/tap/ant'
@@ -11,6 +13,3 @@ cask 'claude-devtools'
 cask 'commander'
 brew 'agent-browser', ci: :extra
 brew 'lightpanda-io/browser/lightpanda', ci: :extra
-if OS.mac?
-  brew 'steipete/tap/peekaboo'
-end
