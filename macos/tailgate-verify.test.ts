@@ -21,26 +21,26 @@ afterEach(() => {
 });
 
 // A copy of the script with the team a case needs in place of the committed one.
-function script(team: string): string {
-  const copy = box.write("tailgate-verify", readFileSync(source, "utf8").replace(/^team=.*$/m, `team=${team}`));
+function script(signer: string): string {
+  const copy = box.write("tailgate-verify", readFileSync(source, "utf8").replace(/^team=.*$/m, `team=${signer}`));
   chmodSync(copy, 0o755);
   return copy;
 }
 
-function signedBy(team: string): void {
+function signedBy(signer: string): void {
   recordingStub(
     box,
     "codesign",
-    `echo 'designated => anchor apple generic and identifier "dev.bendrucker.tailgate" and certificate leaf[subject.OU] = "${team}"' >&2`,
+    `echo 'designated => anchor apple generic and identifier "dev.bendrucker.tailgate" and certificate leaf[subject.OU] = "${signer}"' >&2`,
   );
 }
 
-function verify(team: string, options: { runsTailgate?: boolean; attested?: boolean } = {}) {
+function verify(expected: string, options: { runsTailgate?: boolean; attested?: boolean } = {}) {
   if (options.runsTailgate) {
     box.write("config/tailgate/tailgate.hujson", "{}");
   }
   recordingStub(box, "gh", options.attested === false ? "exit 1" : "exit 0");
-  return run([script(team), binary], { path: [box.bin], env: { XDG_CONFIG_HOME: box.path("config") } });
+  return run([script(expected), binary], { path: [box.bin], env: { XDG_CONFIG_HOME: box.path("config") } });
 }
 
 function commands(): string[] {
