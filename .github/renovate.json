@@ -3,6 +3,8 @@
   "extends": [
     "local>bendrucker/renovate-config:application"
   ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
   "git-submodules": {
     "enabled": true
   },
