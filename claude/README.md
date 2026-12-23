@@ -115,6 +115,6 @@ Payload directories carry an `.in_use` directory holding one file per session PI
 
 ## Computer Use
 
-Claude Code's built-in `computer-use` MCP drives the macOS GUI with screenshots and mouse/keyboard input. [Peekaboo](https://github.com/steipete/peekaboo) is the accessibility-tree fallback for cases where screenshot perception is brittle or too costly: `peekaboo see` snapshots the AX tree with element IDs, then `peekaboo click`/`type` target those IDs. Call it from any agent via the CLI.
+Claude Code's built-in `computer-use` MCP drives the macOS GUI with screenshots and mouse/keyboard input.
 
-Both need **Screen Recording** and **Accessibility** granted in System Settings > Privacy & Security. They fail silently without them.
+It needs **Screen Recording** and **Accessibility** granted in System Settings > Privacy & Security, and fails silently without them.

@@ -14,6 +14,8 @@ env_conf_d = true
 {% set actions_sandbox_config = [xdg_config_home, "actions-sandbox", "env"] | join_path %}
 {% set container_bin = [get_env(name="HOMEBREW_PREFIX", default="/opt/homebrew"), "bin", "container"] | join_path %}
 {% set colima_bin = [get_env(name="HOMEBREW_PREFIX", default="/opt/homebrew"), "bin", "colima"] | join_path %}
+{% set ollama_config = [xdg_config_home, "ollama", "env"] | join_path %}
+{% set ollama_bin = [get_env(name="HOMEBREW_PREFIX", default="/opt/homebrew"), "bin", "ollama"] | join_path %}
 {% set plannotator_bin = [env.HOME, ".local", "bin", "plannotator"] | join_path %}
 {% set plannotator_inbox = [env.HOME, ".plannotator", "inbox", "inbox.json"] | join_path %}
 {% set rex_server = [env.HOME, "Library", "Application Support", "com.superlogical.rex", "RexServer", "Versions", "Current", "Rex Server.app", "Contents", "MacOS", "rex"] | join_path %}
@@ -35,6 +37,10 @@ env = [
 
   # The Brewfile installs colima on macOS only, after mise is configured.
   {% if colima_bin is file %}"colima",{% endif %}
+
+  # Models take most of a machine's memory, so only one with the untracked
+  # server config runs Ollama.
+  {% if ollama_bin is file and ollama_config is file %}"ollama",{% endif %}
 
   # plannotator installs itself outside this repo. Starting the Inbox turns it
   # on, so the agent waits until the person has run it once.
