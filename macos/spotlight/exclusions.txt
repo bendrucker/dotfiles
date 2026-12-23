@@ -1,0 +1,33 @@
+# Folders kept out of Spotlight, relative to $HOME, one per line.
+# macos/spotlight/exclusions.ts adds each one that exists to Spotlight's Search
+# Privacy list, and reports entries in that list that this file doesn't name.
+
+# Package and toolchain caches, refilled on the next install.
+.bun
+.cache
+.cargo
+.npm
+.rustup
+go
+
+# Tool state and installs: mise, osquery logs, Claude Code's plugin cache.
+.local
+.config
+.claude
+.claude-repo
+
+# Editor extensions and their remote servers.
+.vscode
+.vscode-server
+
+# Models and VM images.
+.ollama
+.tart
+
+# Checkouts and scratch space, searched with rg and Raycast instead.
+src
+.worktrees
+tmp
+
+# Xcode's DerivedData, simulators and device support.
+Library/Developer
