@@ -1,0 +1,24 @@
+# Serves local apps' SQLite databases for Tailgate to publish. Loads only where
+# mise/miserc.toml.tera finds the machine's untracked ~/.config/sqlite-mcp/config.toml,
+# which names the databases and the clients allowed to connect.
+
+# A signed and attested app bundle. macOS ties the access it grants the app to
+# this signature, so an install signed by anyone else fails, and mise won't run
+# an incomplete install.
+[tools."github:bendrucker/sqlite-mcp"]
+version = "0.1.0"
+asset_pattern = "sqlite-mcp-darwin-arm64.tar.gz"
+bin_path = "SQLite MCP.app/Contents/MacOS"
+attestations_since = "0.1.0"
+os = ["macos"]
+postinstall = '''
+codesign --verify --strict \
+  -R='anchor apple generic and identifier "com.bendrucker.sqlite-mcp" and certificate leaf[subject.OU] = "3GRE64PMBP"' \
+  "$MISE_TOOL_INSTALL_PATH/SQLite MCP.app"
+'''
+
+# The agent is socket-activated, which [bootstrap.macos.launchd.agents] can't
+# declare, so sqlite-mcp loads its own. It restarts the agent only when the
+# version or the config's socket changed.
+[tasks."sqlite-mcp:install"]
+run = "sqlite-mcp install-agent"
