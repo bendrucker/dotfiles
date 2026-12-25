@@ -17,7 +17,7 @@ Every sync refuses a commit that is not signed by GitHub or by a key in `~/.conf
 
 ## Install Output
 
-`scripts/install` exports `MISE_TASK_OUTPUT=keep-order`, so mise puts `[task]` in front of every line a task prints. `MISE_TASK_OUTPUT=summary scripts/install` prints one line per task that passed instead.
+`scripts/install` exports `MISE_TASK_OUTPUT=prefix`, so mise puts `[task]` in front of every line a task prints. `MISE_TASK_OUTPUT=summary scripts/install` prints one line per task that passed instead.
 
 mise pipes a task's stdin and output. An installer prompts on `/dev/tty` and skips the prompt when that does not open, as `github/install.sh` does.
 

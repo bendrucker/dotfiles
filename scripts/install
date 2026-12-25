@@ -15,7 +15,7 @@ fi
 
 # mise labels each task's lines with its name. MISE_TASK_OUTPUT=summary prints
 # one line per task that passed instead.
-export MISE_TASK_OUTPUT=${MISE_TASK_OUTPUT:-keep-order}
+export MISE_TASK_OUTPUT=${MISE_TASK_OUTPUT:-prefix}
 
 # brew bundle. Run from the topic so mise finds the task before install-symlinks
 # has linked conf.d, and without installing tools, which mise/install.sh does
