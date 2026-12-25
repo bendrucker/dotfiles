@@ -11,6 +11,7 @@ env_conf_d = true
 {% if dotfiles is dir %}{% set standalone = dotfiles | canonicalize == dotfiles %}{% endif %}
 {% set tailgate_config = [xdg_config_home, "tailgate", "tailgate.hujson"] | join_path %}
 {% set tailgate_bin = [env.HOME, ".local", "share", "mise", "shims", "tailgate"] | join_path %}
+{% set sqlite_mcp_config = ["/Library", "Application Support", "sqlite-mcp", "config.toml"] | join_path %}
 {% set actions_sandbox_config = [xdg_config_home, "actions-sandbox", "env"] | join_path %}
 {% set container_bin = [get_env(name="HOMEBREW_PREFIX", default="/opt/homebrew"), "bin", "container"] | join_path %}
 {% set colima_bin = [get_env(name="HOMEBREW_PREFIX", default="/opt/homebrew"), "bin", "colima"] | join_path %}
@@ -30,6 +31,10 @@ env = [
   # whole apply. tailgate comes from an install that runs earlier in
   # scripts/install but can be absent.
   {% if tailgate_bin is file and tailgate_config is file %}"tailgate",{% endif %}
+
+  # The config names one machine's databases and takes sudo to put in place. The
+  # signed server reads no other and refuses to start without it.
+  {% if sqlite_mcp_config is file %}"sqlite-mcp",{% endif %}
 
   # Only the machine meant to take jobs has the runner config, and the agent
   # would restart forever without the container tool it runs jobs in.
