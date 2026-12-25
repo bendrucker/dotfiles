@@ -78,7 +78,7 @@ jobs:
     # A PR that edits a Brewfile installs every formula, so a change to an
     # extra is proven where it is made.
     - name: Skip extra formulae
-      if: ${{ false }}
+      if: ${{ github.event_name != 'schedule' }}
       run: |
         if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --name-only HEAD^1 HEAD | grep -qE '(^|/)Brewfile$'; then
           echo "A Brewfile changed, so every formula installs."
@@ -117,7 +117,7 @@ jobs:
     # every PR restores from.
     - name: Restore mise installs
       id: mise
-      if: ${{ false }}
+      if: ${{ github.event_name != 'schedule' }}
       uses: actions/cache/restore@v6.1.0
       with:
         # The installs are native binaries, so a runner of another architecture
@@ -140,7 +140,7 @@ jobs:
       run: sudo install -d -o "$USER" -g admin /opt/homebrew-cached
     - name: Restore Homebrew packages
       id: homebrew
-      if: ${{ false }}
+      if: ${{ github.event_name != 'schedule' }}
       uses: actions/cache/restore@v6.1.0
       with:
         # runner.os does not distinguish Ubuntu releases, and the cached prefix
