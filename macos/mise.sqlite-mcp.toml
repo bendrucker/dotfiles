@@ -1,6 +1,7 @@
 # Serves local apps' SQLite databases for Tailgate to publish. Loads only where
-# mise/miserc.toml.tera finds the machine's untracked ~/.config/sqlite-mcp/config.toml,
-# which names the databases and the clients allowed to connect.
+# mise/miserc.toml.tera finds /Library/Application Support/sqlite-mcp/config.toml,
+# which names the databases and the clients allowed to connect. Only root may
+# change it, so sudo puts it there by hand.
 
 # A signed and attested app bundle. macOS ties the access it grants the app to
 # this signature, so an install signed by anyone else fails, and mise won't run
