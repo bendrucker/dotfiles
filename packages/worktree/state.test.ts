@@ -64,7 +64,19 @@ describe("readWorktrees", () => {
       clean: true,
       onRemote: true,
       mainState: "diverged",
+      lock: undefined,
     });
+  });
+
+  test.each<{ name: string; locked: unknown; lock: string | undefined }>([
+    { name: "a lock's reason", locked: { reason: "in use" }, lock: "in use" },
+    { name: "a lock with no reason", locked: { reason: null }, lock: "" },
+    { name: "no lock", locked: undefined, lock: undefined },
+  ])("reads $name", ({ locked, lock }) => {
+    const [row] = readWorktrees(
+      envelope([{ branch: "topic", worktree: { path: "/wt", main: false, current: false, locked, changes: clean } }]),
+    );
+    expect(row?.lock).toBe(lock);
   });
 
   test("reads a detached worktree with undetermined changes as not clean", () => {

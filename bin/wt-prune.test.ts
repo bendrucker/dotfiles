@@ -17,7 +17,7 @@ case "$1" in
   --stub-check) echo "wt stub"; exit 0 ;;
   step)   printf 'step %s\\n' "$*" >>"$WT_STEP_LOG"; echo "[]" ;;
   list)   cat "$WT_LIST_JSON" ;;
-  remove) printf 'remove %s\\n' "$*" >>"$WT_REMOVE_LOG" ;;
+  remove) printf 'remove %s\\n' "$*" >>"$WT_REMOVE_LOG"; exit "\${WT_REMOVE_RC:-0}" ;;
   config) echo main ;;
 esac
 exit 0
@@ -59,8 +59,15 @@ esac
 exit 0
 `;
 
+// Lists each path in $LSOF_CWDS as a process's working directory. An empty file
+// mimics an lsof that is absent or could not answer.
+const LSOF_STUB = `#!/usr/bin/env bash
+[ "$1" = "--stub-check" ] && { echo "lsof stub"; exit 0; }
+while read -r cwd; do printf 'p1\\nfcwd\\nn%s\\n' "$cwd"; done <"$LSOF_CWDS"
+`;
+
 const SCRIPT = join(import.meta.dir, "wt-prune");
-const STUBBED = ["wt", "gh", "gum"];
+const STUBBED = ["wt", "gh", "gum", "lsof"];
 const environment = { PATH: process.env.PATH, cwd: process.cwd() };
 
 let sandbox: string;
@@ -75,6 +82,7 @@ beforeEach(() => {
   writeStub(join(stubs, "wt"), WT_STUB);
   writeStub(join(stubs, "gh"), GH_STUB);
   writeStub(join(stubs, "gum"), GUM_STUB);
+  writeStub(join(stubs, "lsof"), LSOF_STUB);
 
   process.env.PATH = `${stubs}:${environment.PATH}`;
   process.env.WT_LIST_JSON = join(sandbox, "list.json");
@@ -83,6 +91,7 @@ beforeEach(() => {
   process.env.GH_LOG = join(sandbox, "gh.log");
   process.env.GUM_LOG = join(sandbox, "gum.log");
   process.env.PR_STATE_FILE = join(sandbox, "pr_state");
+  process.env.LSOF_CWDS = join(sandbox, "cwds");
   // The branch pass runs real git, so keep the machine's config out of it.
   process.env.GIT_CONFIG_GLOBAL = "/dev/null";
   process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -93,6 +102,7 @@ beforeEach(() => {
     writeFileSync(process.env[logVar] as string, "");
   }
   writeFileSync(process.env.PR_STATE_FILE, "MERGED");
+  processesIn(["/"]);
 
   // A real repo with a github origin, so the host resolution routes the forge
   // lookup to gh. Worktree contents are canned in the fixtures below.
@@ -114,6 +124,7 @@ afterEach(() => {
     "GH_LOG",
     "GUM_LOG",
     "PR_STATE_FILE",
+    "LSOF_CWDS",
     "WT_ALL",
     "WT_PRUNE_MIN_AGE",
     "GIT_CONFIG_GLOBAL",
@@ -199,6 +210,8 @@ interface Row {
   state?: string;
   upstream?: { ahead: number; behind: number } | null;
   dirty?: boolean;
+  lock?: string;
+  committed?: string;
 }
 
 // A `wt list --format=json` schema 2 item. An empty branch is a detached HEAD.
@@ -210,14 +223,17 @@ function worktree({
   state,
   upstream = { ahead: 0, behind: 0 },
   dirty = false,
+  lock,
+  committed = "1970-01-01T00:16:40Z",
 }: Row) {
   return {
     branch: branch === "" ? null : branch,
-    head: { committed_at: "1970-01-01T00:16:40Z" },
+    head: { committed_at: committed },
     worktree: {
       path,
       main,
       current,
+      ...(lock === undefined ? null : { locked: { reason: lock } }),
       changes: { staged: false, modified: dirty, untracked: false, renamed: false, deleted: false },
     },
     ...(upstream === null ? null : { upstream: { remote: "origin", ...upstream } }),
@@ -258,6 +274,34 @@ function dirtySurvivor(): string {
   return path;
 }
 
+// A merged, locked worktree last touched `days` ago. Its directory is gone, so
+// the reported commit is the only clock left to read, since no test can set the
+// birth time of a git dir. Git still holds the lock.
+function lockedSurvivor(days: number): string {
+  oldCommit();
+  const path = join(repo, ".worktrees", "feature-x");
+  git(["-C", repo, "worktree", "add", "-q", "--lock", "--reason", "nightly run", "-b", "feature-x", path]);
+  rmSync(path, { recursive: true });
+  listing([
+    worktree({ branch: "main", main: true, current: true, path: repo }),
+    worktree({ branch: "feature-x", path, lock: "nightly run", committed: daysAgo(days) }),
+  ]);
+  return path;
+}
+
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
+function lockReason(): string | undefined {
+  const run = Bun.spawnSync({ cmd: ["git", "-C", repo, "worktree", "list", "--porcelain"] });
+  return /^locked (.+)$/m.exec(run.stdout.toString())?.[1];
+}
+
+function processesIn(paths: string[]): void {
+  writeFileSync(process.env.LSOF_CWDS as string, paths.map((path) => `${path}\n`).join(""));
+}
+
 function archives(): string {
   const run = Bun.spawnSync({ cmd: ["git", "-C", repo, "for-each-ref", "--format=%(refname)", "refs/archive"] });
   return run.stdout.toString();
@@ -284,6 +328,9 @@ describe("classifySurvivor decision matrix", () => {
     clean: true,
     isCurrent: false,
     holdsWorktrees: false,
+    integrated: false,
+    lock: "none",
+    armIdle: false,
     beforeEnabled: false,
     ageExceeded: false,
     idleExceeded: false,
@@ -364,6 +411,51 @@ describe("classifySurvivor decision matrix", () => {
       { action: "keep", reason: "holds worktrees" },
     ],
     [
+      "integrated, skipped by the integration pass",
+      survivor({ integrated: true }),
+      { action: "remove", reason: "integrated", mode: "delete-branch" },
+    ],
+    [
+      "merged with the lock held",
+      survivor({ prState: "MERGED", integrated: true, lock: "held" }),
+      { action: "keep", reason: "locked" },
+    ],
+    [
+      "merged with a stale lock",
+      survivor({ prState: "MERGED", lock: "stale" }),
+      { action: "remove", reason: "merged", mode: "delete-branch" },
+    ],
+    [
+      "merged and dirty with a stale lock",
+      survivor({ prState: "MERGED", clean: false, lock: "stale" }),
+      { action: "remove", reason: "merged, lock stale", mode: "archive" },
+    ],
+    [
+      "aged out with a stale lock on work that has not landed",
+      survivor({ beforeEnabled: true, ageExceeded: true, lock: "stale" }),
+      { action: "keep", reason: "locked" },
+    ],
+    [
+      "a clean idle arm on a branch",
+      survivor({ beforeEnabled: true, armIdle: true }),
+      { action: "remove", reason: "idle arm", mode: "keep-branch" },
+    ],
+    [
+      "a dirty idle arm on a branch",
+      survivor({ clean: false, beforeEnabled: true, armIdle: true }),
+      { action: "remove", reason: "archived arm", mode: "archive" },
+    ],
+    [
+      "an idle arm with an open PR",
+      survivor({ prState: "OPEN", beforeEnabled: true, armIdle: true }),
+      { action: "keep", reason: "open PR" },
+    ],
+    [
+      "an idle arm with a forge that could not answer",
+      survivor({ prState: "UNKNOWN", beforeEnabled: true, armIdle: true }),
+      { action: "defer", reason: "forge unknown" },
+    ],
+    [
       "dirty, idle, no PR",
       survivor({ clean: false, beforeEnabled: true, idleExceeded: true }),
       { action: "remove", reason: "archived idle", mode: "archive" },
@@ -423,6 +515,7 @@ describe("classifyArm", () => {
     clean: true,
     onRemote: false,
     mainState: "",
+    lock: undefined,
   }));
 
   test.each<{ path: string; arm: boolean }>([
@@ -447,6 +540,7 @@ describe("holdsWorktrees", () => {
     clean: true,
     onRemote: false,
     mainState: "",
+    lock: undefined,
   });
   const outer = tree("/r/.worktrees/climb");
   const inner = tree("/r/.worktrees/climb/tmp/arms/main");
@@ -787,6 +881,75 @@ describe("prune (black box)", () => {
     const result = prune(["--dry-run", "--before"]);
     expect(result.stdout).toContain("arm in use");
     expect(log("WT_REMOVE_LOG")).toBe("");
+  });
+
+  // An arm on a branch was judged as ordinary unlanded work, so it pinned the
+  // worktree holding it until the arm aged out a month later.
+  test("removes idle arms on branches, then the integrated worktree holding them", () => {
+    const outer = "/repo/.worktrees/outer";
+    const committed = daysAgo(9);
+    listing([
+      worktree({ branch: "main", main: true, current: true, path: "/repo" }),
+      worktree({ branch: "outer", path: outer, state: "integrated", committed }),
+      worktree({ branch: "arm-base", path: `${outer}/tmp/arm-base`, upstream: null, committed }),
+      worktree({ branch: "arm-new", path: `${outer}/tmp/arm-new`, upstream: null, committed }),
+    ]);
+    prStateIs("");
+    expect(prune(["--before"]).stdout).toBe("3 worktrees\n");
+    expect(log("WT_REMOVE_LOG").split("\n").filter(Boolean)).toEqual([
+      "remove remove --foreground arm-base",
+      "remove remove --foreground arm-new",
+      "remove remove --foreground --force --force-delete outer",
+    ]);
+  });
+
+  test("keeps an integrated worktree younger than the age floor", () => {
+    oldCommit();
+    const path = join(repo, ".worktrees", "feature-x");
+    git(["-C", repo, "worktree", "add", "-q", "-b", "feature-x", path]);
+    listing([
+      worktree({ branch: "main", main: true, current: true, path: repo }),
+      worktree({ branch: "feature-x", path, state: "integrated" }),
+    ]);
+    prStateIs("");
+    expect(prune(["--before"]).stdout).toBe("");
+    expect(log("WT_REMOVE_LOG")).toBe("");
+  });
+
+  // `wt remove` refuses a locked tree even with --force, and the prune dropped
+  // that refusal, so a locked worktree leaked while the dry run listed it as
+  // removed.
+  test("unlocks and removes a merged worktree whose lock went stale", () => {
+    lockedSurvivor(4);
+    expect(prune([]).stdout).toBe("1 worktree\n");
+    expect(log("WT_REMOVE_LOG")).toContain("feature-x");
+    expect(lockReason()).toBeUndefined();
+  });
+
+  test("a dry run leaves a stale lock in place", () => {
+    lockedSurvivor(4);
+    expect(prune(["--dry-run"]).stdout).toContain("1 worktree\n");
+    expect(lockReason()).toBe("nightly run");
+  });
+
+  test.each<{ name: string; days: number; cwds: (path: string) => string[] }>([
+    { name: "a process works inside it", days: 4, cwds: (path) => ["/", join(path, "src")] },
+    { name: "it was active within three days", days: 2, cwds: () => ["/"] },
+    { name: "lsof cannot answer", days: 4, cwds: () => [] },
+  ])("keeps a merged locked worktree while $name", ({ days, cwds }) => {
+    processesIn(cwds(lockedSurvivor(days)));
+    const result = prune(["--dry-run"]);
+    expect(result.stdout).toMatch(/feature-x +MERGED#42 +keep +locked/);
+    expect(prune([]).stdout).toBe("");
+    expect(log("WT_REMOVE_LOG")).toBe("");
+    expect(lockReason()).toBe("nightly run");
+  });
+
+  test("puts the lock back when the removal fails", () => {
+    lockedSurvivor(4);
+    expect(prune([], { WT_REMOVE_RC: "2" }).stdout).toBe("");
+    expect(log("WT_REMOVE_LOG")).toContain("feature-x");
+    expect(lockReason()).toBe("nightly run");
   });
 
   // A repo renamed after a worktree was added leaves the worktree's .git file

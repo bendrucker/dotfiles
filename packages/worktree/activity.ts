@@ -1,15 +1,20 @@
 // The tip commit is main's for a checkout with no commits of its own, and
-// uncommitted edits leave no commit, so three times are read.
+// uncommitted edits leave no commit, so three times are read. A lock adds a
+// fourth, since locking a finished tree asks for it to stay.
 
-import { lstatSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { capture, nowSeconds, worktreeAgeSecs } from "#worktree/state";
 import type { Worktree } from "#worktree/state";
 
+// How long a lock keeps a landed worktree after its last activity. The pruner
+// releases one after this, and the audit allows it one more nightly run.
+export const LOCK_IDLE = 3 * 86_400;
+
 // Seconds since the worktree's newest activity. Undefined when no time can be
 // read. A tree known to be clean skips `git status`, having no edits to date.
 export async function idleSecs(
-  worktree: Pick<Worktree, "path" | "timestamp"> & { clean?: boolean },
+  worktree: Pick<Worktree, "path" | "timestamp"> & { clean?: boolean; lock?: string },
 ): Promise<number | undefined> {
   const now = nowSeconds();
   const age = await worktreeAgeSecs(worktree.path);
@@ -17,12 +22,39 @@ export async function idleSecs(
     worktree.timestamp > 0 ? worktree.timestamp : undefined,
     age === undefined ? undefined : now - age,
     worktree.clean === true ? undefined : await newestChange(worktree.path),
+    worktree.lock === undefined ? undefined : await lockedSeconds(worktree.path),
   ].filter((time): time is number => time !== undefined);
 
   if (times.length === 0) {
     return undefined;
   }
   return Math.max(0, now - Math.max(...times));
+}
+
+// When the worktree was locked, undefined when it is not.
+export async function lockedSeconds(path: string): Promise<number | undefined> {
+  const gitdir = await capture(["git", "-C", path, "rev-parse", "--absolute-git-dir"]);
+  return gitdir === "" ? undefined : modifiedSeconds(join(gitdir, "locked"));
+}
+
+// Whether a process is working inside the tree, judged by its working directory.
+// Undefined when lsof cannot say, which no caller may read as empty.
+export async function occupied(path: string): Promise<boolean | undefined> {
+  const captured = await capture(["lsof", "-w", "-a", "-d", "cwd", "-F", "n"]);
+  if (captured === "") {
+    return undefined;
+  }
+  const root = resolved(path);
+  return captured.split("\n").some((line) => line === `n${root}` || line.startsWith(`n${root}/`));
+}
+
+// lsof reports real paths, and macOS reaches /var and /tmp through a link.
+function resolved(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
 }
 
 // Every untracked file is listed, since a directory's mtime misses edits to

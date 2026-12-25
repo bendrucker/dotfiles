@@ -232,7 +232,16 @@ export interface Worktree {
   clean: boolean;
   onRemote: boolean;
   mainState: string;
+  // The reason given to `git worktree lock`, empty when it gave none, and
+  // undefined when the tree is not locked.
+  lock: string | undefined;
 }
+
+// What `wt list` says when it has already resolved the work into the default
+// branch. "empty" is a clean worktree carrying no commits of its own. Its dirty
+// twin, "same_commit", is left out, but "integrated" says nothing about the
+// tree, so a caller also checks that it is clean.
+export const INTEGRATED = new Set(["empty", "integrated"]);
 
 // `wt list --format=json` schema 2.
 const Item = z.object({
@@ -243,6 +252,7 @@ const Item = z.object({
       path: z.string(),
       main: z.boolean(),
       current: z.boolean(),
+      locked: z.object({ reason: z.string().nullish() }).nullish(),
       changes: z
         .object({
           staged: z.boolean(),
@@ -304,6 +314,7 @@ function toWorktree(item: z.infer<typeof Item>): Worktree {
     // remote has every commit.
     onRemote: item.upstream?.ahead === 0,
     mainState: item.display?.state ?? "",
+    lock: item.worktree?.locked == null ? undefined : (item.worktree.locked.reason ?? ""),
   };
 }
 

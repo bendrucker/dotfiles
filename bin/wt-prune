@@ -15,7 +15,13 @@
 // The integration pass leaves worktrees younger than $WT_PRUNE_MIN_AGE alone,
 // since a worktree branched off main reads as integrated before any work lands
 // in it. The forge pass has no such guard and does not need one: a MERGED PR is
-// proof the work is done however new the checkout is.
+// proof the work is done however new the checkout is. It also takes an
+// integrated worktree that `wt step prune` skipped for being locked or for
+// holding another worktree.
+//
+// A locked worktree is kept while a process works inside it or until it has
+// been idle for 3 days. After that a lock on landed work counts as forgotten:
+// the tree is unlocked and removed, with uncommitted files archived first.
 //
 // Age pass (--before [DURATION], default 1mo): removes clean worktree
 // directories idle that long that aren't integrated anywhere, keeping the
@@ -24,7 +30,8 @@
 // refs/archive/wt/<branch>/<date>, tracked and untracked files but not ignored
 // ones, then removed. A detached checkout under another checkout's tmp/ (a
 // benchmark arm, a lockfile regen) is archived as arms/<dir> the same way once
-// idle for 3 days. Idle time is the newest of the
+// idle for 3 days. One on a branch with no open PR goes on the same clock and
+// keeps its branch. Idle time is the newest of the
 // tip commit, the worktree's creation, and its uncommitted edits.
 //
 // Interactive (-i / --interactive, standalone only): after the auto passes,
@@ -48,11 +55,11 @@ import { parseArgs } from "node:util";
 import { $ } from "bun";
 import { choose } from "#gum";
 import { writeAll } from "#pipe";
-import { idleSecs } from "#worktree/activity";
+import { idleSecs, LOCK_IDLE, occupied } from "#worktree/activity";
 import { archive, pruneArchives, RETENTION } from "#worktree/archive";
 import { pruneBranches } from "#worktree/branches";
 import { alignColumns } from "#worktree/table";
-import { capture, defaultBranch, holdsWorktrees, listWorktrees, minAge, parseDuration, prState, remoteHost, UNKNOWN } from "#worktree/state";
+import { capture, defaultBranch, holdsWorktrees, INTEGRATED, listWorktrees, minAge, parseDuration, prState, remoteHost, UNKNOWN, worktreeAgeSecs } from "#worktree/state";
 import type { Worktree } from "#worktree/state";
 import type { JsonObject } from "#json";
 
@@ -183,9 +190,58 @@ export interface SurvivorState {
   isCurrent: boolean;
   // Another surviving worktree is nested inside this one.
   holdsWorktrees: boolean;
+  // Clean, resolved into the default branch, and past the age floor.
+  integrated: boolean;
+  // Held keeps the tree. Stale means nothing has used it for LOCK_IDLE.
+  lock: "none" | "held" | "stale";
+  // A benchmark arm that has a branch, idle past ARM_IDLE.
+  armIdle: boolean;
   beforeEnabled: boolean;
   ageExceeded: boolean;
   idleExceeded: boolean;
+}
+
+// Undefined when nothing shows the work reached the default branch.
+function classifyLanded(state: SurvivorState): Decision | undefined {
+  // The lock asked for this tree to be kept, so releasing it must lose nothing.
+  if (state.lock === "stale" && state.prState === "MERGED" && !state.clean) {
+    return { action: "remove", reason: "merged, lock stale", mode: "archive" };
+  }
+
+  // Merged upstream: the work landed, so the leftovers are cruft even when
+  // dirty or ahead. A squash merge leaves local commits, so the forge state is
+  // the only proof it landed, and it outranks a dirty tree.
+  if (state.prState === "MERGED") {
+    return { action: "remove", reason: "merged", mode: "delete-branch" };
+  }
+
+  if (state.integrated) {
+    return { action: "remove", reason: "integrated", mode: "delete-branch" };
+  }
+  return undefined;
+}
+
+// Uncommitted work is archived, and the branch stays either way.
+function classifyBranchArm(clean: boolean): Decision {
+  return clean
+    ? { action: "remove", reason: "idle arm", mode: "keep-branch" }
+    : { action: "remove", reason: "archived arm", mode: "archive" };
+}
+
+// Preserved this run. Label why, for the dry-run reasons table.
+function classifyKept(state: SurvivorState): Decision {
+  if (state.prState === "OPEN") {
+    return { action: "keep", reason: "open PR" };
+  }
+  if (state.prState === UNKNOWN) {
+    return { action: "defer", reason: "forge unknown" };
+  }
+  if (state.prState === "CLOSED") {
+    return state.clean
+      ? { action: "keep", reason: "local-only" }
+      : { action: "keep", reason: "dirty & closed" };
+  }
+  return { action: "defer", reason: "local-only" };
 }
 
 // Decide a survivor's fate from its resolved state. Pure: it reads only its
@@ -210,11 +266,18 @@ export function classifySurvivor(state: SurvivorState): Decision {
     return { action: "keep", reason: "holds worktrees" };
   }
 
-  // Merged upstream: the work landed, so the leftovers are cruft even when
-  // dirty or ahead. A squash merge leaves local commits, so the forge state is
-  // the only proof it landed, and it outranks a dirty tree.
-  if (state.prState === "MERGED") {
-    return { action: "remove", reason: "merged", mode: "delete-branch" };
+  if (state.lock === "held") {
+    return { action: "keep", reason: "locked" };
+  }
+
+  const landed = classifyLanded(state);
+  if (landed !== undefined) {
+    return landed;
+  }
+
+  // Only landed work releases a lock.
+  if (state.lock === "stale") {
+    return { action: "keep", reason: "locked" };
   }
 
   // Closed without merging is weaker than merged, so guard it: remove only when
@@ -223,10 +286,15 @@ export function classifySurvivor(state: SurvivorState): Decision {
     return { action: "remove", reason: "closed, recoverable", mode: "delete-branch" };
   }
 
-  // Dirty, idle, and confirmed not under review: snapshot the uncommitted work
-  // into a ref, then drop the tree and keep the branch. A forge that could not
-  // answer is no confirmation, so it never reaches this.
+  // A forge that could not answer is no confirmation that the branch is not
+  // under review.
   const unreviewed = state.prState === "" || state.prState === "CLOSED";
+  if (state.beforeEnabled && state.armIdle && unreviewed) {
+    return classifyBranchArm(state.clean);
+  }
+
+  // Dirty, idle, and confirmed not under review: snapshot the uncommitted work
+  // into a ref, then drop the tree and keep the branch.
   if (state.beforeEnabled && !state.clean && state.idleExceeded && unreviewed) {
     return { action: "remove", reason: "archived idle", mode: "archive" };
   }
@@ -237,19 +305,7 @@ export function classifySurvivor(state: SurvivorState): Decision {
     return { action: "remove", reason: "aged out", mode: "keep-branch" };
   }
 
-  // Preserved this run. Label why, for the dry-run reasons table.
-  if (state.prState === "OPEN") {
-    return { action: "keep", reason: "open PR" };
-  }
-  if (state.prState === UNKNOWN) {
-    return { action: "defer", reason: "forge unknown" };
-  }
-  if (state.prState === "CLOSED") {
-    return state.clean
-      ? { action: "keep", reason: "local-only" }
-      : { action: "keep", reason: "dirty & closed" };
-  }
-  return { action: "defer", reason: "local-only" };
+  return classifyKept(state);
 }
 
 // A detached benchmark arm, judged on idle time alone since it has no branch or
@@ -436,8 +492,10 @@ async function forgePass(
     // proves it landed. This runs once per survivor, not once per PR ever.
     const pr = await prState(worktree.branch, host);
 
-    // Read only when the age pass is on, since it runs `git status` in the tree.
-    const idle = options.before === undefined ? undefined : await idleSecs(worktree);
+    // Read only when the age pass or a lock needs it, since it runs `git status`
+    // in the tree.
+    const idle =
+      options.before === undefined && worktree.lock === undefined ? undefined : await idleSecs(worktree);
 
     const decision = classifySurvivor({
       prState: pr?.state ?? "",
@@ -445,6 +503,9 @@ async function forgePass(
       clean: worktree.clean,
       isCurrent: worktree.isCurrent,
       holdsWorktrees: holdsWorktrees(worktree, worktrees, gone),
+      integrated: await isIntegrated(worktree, options.minAge),
+      lock: await lockState(worktree, idle),
+      armIdle: isArm(worktree.path, worktrees) && exceeds(idle, ARM_IDLE),
       // Interactive ignores the age pass and defers aged candidates to the
       // checklist instead of auto-removing them.
       beforeEnabled: options.before !== undefined && !options.interactive,
@@ -465,27 +526,13 @@ async function forgePass(
       continue;
     }
 
-    // Never offer the current worktree, which the classifier already kept.
-    if (!options.interactive || worktree.isCurrent) {
+    // Never offer the current worktree or a locked one, which the classifier
+    // already kept.
+    if (!options.interactive || worktree.isCurrent || worktree.lock !== undefined) {
       continue;
     }
 
-    const candidate: Candidate = {
-      handle: worktree.branch,
-      row: [
-        dir(worktree),
-        worktree.branch,
-        state,
-        worktree.onRemote ? "onremote" : "LOCAL-ONLY",
-        worktree.clean ? "clean" : "dirty",
-      ],
-      onRemote: worktree.onRemote,
-    };
-    if (worktree.onRemote) {
-      recoverable.push(candidate);
-    } else {
-      localOnly.push(candidate);
-    }
+    (worktree.onRemote ? recoverable : localOnly).push(candidateFor(worktree, state));
   }
 
   // Detached worktrees (agent-*/wf_*) have no branch and no PR, so apart from
@@ -509,6 +556,20 @@ async function forgePass(
 
   // Recoverable entries sort ahead of the ones with no remote copy.
   return [...recoverable, ...localOnly];
+}
+
+function candidateFor(worktree: Worktree, state: string): Candidate {
+  return {
+    handle: worktree.branch,
+    row: [
+      dir(worktree),
+      worktree.branch,
+      state,
+      worktree.onRemote ? "onremote" : "LOCAL-ONLY",
+      worktree.clean ? "clean" : "dirty",
+    ],
+    onRemote: worktree.onRemote,
+  };
 }
 
 // A nested worktree is decided before the one holding it, so a holder whose
@@ -539,6 +600,14 @@ function detached(worktrees: Worktree[]): Worktree[] {
   );
 }
 
+async function decideArm(worktree: Worktree, holds: boolean): Promise<Decision> {
+  if (holds) {
+    return { action: "keep", reason: "holds worktrees" };
+  }
+  // Nothing proves a detached checkout landed, so its lock is never released.
+  return worktree.lock === undefined ? classifyArm(await idleSecs(worktree)) : { action: "keep", reason: "locked" };
+}
+
 async function armPass(
   worktrees: Worktree[],
   options: Options,
@@ -547,9 +616,7 @@ async function armPass(
   gone: Set<string>,
 ): Promise<void> {
   for (const worktree of detached(worktrees).filter((entry) => isArm(entry.path, worktrees))) {
-    const decision: Decision = holdsWorktrees(worktree, worktrees, gone)
-      ? { action: "keep", reason: "holds worktrees" }
-      : classifyArm(await idleSecs(worktree));
+    const decision = await decideArm(worktree, holdsWorktrees(worktree, worktrees, gone));
     if (explaining) {
       report.reasons.push([dir(worktree), "detached", "-", decision.action, decision.reason]);
     }
@@ -557,6 +624,24 @@ async function armPass(
       gone.add(worktree.path);
     }
   }
+}
+
+// The audit's integration rule, for what `wt step prune` skipped. An age that
+// cannot be read passes, as it does there and in worktrunk.
+async function isIntegrated(worktree: Worktree, floor: string): Promise<boolean> {
+  if (!worktree.clean || !INTEGRATED.has(worktree.mainState)) {
+    return false;
+  }
+  const limit = parseDuration(floor);
+  return limit !== undefined && ((await worktreeAgeSecs(worktree.path)) ?? limit) >= limit;
+}
+
+// An idle time or a process list that cannot be read leaves the lock held.
+async function lockState(worktree: Worktree, idle: number | undefined): Promise<SurvivorState["lock"]> {
+  if (worktree.lock === undefined) {
+    return "none";
+  }
+  return exceeds(idle, LOCK_IDLE) && (await occupied(worktree.path)) === false ? "stale" : "held";
 }
 
 function exceeds(idle: number | undefined, limit: number | undefined): boolean {
@@ -578,9 +663,9 @@ async function act(mode: Mode, worktree: Worktree, handle: string, options: Opti
   let removed = options.dryRun;
   if (!removed && mode === "archive") {
     // No snapshot, no removal: the tree holds the only copy of its edits.
-    removed = (await archive(worktree.path, name)) !== undefined && (await remove(["--foreground", "--force", handle]));
+    removed = (await archive(worktree.path, name)) !== undefined && (await release(worktree, ["--foreground", "--force", handle]));
   } else if (!removed) {
-    removed = await remove(mode === "keep-branch" ? ["--foreground", handle] : ["--foreground", "--force", "--force-delete", handle]);
+    removed = await release(worktree, mode === "keep-branch" ? ["--foreground", handle] : ["--foreground", "--force", "--force-delete", handle]);
   }
 
   if (!removed) {
@@ -591,6 +676,22 @@ async function act(mode: Mode, worktree: Worktree, handle: string, options: Opti
     report.archived.push(name);
   }
   return true;
+}
+
+// `wt remove` refuses a locked tree even with --force. A removal that fails
+// puts the lock back.
+async function release(worktree: Worktree, args: string[]): Promise<boolean> {
+  if (worktree.lock === undefined) {
+    return await remove(args);
+  }
+  if (!(await silently(["git", "worktree", "unlock", worktree.path]))) {
+    return false;
+  }
+  if (await remove(args)) {
+    return true;
+  }
+  await silently(["git", "worktree", "lock", "--reason", worktree.lock, worktree.path]);
+  return false;
 }
 
 // Present the ambiguous remainder as a multi-select checklist and remove only

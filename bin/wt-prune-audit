@@ -36,16 +36,14 @@
 // A worktree holding the default branch is excluded outright, since no prune
 // pass can remove it. A merged worktree with another nested inside it is kept
 // by the pruner, and reported here so the pin does not go unseen.
+//
+// A lock holds the pruner off while someone works in the tree, so a locked
+// worktree is drift only once the pruner has had a run to release a stale lock.
 
 import { writeAll } from "#pipe";
-import { defaultBranch, holdsWorktrees, listWorktrees, minAge, parseDuration, prState, remoteHost, worktreeAgeSecs } from "#worktree/state";
+import { idleSecs, LOCK_IDLE, occupied } from "#worktree/activity";
+import { defaultBranch, holdsWorktrees, INTEGRATED, listWorktrees, minAge, parseDuration, prState, remoteHost, worktreeAgeSecs } from "#worktree/state";
 import type { Worktree } from "#worktree/state";
-
-// What `wt list` says when it has already resolved the work into the default
-// branch. "empty" is a clean worktree carrying no commits of its own. Its dirty
-// twin, "same_commit", is left out, but "integrated" says nothing about the
-// tree, so the rule also checks that it is clean.
-const INTEGRATED = new Set(["empty", "integrated"]);
 
 // One nightly run, added to the pruner's own age floor.
 const RUN_INTERVAL = 86_400;
@@ -115,6 +113,13 @@ function isCandidate(worktree: Worktree): boolean {
   );
 }
 
+// An idle time or a process list that cannot be read counts as released, so
+// neither hides drift.
+async function lockHeld(worktree: Worktree): Promise<boolean> {
+  const idle = await idleSecs(worktree);
+  return (idle !== undefined && idle < LOCK_IDLE + RUN_INTERVAL) || (await occupied(worktree.path)) === true;
+}
+
 export async function audit(): Promise<Outcome> {
   const grace = graceSeconds();
   // A misconfigured duration returns nonzero, which flags the repo as failed
@@ -149,6 +154,10 @@ export async function audit(): Promise<Outcome> {
       continue;
     }
 
+    if (worktree.lock !== undefined && (await lockHeld(worktree))) {
+      continue;
+    }
+
     const reason = await classify({
       mainState: worktree.mainState,
       clean: worktree.clean,
@@ -158,7 +167,8 @@ export async function audit(): Promise<Outcome> {
     });
     if (reason !== undefined) {
       const held = holdsWorktrees(worktree, worktrees) ? " (holds worktrees)" : "";
-      findings.push({ branch: worktree.branch, reason: `${reason}${held}`, path: worktree.path });
+      const locked = worktree.lock === undefined ? "" : " (locked)";
+      findings.push({ branch: worktree.branch, reason: `${reason}${held}${locked}`, path: worktree.path });
     }
   }
 

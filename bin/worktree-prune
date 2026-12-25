@@ -60,8 +60,10 @@ the same shape.
 
 Run the commands below. They open each leaked worktree, then re-run the two
 passes from its repo so you can see which one stopped matching. Common causes
-are \`wt step prune\` no longer detecting the integration and the forge lookup in
-\`bin/wt-prune\` returning nothing for the branch.`;
+are \`wt step prune\` no longer detecting the integration, the forge lookup in
+\`bin/wt-prune\` returning nothing for the branch, and a worktree nested inside
+that no pass removes. A tree marked "locked" is idle with nothing running in it,
+so the pruner should have released the lock.`;
 
 const SWEEP_FAILED_EXPLANATION = `
 The orphan sweep itself failed in one or more repos. A repo it could not reach
