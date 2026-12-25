@@ -60,7 +60,7 @@ export function gitlabState(state: unknown): string {
   return GITLAB_STATES[state] ?? state.toUpperCase();
 }
 
-// `glab mr list -F json` as the "<number>\t<state>\t<head>" rows the branch query
+// `glab mr list -F json` as the "<number>\t<state>" rows the branch query
 // yields, or undefined when the output is not a list of MRs.
 export function mrRows(text: string): string | undefined {
   let payload: unknown;
@@ -77,8 +77,7 @@ export function mrRows(text: string): string | undefined {
     if (!isJsonObject(mr) || typeof mr.iid !== "number") {
       continue;
     }
-    const head = typeof mr.sha === "string" ? `\t${mr.sha}` : "";
-    rows.push(`${mr.iid}\t${gitlabState(mr.state)}${head}\n`);
+    rows.push(`${mr.iid}\t${gitlabState(mr.state)}\n`);
   }
   return rows.join("");
 }

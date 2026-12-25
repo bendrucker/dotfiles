@@ -39,15 +39,8 @@ fi
 exit 0
 `;
 
-// Lists each path in $LSOF_CWDS as a process's working directory. An empty file
-// mimics an lsof that is absent or could not answer.
-const LSOF_STUB = `#!/usr/bin/env bash
-[ "$1" = "--stub-check" ] && { echo "lsof stub"; exit 0; }
-while read -r cwd; do printf 'p1\\nfcwd\\nn%s\\n' "$cwd"; done <"$LSOF_CWDS"
-`;
-
 const SCRIPT = join(import.meta.dir, "wt-prune-audit");
-const STUBBED = ["wt", "gh", "lsof"];
+const STUBBED = ["wt", "gh"];
 const environment = { PATH: process.env.PATH };
 
 let sandbox: string;
@@ -67,7 +60,6 @@ beforeEach(() => {
   mkdirSync(stubs);
   writeStub(join(stubs, "wt"), WT_STUB);
   writeStub(join(stubs, "gh"), GH_STUB);
-  writeStub(join(stubs, "lsof"), LSOF_STUB);
 
   process.env.PATH = `${stubs}:${environment.PATH}`;
   process.env.WT_LIST_JSON = join(sandbox, "list.json");
@@ -75,7 +67,6 @@ beforeEach(() => {
   process.env.WT_STEP_LOG = join(sandbox, "step.log");
   process.env.GH_LOG = join(sandbox, "gh.log");
   process.env.PR_STATE_FILE = join(sandbox, "pr_state");
-  process.env.LSOF_CWDS = join(sandbox, "cwds");
   delete process.env.WT_PRUNE_MIN_AGE;
   delete process.env.WT_PRUNE_DRIFT_GRACE;
 
@@ -83,7 +74,6 @@ beforeEach(() => {
     writeFileSync(process.env[logVar] as string, "");
   }
   writeFileSync(process.env.PR_STATE_FILE, "MERGED");
-  processesIn(["/"]);
 
   // A github origin, so the host resolution routes the forge lookup to gh. Its
   // own identity and signing setting, because a runner with no global gitconfig
@@ -107,7 +97,6 @@ afterEach(() => {
     "WT_STEP_LOG",
     "GH_LOG",
     "PR_STATE_FILE",
-    "LSOF_CWDS",
     "WT_PRUNE_MIN_AGE",
     "WT_PRUNE_DRIFT_GRACE",
   ]) {
@@ -115,10 +104,6 @@ afterEach(() => {
   }
   rmSync(sandbox, { recursive: true, force: true });
 });
-
-function processesIn(paths: string[]): void {
-  writeFileSync(process.env.LSOF_CWDS as string, paths.map((path) => `${path}\n`).join(""));
-}
 
 function writeStub(path: string, script: string): void {
   writeFileSync(path, script);
@@ -181,31 +166,20 @@ interface Row {
   state?: string;
   upstream?: { ahead: number; behind: number } | null;
   dirty?: boolean;
-  lock?: string;
-  committed?: string;
+  locked?: boolean;
 }
 
 // One `wt list --format=json` schema 2 item, clean unless it says otherwise. An
 // empty branch is a detached HEAD.
-function worktree({
-  branch,
-  path,
-  main = false,
-  current = false,
-  state,
-  upstream = { ahead: 0, behind: 0 },
-  dirty = false,
-  lock,
-  committed = "1970-01-01T00:16:40Z",
-}: Row) {
+function worktree({ branch, path, main = false, current = false, state, upstream = { ahead: 0, behind: 0 }, dirty = false, locked = false }: Row) {
   return {
     branch: branch === "" ? null : branch,
-    head: { committed_at: committed },
+    head: { committed_at: "1970-01-01T00:16:40Z" },
     worktree: {
       path,
       main,
       current,
-      ...(lock === undefined ? null : { locked: { reason: lock } }),
+      locked: locked ? { reason: null } : null,
       changes: { staged: false, modified: dirty, untracked: false, renamed: false, deleted: false },
     },
     ...(upstream === null ? null : { upstream: { remote: "origin", ...upstream } }),
@@ -249,6 +223,16 @@ describe("the executable", () => {
     const outcome = runAudit();
     expect(outcome.status).toBe(0);
     expect(outcome.stdout).toBe("feature-x\tmerged PR survived\t/repo/.worktrees/feature-x\n");
+  });
+
+  test.each<{ cwd: string; flagged: boolean }>([
+    { cwd: "/", flagged: true },
+    { cwd: "/repo/.worktrees/feature-x", flagged: false },
+  ])("flags a locked merged survivor with a process in $cwd: $flagged", ({ cwd, flagged }) => {
+    listing([worktree({ branch: "feature-x", path: "/repo/.worktrees/feature-x", state: "diverged", locked: true })]);
+    writeStub(join(sandbox, "stub", "lsof"), `#!/bin/sh\necho n${cwd}\n`);
+
+    expect(runAudit().stdout.includes("feature-x")).toBe(flagged);
   });
 
   // This fixture path does not exist, so the age is unresolvable. An unknown age
@@ -336,36 +320,6 @@ describe("the executable", () => {
       status: 0,
       stdout: `feature-x\tmerged PR survived (holds worktrees)\t${linked}\n`,
     });
-  });
-
-  // The pruner keeps a locked tree in use, so a lock is drift only once the
-  // pruner has had a run to release it.
-  test.each<{ name: string; days: number; cwds: string[]; stdout: string }>([
-    {
-      name: "reports one idle past the pruner's release",
-      days: 5,
-      cwds: ["/"],
-      stdout: "feature-x\tmerged PR survived (locked)\t/repo/.worktrees/feature-x\n",
-    },
-    {
-      name: "reports one when lsof cannot answer",
-      days: 5,
-      cwds: [],
-      stdout: "feature-x\tmerged PR survived (locked)\t/repo/.worktrees/feature-x\n",
-    },
-    { name: "leaves one a process works in", days: 5, cwds: ["/repo/.worktrees/feature-x"], stdout: "" },
-    { name: "leaves one the pruner may not have released yet", days: 3.5, cwds: ["/"], stdout: "" },
-  ])("of merged locked worktrees, $name", ({ days, cwds, stdout }) => {
-    processesIn(cwds);
-    listing([
-      worktree({
-        branch: "feature-x",
-        path: "/repo/.worktrees/feature-x",
-        lock: "",
-        committed: new Date(Date.now() - days * 86_400_000).toISOString(),
-      }),
-    ]);
-    expect(runAudit()).toMatchObject({ status: 0, stdout });
   });
 
   // `wt list` calls a dirty tree integrated when its commits landed, but `wt

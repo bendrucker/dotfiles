@@ -40,7 +40,7 @@ describe("gitlabState", () => {
 
 describe("mrRows", () => {
   test("renders each MR as a number and state row", () => {
-    expect(mrRows('[{"iid":5,"state":"merged","sha":"abc"},{"iid":6,"state":"opened"},{"id":1}]')).toBe("5\tMERGED\tabc\n6\tOPEN\n");
+    expect(mrRows('[{"iid":5,"state":"merged"},{"iid":6,"state":"opened"},{"id":1}]')).toBe("5\tMERGED\n6\tOPEN\n");
   });
 
   test.each(["not json", '{"iid":5}'])("reports %p as unreadable", (text) => {

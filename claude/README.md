@@ -62,21 +62,14 @@ The agent is dispatched detached and its id is logged. Monitoring and attach hap
 
 ### Pruning
 
-`claude-prune-agents` closes sessions that are finished. A completed background
-agent goes once every PR it produced has left the open state, or once an open PR
-holds all its work and it has been quiet for a day. An agent with no
-discoverable PR is reported but never removed.
+`claude-prune-agents` clears completed agents whose work has landed. An agent is
+removable when every PR it produced has left the open state. A single open PR
+keeps it, and an agent with no discoverable PR is reported but never removed.
 
-An interactive session idle in a worktree ends on the same terms, or after 3
-quiet days with no PR. Until its PR lands it stays while its worktree has
-uncommitted changes or a commit that exists nowhere else. One waiting on an
-answer is never touched.
-Claude Code has no command to end an interactive session, so it gets SIGTERM,
-which runs its `SessionEnd` hooks. `claude --resume` reopens either kind, from
-its worktree's path (`wt switch <branch>` recreates one).
-
-`claude rm` refuses every worktree a `WorktreeCreate` hook made, as Worktrunk's
-plugin does here, so `wt remove` takes a clean, pushed one first.
+An interactive session idle in a worktree for a day ends on the same terms, or
+while its PR is still open when everything in the worktree is pushed. One with no
+PR and nothing unpushed ends after 3 days. It gets SIGTERM, which runs its
+`SessionEnd` hooks, and `claude --resume` reopens it.
 
 PRs come from the branch the agent worked on and from the PR references in its
 own summary. The stale set is offered as a preselected checklist, so enter
@@ -97,7 +90,7 @@ The third-party marketplaces still come from GitHub, and Claude Code copies thei
 
 `session-index-refresh` runs every 4 hours from launchd and refreshes the session index from the clone, so the lake publish finds a current index. The `session-index-compact` agent runs the same script with `--compact` on Sundays at 4:30, which applies a `raw` rewrite an interactive refresh deferred and compacts the database. A failure of either files a to-do.
 
-`agent-prune` runs nightly from launchd at 3:45, ahead of the 4:00 worktree prune. It runs `claude-prune-agents --force`, which closes finished sessions as [described above](#pruning). The worktree prune can then usually remove their worktrees the same night, including one whose open PR holds all its work. A failure files a to-do.
+`agent-prune` runs nightly from launchd at 3:45, ahead of the 4:00 worktree prune. It runs `claude-prune-agents --force`, which closes finished sessions as [described above](#pruning). The worktree prune can then usually remove their worktrees the same night. A failure files a to-do.
 
 A hand run of `claude-sync`, say after pushing to the config repo, only installs the dependencies, refreshes every marketplace, and updates the plugins. The hook installs and both prunes run only with `--full`, which the launchd job passes. A failed marketplace refresh fails either run.
 

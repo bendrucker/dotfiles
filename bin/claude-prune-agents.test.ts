@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentPrs, classifyAgent, classifySession, formatAge, NO_PR_QUIET, parseAgentState, parseArguments, plural, PR_QUIET, prDisplay, run, summaryLine, summaryPrRefs } from "./claude-prune-agents";
-import type { Forge, Pr, Session } from "./claude-prune-agents";
+import { agentPrs, classifyAgent, classifySession, formatAge, parseAgentState, parseAgents, parseArguments, plural, prDisplay, run, splitWorktreePath, summaryLine, summaryPrRefs } from "./claude-prune-agents";
+import type { Candidate, Forge, Pr } from "./claude-prune-agents";
 import { columnize } from "#columns";
 
 const SCRIPT = join(import.meta.dir, "claude-prune-agents");
@@ -41,37 +41,63 @@ describe("classifyAgent", () => {
 });
 
 describe("classifySession", () => {
-  const saved = { path: "/w", clean: true, backedUp: true };
-  const session = (fields: Partial<Session>): Session => ({
-    kind: "interactive",
-    states: ["OPEN"],
-    quiet: PR_QUIET,
-    tree: saved,
-    ...fields,
+  test.each<{ name: string; states: string[]; quiet: number; saved: boolean; action: string }>([
+    { name: "a merged PR", states: ["MERGED"], quiet: 86_400, saved: false, action: "stale" },
+    { name: "a merged PR, used today", states: ["MERGED"], quiet: 86_399, saved: true, action: "keep" },
+    { name: "an open PR with all its work", states: ["OPEN"], quiet: 86_400, saved: true, action: "stale" },
+    { name: "an open PR without all its work", states: ["OPEN"], quiet: 86_400, saved: false, action: "keep" },
+    { name: "a failed lookup", states: ["ERROR"], quiet: 86_400, saved: true, action: "keep" },
+    { name: "no PR and nothing unpushed", states: [], quiet: 3 * 86_400, saved: true, action: "stale" },
+    { name: "no PR and nothing unpushed, sooner", states: [], quiet: 2 * 86_400, saved: true, action: "keep" },
+    { name: "no PR and unpushed work", states: [], quiet: 3 * 86_400, saved: false, action: "skip" },
+  ])("$name -> $action", ({ states, quiet, saved, action }) => {
+    expect(classifySession(states, quiet, saved).action).toBe(action);
+  });
+});
+
+describe("splitWorktreePath", () => {
+  test.each<{ path: string; root: string; branch: string; slug?: string }>([
+    { path: "/src/repo/.worktrees/feature-x", root: "/src/repo", branch: "feature-x" },
+    { path: "/src/repo/.claude/worktrees/feature-x", root: "/src/repo", branch: "feature-x" },
+    // Only the first component after the marker is the branch, so a branch name
+    // carrying a slash resolves to its first segment.
+    { path: "/src/repo/.worktrees/feat/sub", root: "/src/repo", branch: "feat" },
+    // Greedy: with nested markers the last one wins.
+    {
+      path: "/a/.worktrees/x/.claude/worktrees/y",
+      root: "/a/.worktrees/x",
+      branch: "y",
+    },
+    // Worktrunk's central layout names the repo in the path.
+    {
+      path: "/src/.worktrees/owner/repo/feature-x",
+      root: "/src",
+      branch: "feature-x",
+      slug: "owner/repo",
+    },
+    {
+      path: "/src/.worktrees/owner/repo/feature-x/",
+      root: "/src",
+      branch: "feature-x",
+      slug: "owner/repo",
+    },
+    // A GitLab project path nests subgroups, so the branch is the last component.
+    {
+      path: "/src/.worktrees/group/sub/repo/feature-x",
+      root: "/src",
+      branch: "feature-x",
+      slug: "group/sub/repo",
+    },
+  ])("$path splits into $root and $branch", ({ path, root, branch, slug }) => {
+    expect(splitWorktreePath(path)).toStrictEqual(slug ? { root, branch, slug } : { root, branch });
   });
 
-  test.each<{ name: string; fields: Partial<Session>; action: string; reason: string }>([
-    { name: "an open PR holding everything", fields: {}, action: "stale", reason: "open PR, pushed" },
-    { name: "a background agent's open PR", fields: { kind: "background" }, action: "stale", reason: "open PR, pushed" },
-    { name: "an open PR whose tree is gone", fields: { tree: undefined }, action: "stale", reason: "open PR, pushed" },
-    { name: "a merged PR with squashed commits", fields: { states: ["MERGED"], tree: { ...saved, backedUp: false } }, action: "stale", reason: "merged" },
-    { name: "no PR after three quiet days", fields: { states: [], quiet: NO_PR_QUIET }, action: "stale", reason: "nothing unpushed" },
-    { name: "no PR after one quiet day", fields: { states: [] }, action: "keep", reason: "recently active" },
-    { name: "a message within the day", fields: { quiet: PR_QUIET - 1 }, action: "keep", reason: "open PR, recently active" },
-    { name: "an unreadable transcript", fields: { quiet: undefined }, action: "keep", reason: "open PR, last message unknown" },
-    { name: "uncommitted changes", fields: { tree: { ...saved, clean: false } }, action: "keep", reason: "open PR, uncommitted changes" },
-    { name: "uncommitted changes on merged work", fields: { states: ["MERGED"], tree: { ...saved, clean: false } }, action: "stale", reason: "merged" },
-    { name: "unpushed commits", fields: { tree: { ...saved, backedUp: false } }, action: "keep", reason: "open PR, unpushed commits" },
-    { name: "unpushed commits and no PR", fields: { states: [], quiet: NO_PR_QUIET, tree: { ...saved, backedUp: false } }, action: "keep", reason: "unpushed commits" },
-    { name: "a failed lookup", fields: { states: ["ERROR"] }, action: "keep", reason: "PR lookup failed" },
-    { name: "a failed lookup beside an open PR", fields: { states: ["OPEN", "ERROR"] }, action: "keep", reason: "open PR" },
-    { name: "an unmodeled state", fields: { states: ["DRAFTED"] }, action: "keep", reason: "unknown PR state" },
-    // `claude rm` judges the tree itself, so landed agents go as they always did.
-    { name: "a landed agent just finished", fields: { kind: "background", states: ["MERGED"], quiet: 0 }, action: "stale", reason: "merged" },
-    { name: "an agent with no PR", fields: { kind: "background", states: [], quiet: NO_PR_QUIET }, action: "skip", reason: "no PRs" },
-  ])("$name -> $action", ({ fields, action, reason }) => {
-    expect(classifySession(session(fields))).toEqual({ action, reason });
-  });
+  test.each(["/src/repo", "", "/src/repo/.worktrees", "/src/repo/worktrees/feature-x"])(
+    "reports no worktree for %p",
+    (path) => {
+      expect(splitWorktreePath(path)).toBeUndefined();
+    },
+  );
 });
 
 describe("formatAge", () => {
@@ -222,36 +248,73 @@ describe("plural", () => {
 });
 
 describe("summaryLine", () => {
-  const none = { agents: 0, sessions: 0, kept: 0, skipped: 0, failed: 0 };
-
   test.each<{ name: string; line: string; expected: string }>([
     {
       name: "names only the count when nothing else happened",
-      line: summaryLine({ ...none, agents: 1 }, false),
+      line: summaryLine(1, "removed", 0, 0, 0),
       expected: "1 agent removed",
     },
     {
       name: "appends the notes in a fixed order",
-      line: summaryLine({ ...none, agents: 2, kept: 2, skipped: 1, failed: 3 }, true),
+      line: summaryLine(2, "removable", 2, 1, 3),
       expected: "2 agents removable (2 kept, 1 skipped: no PRs, 3 failed)",
     },
     {
       name: "omits a note whose count is zero",
-      line: summaryLine({ ...none, skipped: 1 }, false),
+      line: summaryLine(0, "removed", 0, 1, 0),
       expected: "0 agents removed (1 skipped: no PRs)",
-    },
-    {
-      name: "counts ended sessions apart from agents",
-      line: summaryLine({ ...none, agents: 1, sessions: 2 }, false),
-      expected: "1 agent removed, 2 sessions ended",
-    },
-    {
-      name: "says what a dry run would end",
-      line: summaryLine({ ...none, sessions: 1 }, true),
-      expected: "0 agents removable, 1 session to end",
     },
   ])("$name", ({ line, expected }) => {
     expect(line).toBe(expected);
+  });
+});
+
+describe("parseAgents", () => {
+  const done = { id: "a1", cwd: "/repo", kind: "background", state: "done", startedAt: 1000 };
+
+  test("keeps only completed background agents", () => {
+    const agents = parseAgents(
+      JSON.stringify([
+        done,
+        { ...done, id: "a2", state: "working" },
+        { ...done, id: "a3", state: "failed" },
+        { ...done, id: "a4", kind: "interactive" },
+        { ...done, id: "a5", state: "brand-new" },
+      ]),
+    );
+    expect(agents?.map((agent) => agent.id)).toEqual(["a1"]);
+  });
+
+  test("reads the fields the table and the scan need", () => {
+    expect(parseAgents(JSON.stringify([{ ...done, name: "an agent" }]))).toEqual([
+      { id: "a1", cwd: "/repo", started: 1000, name: "an agent" },
+    ] satisfies Candidate[]);
+  });
+
+  // zsh arithmetic read a missing timestamp as 0, which yields an epoch-sized
+  // age rather than an error, and a row is more useful than a dropped agent.
+  test.each<{ name: string; startedAt: unknown; expected: number }>([
+    { name: "a missing timestamp", startedAt: undefined, expected: 0 },
+    { name: "a null timestamp", startedAt: null, expected: 0 },
+    { name: "a non-numeric timestamp", startedAt: "soon", expected: 0 },
+    { name: "a stringified timestamp", startedAt: "1700000000000", expected: 1_700_000_000_000 },
+  ])("reads $name", ({ startedAt, expected }) => {
+    expect(parseAgents(JSON.stringify([{ ...done, startedAt }]))?.[0].started).toBe(expected);
+  });
+
+  test("drops an agent with no id rather than scanning an unnamed one", () => {
+    const nameless = JSON.stringify([{ ...done, id: "" }, { ...done, id: undefined }]);
+    expect(parseAgents(nameless)).toEqual([]);
+  });
+
+  test("defaults a missing name and cwd to empty", () => {
+    expect(parseAgents(JSON.stringify([{ id: "a1", kind: "background", state: "done" }]))).toEqual([
+      { id: "a1", cwd: "", started: 0, name: "" },
+    ]);
+  });
+
+  test.each(["not json", '{"agents":[]}', ""])("reports %p as unreadable", (text) => {
+    expect(parseAgents(text)).toBeUndefined();
   });
 });
 
@@ -357,9 +420,9 @@ describe("agentPrs", async () => {
   });
 
   test("resolves each row of the branch query", async () => {
-    const forge = forgeStub({ branchPrs: async () => ({ status: 0, stdout: "1\tMERGED\tabc\n2\tOPEN\n" }) });
+    const forge = forgeStub({ branchPrs: async () => ({ status: 0, stdout: "1\tMERGED\n2\tOPEN\n" }) });
     expect(await agentPrs(forge, "own/repo", "a-branch", "")).toEqual([
-      { number: "1", state: "MERGED", head: "abc" },
+      { number: "1", state: "MERGED" },
       { number: "2", state: "OPEN" },
     ]);
   });
@@ -444,7 +507,7 @@ case "$1 $2" in
   "pr list")
     case "$*" in
       *merged-branch*) printf '1\\tMERGED\\n' ;;
-      *open-branch*) printf '2\\tOPEN\\t%s\\n' "\${GH_HEAD:-}" ;;
+      *open-branch*) printf '2\\tOPEN\\n' ;;
       *flaky-branch*) exit 1 ;;
     esac
     ;;
@@ -724,60 +787,6 @@ describe("run --dry-run", () => {
   });
 });
 
-// A session idle in a real worktree on an open PR, last heard from two days ago.
-describe("run over an interactive session", () => {
-  let child: Bun.Subprocess;
-
-  beforeEach(() => {
-    const git = (...args: string[]) => {
-      const done = Bun.spawnSync({ cmd: ["git", "-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "commit.gpgsign=false", ...args], stderr: "ignore" });
-      return done.stdout.toString().trim();
-    };
-    // The session switched branches, so the directory no longer names the one it is on.
-    const tree = join(sandbox, "main", ".worktrees", "topic");
-    git("init", "-q", "-b", "main", join(sandbox, "main"));
-    git("-C", join(sandbox, "main"), "commit", "-q", "--allow-empty", "-m", "init");
-    git("-C", join(sandbox, "main"), "worktree", "add", "-q", "-b", "open-branch", tree);
-    process.env.GH_HEAD = git("-C", tree, "rev-parse", "HEAD");
-
-    child = Bun.spawn(["sleep", "30"]);
-    const message = { type: "assistant", timestamp: new Date(Date.now() - 2 * PR_QUIET * 1000).toISOString() };
-    const project = join(sandbox, ".claude", "projects", "-main");
-    mkdirSync(project, { recursive: true });
-    writeFileSync(join(project, "0f1e2d3c-4b5a.jsonl"), `${JSON.stringify(message)}\n`);
-    writeAgents([
-      { pid: child.pid, sessionId: "0f1e2d3c-4b5a", cwd: tree, kind: "interactive", startedAt: 1, name: "topic", status: "idle" },
-    ]);
-  });
-
-  afterEach(() => {
-    child.kill("SIGKILL");
-    delete process.env.GH_HEAD;
-  });
-
-  test("a dry run lists it and leaves it running", async () => {
-    const outcome = await run(["--dry-run"], false);
-
-    expect(outcome.stdout).toMatch(/0f1e2d3c +topic +\S+ +#2 open +end +open PR, pushed/);
-    expect(outcome.stdout).toContain("0 agents removable, 1 session to end");
-    expect(child.signalCode).toBeNull();
-  });
-
-  test("ends it once its PR holds the tip", async () => {
-    expect((await run(["--force"], false)).stdout).toBe("0 agents removed, 1 session ended\n");
-    await child.exited;
-    expect(child.signalCode).toBe("SIGTERM");
-    expect(removalLog()).toBe("");
-  });
-
-  test("keeps it when the PR lacks the tip", async () => {
-    process.env.GH_HEAD = "0".repeat(40);
-
-    expect((await run(["--force"], false)).stdout).toBe("0 agents removed (1 kept)\n");
-    expect(child.signalCode).toBeNull();
-  });
-});
-
 describe("run --force", () => {
   test("removes every stale agent and nothing else", async () => {
     const outcome = await run(["--force"], false);
@@ -789,6 +798,28 @@ describe("run --force", () => {
     expect(removalLog()).not.toContain("rm open0001");
     expect(removalLog()).not.toContain("rm lost0001");
     expect(removalLog()).not.toContain("rm flaky001");
+  });
+
+  // The branch comes from the path, since the worktree is not a real checkout.
+  test.each<{ name: string; hours: number; signal: string | null }>([
+    { name: "ends a session idle for a day", hours: 25, signal: "SIGTERM" },
+    { name: "leaves one used since", hours: 23, signal: null },
+  ])("$name in a merged worktree", async ({ hours, signal }) => {
+    const child = Bun.spawn(["sleep", "60"]);
+    const sessionId = "5e551011-0000";
+    const cwd = join(repo, ".worktrees", "merged-branch");
+    writeAgents([{ pid: child.pid, sessionId, cwd, kind: "interactive", startedAt: 1, name: "live", status: "idle" }]);
+    const sessions = join(sandbox, ".claude", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    const statusUpdatedAt = Date.now() - hours * 3_600_000;
+    writeFileSync(join(sessions, `${child.pid}.json`), JSON.stringify({ sessionId, status: "idle", statusUpdatedAt }));
+
+    const outcome = await run(["--force"], false);
+
+    expect(outcome.stdout).toContain(signal === null ? "0 agents removed (1 kept)" : "1 agent removed");
+    await Promise.race([child.exited, Bun.sleep(signal === null ? 100 : 5000)]);
+    expect(child.signalCode).toBe(signal as typeof child.signalCode);
+    child.kill();
   });
 
   test("prints no table", async () => {
@@ -806,7 +837,7 @@ describe("run --force", () => {
     expect(outcome.status).toBe(0);
     expect(outcome.stdout).toContain("0 agents removed (2 kept, 1 skipped: no PRs, 2 failed)");
     expect(gumLog()).toContain(
-      "log --level warn claude rm merged01 failed: rm noise on stderr",
+      "log --level warn claude rm merged01 failed, likely its worktree is still there",
     );
   });
 
@@ -819,7 +850,7 @@ describe("run --force", () => {
     const outcome = await run(["--force"], false);
 
     expect(outcome.status).toBe(0);
-    expect(outcome.stderr).toContain("claude rm merged01 failed: rm noise on stderr");
+    expect(outcome.stderr).toContain("claude rm merged01 failed, likely its worktree is still there");
     expect(outcome.stdout).toContain("2 failed");
   });
 });
@@ -992,7 +1023,7 @@ describe("run", () => {
 
     expect(outcome.status).toBe(0);
     expect(outcome.stdout).toContain("Usage: claude-prune-agents [-f|--force] [-n|--dry-run]");
-    expect(outcome.stdout).toContain("  -n, --dry-run  print the decision table, close nothing");
+    expect(outcome.stdout).toContain("  -n, --dry-run  print the decision table, remove nothing");
   });
 
   test("refuses an unknown option without scanning anything", async () => {

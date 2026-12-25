@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { must, sandbox } from "#harness";
-import { setEnv } from "#harness/env";
 import type { Sandbox } from "#harness";
-import { idleSecs, lockedSeconds, newestChange, occupied, statusPaths } from "./activity.ts";
+import { setEnv } from "#harness/env";
+import { idleSecs, newestChange, occupied, statusPaths } from "./activity.ts";
 import { nowSeconds } from "./state.ts";
 
 const DAY = 86_400;
@@ -93,31 +93,14 @@ describe("idleSecs", () => {
   });
 });
 
-describe("lockedSeconds", () => {
-  test("is when the worktree was locked, and undefined without a lock", async () => {
-    const tree = box.path("tree");
-    must(["git", "-C", repo, "worktree", "add", "-q", "-b", "topic", tree]);
-    expect(await lockedSeconds(tree)).toBeUndefined();
-    must(["git", "-C", repo, "worktree", "lock", tree]);
-    const locked = backdate(join(repo, ".git", "worktrees", "tree", "locked"), 5);
-    expect(await lockedSeconds(tree)).toBe(locked);
-  });
-});
-
 describe("occupied", () => {
-  test.each<{ name: string; cwd: () => string; expected: boolean }>([
-    { name: "a process at its root", cwd: () => realpathSync(repo), expected: true },
-    { name: "a process below its root", cwd: () => join(realpathSync(repo), "src"), expected: true },
-    { name: "a process in a sibling sharing its prefix", cwd: () => `${realpathSync(repo)}-two`, expected: false },
-  ])("with $name is $expected", async ({ cwd, expected }) => {
-    box.stub("lsof", `printf 'p1\nfcwd\nn%s\n' '${cwd()}'`);
+  test.each<{ name: string; lsof: () => string; expected: boolean }>([
+    { name: "a process below its root", lsof: () => `echo 'n${realpathSync(repo)}/src'`, expected: true },
+    { name: "a process in a sibling sharing its prefix", lsof: () => `echo 'n${realpathSync(repo)}-two'`, expected: false },
+    { name: "an lsof that cannot answer", lsof: () => "exit 1", expected: true },
+  ])("with $name is $expected", async ({ lsof, expected }) => {
+    box.stub("lsof", lsof());
     setEnv({ PATH: `${box.bin}:${process.env.PATH}` });
     expect(await occupied(repo)).toBe(expected);
-  });
-
-  test("is undefined when lsof prints nothing", async () => {
-    box.stub("lsof", "exit 1");
-    setEnv({ PATH: `${box.bin}:${process.env.PATH}` });
-    expect(await occupied(repo)).toBeUndefined();
   });
 });

@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 //
-// Nightly close of finished Claude sessions, run unattended from launchd. It is
-// scheduled ahead of the worktree prune, which can then usually remove the
-// worktrees those sessions left behind the same night.
+// Nightly removal of finished background Claude agents, run unattended from
+// launchd. It is scheduled ahead of the worktree prune, which can then usually
+// remove the worktrees those agents left behind the same night.
 
 import { join } from "node:path";
 import { $ } from "bun";
