@@ -19,6 +19,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { log } from "#gum";
 import { contains, linkTarget, missing } from "#migrations/migration";
+import { writeAll } from "#pipe";
 import type { Context, Migration, Platform } from "#migrations/migration";
 
 export const MIGRATIONS_DIR = "migrations";
@@ -268,6 +269,7 @@ async function migrate(options: RunOptions): Promise<number> {
       continue;
     }
 
+    relabel(`migrate:${entry.name}`);
     await log("info", `running migration ${entry.version} ${entry.name}`);
     try {
       await migration.up(context);
@@ -284,6 +286,15 @@ async function migrate(options: RunOptions): Promise<number> {
   }
 
   return 0;
+}
+
+// Under scripts/label, names the lines that follow after the migration printing
+// them rather than after the step that runs every migration.
+function relabel(name: string): void {
+  const mark = process.env.DOTFILES_LABEL_MARK;
+  if (mark) {
+    writeAll(2, `${mark}as ${name}\n`);
+  }
 }
 
 export function defaultHome(): string {

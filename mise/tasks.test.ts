@@ -42,7 +42,7 @@ describe("topic tasks", () => {
     expect(statSync(join(repoRoot, script)).mode & 0o100).toBe(0o100);
   });
 
-  // mise/install.sh is sourced by scripts/install ahead of every task.
+  // mise/install.sh is run by scripts/install ahead of every task.
   test.each(scripts.filter((script) => script !== "mise/install.sh"))("%s has a task that runs it", (script) => {
     const [topic, file] = script.split("/");
     const task = declared.get(`${topic}:${file?.replace(/\.sh$/, "")}`);

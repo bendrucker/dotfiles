@@ -10,25 +10,15 @@ set -e
 cd ..
 . scripts/shell/trace.sh
 
-trace_begin install-taps
-./scripts/install-taps
-trace_end
-
-trace_begin brew-taps-https
-./scripts/brew-taps-https
-trace_end
-
-trace_begin install-cask-variants
-./scripts/install-cask-variants
-trace_end
+step install-taps ./scripts/install-taps
+step brew-taps-https ./scripts/brew-taps-https
+step install-cask-variants ./scripts/install-cask-variants
 
 if ./scripts/brew-leave-self-updating; then
   export HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1
 fi
 
-trace_begin "brew bundle"
-brew bundle
-trace_end
+step "brew bundle" brew bundle --quiet
 """
 
 # `brew bundle` upgrades only the formulae a Brewfile declares, so a dependency

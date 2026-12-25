@@ -51,6 +51,18 @@ describe("distinctiveLine", () => {
     expect(distinctiveLine(`error: bad object\n${output}`)).toBe("error: bad object");
   });
 
+  test("skips a gum line that scripts/label named, as it does a bare one", () => {
+    const output = ["[brew bundle] Error: no bottle", "[migrate:remove-thing] WARN cannot remove ~/Applications/Thing.app"];
+    expect(distinctiveLine(output.join("\n"))).toBe("[brew bundle] Error: no bottle");
+  });
+
+  test.each<{ name: string; output: string[]; line: string }>([
+    { name: "a diagnosis", output: ["fatal: bad object", "[install] mise failed with exit 1: fatal: bad object"], line: "fatal: bad object" },
+    { name: "a last line that says nothing", output: ["linking", "[install] link failed with exit 1: linking"], line: "linking" },
+  ])("reads $name past the line scripts/install closes a failed run with", ({ output, line }) => {
+    expect(distinctiveLine(output.join("\n"))).toBe(line);
+  });
+
   test("still reads a line reporting a zero and a real failure", () => {
     expect(distinctiveLine("0 errors, 1 failure")).toBe("0 errors, 1 failure");
   });
@@ -130,6 +142,58 @@ describe("causeFingerprint", () => {
     const resolveHost = causeFingerprint("dotfiles-sync", `${resolve}\n`);
     const lockRef = causeFingerprint("dotfiles-sync", "error: cannot lock ref 'HEAD'\n");
     expect(resolveHost).not.toBe(lockRef);
+  });
+
+  // One failed run of scripts/install, as it printed before scripts/label
+  // named its lines and as it prints now.
+  test.each<{ name: string; before: string[]; after: string[] }>([
+    {
+      name: "brew bundle",
+      before: [
+        "Using git",
+        "Error: charles: It seems there is already an App at '/opt/homebrew/Caskroom/charles/5.2.3/Charles.app'.",
+        "Upgrading charles has failed!",
+        "Using zsh",
+        "`brew bundle` failed! 1 Brewfile dependency failed to install",
+        "mise ERROR sh exited with non-zero status: exit code 1",
+        "mise ERROR Run with --verbose or MISE_VERBOSE=1 for more information",
+      ],
+      after: [
+        "[brew bundle] Error: charles: It seems there is already an App at '/opt/homebrew/Caskroom/charles/5.2.3/Charles.app'.",
+        "[brew bundle] Upgrading charles has failed!",
+        "[brew bundle] `brew bundle` failed! 1 Brewfile dependency failed to install",
+        "[packages] mise ERROR sh exited with non-zero status: exit code 1",
+        "[packages] mise ERROR Run with --verbose or MISE_VERBOSE=1 for more information",
+        "[install] brew bundle failed with exit 1: Error: charles: It seems there is already an App at '/opt/homebrew/Caskroom/charles/5.2.3/Charles.app'.",
+      ],
+    },
+    {
+      name: "a topic installer",
+      before: ["[github:install] $ ./github/install.sh", "fatal: unable to access 'https://github.com/x'", "Finished in 1.20s", "[github:install] ERROR task failed"],
+      after: [
+        "[github:install] $ ./github/install.sh",
+        "[github:install] fatal: unable to access 'https://github.com/x'",
+        "[mise-bootstrap] Finished in 1.20s",
+        "[github:install] ERROR task failed",
+        "[install] github:install failed with exit 1: fatal: unable to access 'https://github.com/x'",
+      ],
+    },
+    {
+      name: "a step that names no failure",
+      before: ["install-symlinks: submodule bat/catppuccin is not checked out"],
+      after: [
+        "[install-symlinks] install-symlinks: submodule bat/catppuccin is not checked out",
+        "[install] install-symlinks failed with exit 1: install-symlinks: submodule bat/catppuccin is not checked out",
+      ],
+    },
+  ])("is the same for a failed $name once its lines are labelled", ({ before, after }) => {
+    expect(causeFingerprint("scripts/install", after.join("\n"))).toBe(causeFingerprint("scripts/install", before.join("\n")));
+  });
+
+  test("still separates the failed tasks of two topics", () => {
+    expect(causeFingerprint("scripts/install", "[github:install] ERROR task failed\n")).not.toBe(
+      causeFingerprint("scripts/install", "[terminal:install] ERROR task failed\n"),
+    );
   });
 
   test("separates two commands that fail with the same line", () => {

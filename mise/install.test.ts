@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot, run, sandbox, stubGum } from "#harness";
 import type { Sandbox } from "#harness";
@@ -27,6 +27,10 @@ beforeEach(() => {
     "mise",
     [
       'case "$1" in',
+      "  ls)",
+      '    [ -e "$FIXTURES/ls-fails" ] && exit 1',
+      '    [ -e "$FIXTURES/installed" ] || echo "public  1.0.0 (missing)"',
+      "    ;;",
       "  install)",
       '    git ls-remote --get-url https://github.com/acme/private >> "$FIXTURES/resolved"',
       '    n=$(cat "$FIXTURES/failures" 2>/dev/null || echo 0)',
@@ -64,6 +68,25 @@ describe("mise/install.sh", () => {
 
     expect(result.status).toBe(0);
     expect(resolved()).toEqual(["https://github.com/acme/private"]);
+  });
+
+  test("leaves mise install alone where no tool is missing", () => {
+    box.write("installed", "");
+
+    const result = install();
+
+    expect(result.status).toBe(0);
+    expect(existsSync(box.path("resolved"))).toBe(false);
+  });
+
+  test("installs when the check for missing tools fails", () => {
+    box.write("installed", "");
+    box.write("ls-fails", "");
+
+    const result = install();
+
+    expect(result.status).toBe(0);
+    expect(resolved()).toHaveLength(1);
   });
 
   test("retries a failed install once after a pause", () => {

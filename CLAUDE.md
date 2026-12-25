@@ -15,6 +15,15 @@ Personal dotfiles for macOS. Everything outside `macos/` must also work on Linux
 
 Every sync refuses a commit that is not signed by GitHub or by a key in `~/.config/git/allowed_signers`. Land changes through a merged PR, which GitHub signs.
 
+## Install Output
+
+`scripts/install` runs each step as `step <name> <command>`, from `scripts/shell/trace.sh`. That traces the step and pipes its output through `scripts/label`, which puts `[name]` in front of every line. A topic's install task gets `[topic:install]` the same way, with no code in the topic.
+
+- Add an installer step with `step`, and give it a program, never a shell function.
+- Draw a `gum` prompt on the terminal with `2>/dev/tty`, as `github/install.sh` does. An installer's stdout and stderr are pipes, while its stdin is still the terminal.
+- Drop a line that reports a no-op with the tool's own flag at the step, as `brew bundle --quiet` does for `Using`.
+- Keep `:` out of a step name. `packages/jobs/cause.ts` reads a label with one as a mise task's.
+
 ## Adding a Tool
 
 Put a tool that needs only a Brewfile line and a few aliases in an existing topic, in a file named for what it does, like `system/ls.zsh` or `system/networking.zsh`. Use `system/` when no topic fits. Give a tool its own directory only when it has config files to link, an installer, a `mise.toml`, or more shell config than one file holds.

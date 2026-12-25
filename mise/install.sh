@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Install mise tools and activate shims for subsequent installers.
+# Install mise tools.
 
 set -e
 
@@ -34,7 +34,10 @@ typeset -A repair_checked
 for file in */mise.toml */mise.*.toml(N); do
   mise trust "$file" --yes 2>/dev/null
   [[ $file == */mise.toml ]] && grep -q '^\[tools' "$file" || continue
-  (cd "${file:h}" && mise_fetch install)
+  (
+    cd "${file:h}"
+    missing=$(mise ls --current --missing --no-header 2>/dev/null) && [[ -z $missing ]] || mise_fetch install
+  )
   # mise finds an install's executables through the registry metadata built
   # into it, and an upgrade can move where that metadata looks. `mise install`
   # still counts the old install as present, so no shim is made for it.
@@ -45,6 +48,3 @@ for file in */mise.toml */mise.*.toml(N); do
       mise_fetch --cd "${file:h}" install --force "$tool@$version"
   done
 done
-
-# Activate mise shims so that installers can use any shell
-eval "$(mise activate --shims)"

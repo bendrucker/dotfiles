@@ -1,0 +1,146 @@
+#!/usr/bin/env zsh
+#
+# label <name> <command>…
+# label --task <command>…
+#
+# Run a command with each line of its output, both streams in the order
+# written, prefixed "[name] " on stdout, and exit with its status. The command
+# keeps stdin, so it can still prompt. --task takes the name from
+# $MISE_TASK_NAME, and runs the command as it is where mise set none.
+#
+# A line that already starts with a label passes through, so the innermost
+# label wins. A failure is appended to $DOTFILES_STEP_FAILURES, unless a
+# command inside this one already recorded its own.
+#
+# The command can rename its later lines by printing "${DOTFILES_LABEL_MARK}as
+# <name>" on a line of its own.
+
+emulate -R zsh
+setopt extended_glob no_multibyte
+zmodload zsh/system
+
+if [[ $1 == --task ]]; then
+  shift
+  [[ -n ${MISE_TASK_NAME-} ]] || exec "$@"
+  name=$MISE_TASK_NAME
+else
+  name=${1-}
+  shift 2>/dev/null
+fi
+if [[ -z $name || $# -eq 0 ]]; then
+  print -u2 "usage: label (<name> | --task) <command>…"
+  exit 2
+fi
+
+# RS never appears in command output by accident, and the pid keeps a nested
+# label from reading this one's marks.
+mark=$'\x1e'"label-$$ "
+
+# A prompt ends without a newline, and only a person at a terminal waits on it.
+prompts=0
+[[ -t 0 ]] && prompts=1
+
+pre= post=
+if [[ -t 1 && -z ${NO_COLOR-} ]]; then
+  pre=$'\e[36m' post=$'\e[0m'
+fi
+
+failures=${DOTFILES_STEP_FAILURES-}
+recorded=0
+[[ -f $failures ]] && recorded=${#${(f)"$(<$failures)"}}
+
+# An optional colour, [name], an optional reset, then a space or the end.
+labelled=$'^(\e\\[[0-9;]*m)*\\[[[:alpha:]][[:alnum:]_.:@ -]*\\](\e\\[[0-9;]*m)?( |$)'
+blames='(^|[^[:alnum:]])([Ee]rror|ERROR|[Ff]atal|FATAL)([: ]|$)'
+# mise closes every failure with its version and a hint, which name no cause.
+trailer='mise ERROR (Version:|Run with )'
+
+# After an answer typed at a prompt, whose newline only the terminal sees, the
+# next line prints as the rest of the prompt's, without a label.
+show() {
+  local line=$1 end=$2 text=$1
+  if (( open )); then
+    text=$partial$line
+  elif [[ $line =~ $labelled ]]; then
+    text=${line#*\] }
+    if [[ -n $pre && $line == \[* ]]; then
+      line="$pre${line%%\]*}]$post${line#*\]}"
+    fi
+  else
+    line="${pre}[$label]$post${line:+ $line}"
+  fi
+  print -rn -- "$line$end"
+  if [[ -z $end ]]; then
+    open=1 partial=$text
+    return
+  fi
+  open=0 partial=
+  if [[ -n $text && ! $text =~ $trailer ]]; then
+    last=$text
+    if [[ $text =~ $blames ]]; then
+      blamed=$text
+    elif [[ $text == (#i)*(failed|cannot|unable|denied|refused|not found|no such|timed out)* ]]; then
+      hinted=$text
+    fi
+  fi
+}
+
+line() {
+  local text=$1
+  if [[ $text != *$mark* ]]; then
+    show "$text" $'\n'
+    return
+  fi
+  local control=${text#*$mark}
+  text=${text%%$mark*}
+  [[ -n $text ]] || (( open )) && show "$text" $'\n'
+  case $control in
+    exit\ <->) st=${control#exit } ;;
+    as\ ?*) label=${control#as } ;;
+  esac
+}
+
+relabel() {
+  local buf= chunk read label=$name st= last= blamed= hinted= open=0 partial=
+  while [[ -z $st ]]; do
+    if (( prompts )) && [[ -n $buf ]]; then
+      sysread -t 0.1 chunk
+    else
+      sysread chunk
+    fi
+    read=$?
+    if (( read == 0 )); then
+      buf+=$chunk
+      while [[ -z $st && $buf == *$'\n'* ]]; do
+        line "${buf%%$'\n'*}"
+        buf=${buf#*$'\n'}
+      done
+    elif (( read == 4 )); then
+      # Timed out mid-line. Half a mark is held until the rest arrives.
+      if [[ $buf != *$'\x1e'* ]]; then
+        show "$buf" ''
+        buf=
+      fi
+    else
+      break
+    fi
+  done
+  # The pipe closed with no exit mark, so the command was killed.
+  if [[ -z $st ]]; then
+    [[ -n $buf ]] && line "$buf"
+    st=1
+  fi
+  (( st == 0 )) && return 0
+
+  if [[ -f $failures ]] && (( ${#${(f)"$(<$failures)"}} == recorded )); then
+    print -r -- "$label"$'\t'"$st"$'\t'"${blamed:-${hinted:-$last}}" >>$failures
+  fi
+  return $st
+}
+
+# A command that leaves a child holding the pipe would keep a reader waiting
+# for the end of it, so the status travels down the pipe as the last line.
+{
+  DOTFILES_LABEL_MARK=$mark "$@" 2>&1 && st=0 || st=$?
+  print -r -- "${mark}exit $st"
+} | relabel

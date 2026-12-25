@@ -32,7 +32,8 @@ flags+=(--volume ${root}:${root}:ro --volume $name:/home/dotfiles/.local/share/m
 docker run $flags $name zsh -ec '
   ln -s "$DOTFILES_SRC" ~/.dotfiles
   cd ~/.dotfiles
-  source mise/install.sh
+  mise/install.sh
+  eval "$(mise activate --shims)"
   scripts/install-symlinks
   if (( $# )); then exec "$@"; fi
   bun test ./mise/

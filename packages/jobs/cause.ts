@@ -18,6 +18,14 @@ const FINGERPRINT_LENGTH = 12;
 // carries, so a cause is built from the child's own lines instead.
 const GUM_LEVEL = /^(DEBU|INFO|WARN|ERRO|FATA)\b/;
 
+// The name scripts/label and mise put in front of a line, as in "[brew bundle] "
+// and "[claude:reload] ".
+const LABEL = /^\[([A-Za-z][\w.:@ -]*)\] /;
+
+// scripts/install closes a failed run by repeating its cause under this label,
+// and reading that copy as the cause would refile every standing failure.
+const SUMMARY = "install";
+
 // The words a tool reports failure with. Matched against the whole line because
 // the marker is as often at the front ("fatal: ...") as buried in it
 // ("... : Permission denied").
@@ -85,7 +93,7 @@ export function distinctiveLine(output: string): string {
   const lines = stripCsi(output)
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line !== "");
+    .filter((line) => line !== "" && LABEL.exec(line)?.[1] !== SUMMARY);
   if (lines.length === 0) {
     return "";
   }
@@ -95,13 +103,19 @@ export function distinctiveLine(output: string): string {
 }
 
 function diagnoses(line: string): boolean {
-  return !GUM_LEVEL.test(line) && DIAGNOSIS.test(line.replaceAll(ZERO_TALLY, ""));
+  return !GUM_LEVEL.test(line.replace(LABEL, "")) && DIAGNOSIS.test(line.replaceAll(ZERO_TALLY, ""));
 }
 
 // The identity of a failure: which command broke, and the one line saying how,
 // with what differs run to run taken out of it.
 export function causeFingerprint(command: string, output: string): string {
-  return digest(`${command}\n${normalizeVolatile(distinctiveLine(output))}`);
+  return digest(`${command}\n${normalizeVolatile(unlabelStep(distinctiveLine(output)))}`);
+}
+
+// Leaves a step's label out of the fingerprint, which the failures already
+// filed were taken without. A mise task's has a colon and was always printed.
+function unlabelStep(line: string): string {
+  return line.replace(LABEL, (label: string, name: string) => (name.includes(":") ? label : ""));
 }
 
 // For a report whose cause the caller already knows: a set of standing findings,
