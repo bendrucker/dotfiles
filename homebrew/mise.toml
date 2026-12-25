@@ -2,23 +2,37 @@
 # machine or from the nightly job. Homebrew cannot move a root-owned app aside
 # without sudo, and 3am has no terminal.
 #
-# scripts/install runs this from homebrew/. {{config_root}} is no help: once
-# conf.d also reaches this file, mise renders it as $HOME.
-[bootstrap.hooks]
-pre-packages = """
+# scripts/install runs this from homebrew/, where mise finds it before
+# install-symlinks has linked conf.d. {{config_root}} is no help: once conf.d
+# also reaches this file, mise renders it as $HOME. Not named *:install, which
+# the bootstrap task would run again. mise puts its tools ahead of Homebrew's on
+# a task's PATH, so the script takes the installer's back.
+[tasks."homebrew:bundle"]
+dir = "{{cwd}}/.."
+run = """
 set -e
-cd ..
+PATH=${DOTFILES_PATH:-$PATH}
 . scripts/shell/trace.sh
 
-step install-taps ./scripts/install-taps
-step brew-taps-https ./scripts/brew-taps-https
-step install-cask-variants ./scripts/install-cask-variants
+trace_begin install-taps
+./scripts/install-taps
+trace_end
+
+trace_begin brew-taps-https
+./scripts/brew-taps-https
+trace_end
+
+trace_begin install-cask-variants
+./scripts/install-cask-variants
+trace_end
 
 if ./scripts/brew-leave-self-updating; then
   export HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1
 fi
 
-step "brew bundle" brew bundle --quiet
+trace_begin "brew bundle"
+brew bundle --quiet
+trace_end
 """
 
 # `brew bundle` upgrades only the formulae a Brewfile declares, so a dependency

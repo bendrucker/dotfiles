@@ -95,7 +95,8 @@ done < <(gh extension list)
 
 (( $#undeclared == 0 )) && exit 0
 
-if [[ "$force" != true && ( -n "${NONINTERACTIVE-}" || ! -t 0 ) ]]; then
+# mise pipes a task's stdin and stderr, so the picker is drawn on /dev/tty.
+if [[ "$force" != true ]] && { [[ -n "${NONINTERACTIVE-}" ]] || ! (: </dev/tty) 2>/dev/null; }; then
   {
     echo "WARNING: undeclared gh extensions installed:"
     for repo in "${undeclared[@]}"; do

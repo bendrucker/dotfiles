@@ -2,10 +2,16 @@
 "~/.config/mise/miserc.toml" = "miserc.toml.tera"
 
 # Every topic installer, in name order, stopping at the first that fails.
-# mise/install.sh is run by scripts/install instead, ahead of the rest,
+# mise/install.sh is sourced by scripts/install instead, ahead of the rest,
 # so the tools it installs are on $PATH for each of them.
 [tasks.bootstrap]
 depends = ["*:install"]
+
+# scripts/install runs this from mise/, where mise finds it before conf.d is
+# linked, hence {{cwd}}, as in homebrew/mise.toml.
+[tasks.migrate]
+run = "./bin/dotfiles-migrate"
+dir = "{{cwd}}/.."
 
 # Deletes tool versions no tracked config selects, after forgetting configs
 # whose files are gone, such as a removed worktree's. A tool dropped from a

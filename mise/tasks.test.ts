@@ -42,7 +42,7 @@ describe("topic tasks", () => {
     expect(statSync(join(repoRoot, script)).mode & 0o100).toBe(0o100);
   });
 
-  // mise/install.sh is run by scripts/install ahead of every task.
+  // mise/install.sh is sourced by scripts/install ahead of every task.
   test.each(scripts.filter((script) => script !== "mise/install.sh"))("%s has a task that runs it", (script) => {
     const [topic, file] = script.split("/");
     const task = declared.get(`${topic}:${file?.replace(/\.sh$/, "")}`);
@@ -62,8 +62,11 @@ describe("topic tasks", () => {
     return command?.startsWith("./") ? [[name, command, task] as const] : [];
   });
 
-  test.each(local)("%s runs %s, an executable in the repo", (_, command, task) => {
-    expect(task).toMatchObject({ dir: "{{config_root}}/.." });
+  // scripts/install runs these from a topic directory before conf.d is linked.
+  const beforeLinks = new Set(["migrate"]);
+
+  test.each(local)("%s runs %s, an executable in the repo", (name, command, task) => {
+    expect(task).toMatchObject({ dir: beforeLinks.has(name) ? "{{cwd}}/.." : "{{config_root}}/.." });
     expect(statSync(join(repoRoot, command)).mode & 0o100).toBe(0o100);
   });
 });

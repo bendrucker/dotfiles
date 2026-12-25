@@ -66,7 +66,8 @@ claude_link() {
 
 # Links managed/settings.json, the settings every platform shares, into the
 # managed-settings drop-in directory. On macOS that directory is root-owned, so
-# the link takes sudo once, from a terminal, and the nightly run skips it.
+# the link takes sudo once, from a terminal, and the nightly run skips it. The
+# terminal is /dev/tty, where sudo prompts, since mise pipes a task's stdin.
 install_claude_managed() {
   link_claude_managed 50-dotfiles.json "$CLAUDE_REPO_HOME/managed/settings.json"
 }
@@ -110,7 +111,7 @@ link_claude_managed() {
 
   local sudo=""
   mkdir -p "$dir" 2>/dev/null && [[ -w "$dir" ]] || sudo=sudo
-  if [[ -n "$sudo" && ( -n "${NONINTERACTIVE-}" || ! -t 0 ) ]]; then
+  if [[ -n "$sudo" ]] && { [[ -n "${NONINTERACTIVE-}" ]] || ! (: </dev/tty) 2>/dev/null; }; then
     echo "Skipped linking $dir/$name, which needs sudo. Run claude/install.sh from a terminal." >&2
     return 0
   fi

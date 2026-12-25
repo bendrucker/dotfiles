@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, run as spawn, sandbox, stubGum } from "#harness";
+import { run as spawn, sandbox, stubGum } from "#harness";
 import type { Sandbox } from "#harness";
 
 const SCRIPT = join(import.meta.dir, "dotfiles-migrate");
-const LABEL = join(repoRoot, "scripts", "label");
 
 let box: Sandbox;
 let home: string;
@@ -49,8 +48,8 @@ function markInstalled(): void {
 
 // Every directory the script reads comes from the environment, so nothing here
 // reaches the real machine's XDG paths.
-function migrate(tree = root, under: string[] = []) {
-  return spawn([...under, process.execPath, SCRIPT, tree], {
+function migrate(tree = root) {
+  return spawn([process.execPath, SCRIPT, tree], {
     path: [box.bin],
     env: {
       HOME: home,
@@ -74,21 +73,6 @@ function ran(): string[] {
 }
 
 describe("dotfiles-migrate", () => {
-  test("under scripts/label, names each migration's lines after the migration", () => {
-    markInstalled();
-    migration("202601010001-remove-first", 'console.log("uninstalling first");');
-    migration("202601010002-remove-second", 'console.error("uninstalling second");');
-
-    const result = migrate(root, ["zsh", "-f", LABEL, "dotfiles-migrate"]);
-    expect(result.stdout).toMatchInlineSnapshot(`
-      "[migrate:remove-first] running migration 202601010001 remove-first
-      [migrate:remove-first] uninstalling first
-      [migrate:remove-second] running migration 202601010002 remove-second
-      [migrate:remove-second] uninstalling second
-      "
-    `);
-  });
-
   test("a fresh machine stamps the latest version and runs nothing", () => {
     migration("202601010001-first");
 

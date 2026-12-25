@@ -22,7 +22,7 @@ function packages(env: Record<string, string>, confd = false): string[] {
   if (confd) {
     symlinkSync(repoRoot, join(box.mkdir("home", ".config", "mise"), "conf.d"));
   }
-  must(["sh", "-c", "mise trust --yes --quiet mise.toml && mise bootstrap --only packages --yes </dev/null"], {
+  must(["sh", "-c", "mise trust --yes --quiet mise.toml && mise run --skip-tools homebrew:bundle </dev/null"], {
     cwd: join(repoRoot, "homebrew"),
     path: [box.bin],
     env: {
@@ -42,7 +42,7 @@ function packages(env: Record<string, string>, confd = false): string[] {
   return box.read("brew.log").trim().split("\n");
 }
 
-describe("pre-packages hook", () => {
+describe("homebrew:bundle", () => {
   // A second install finds the same file through conf.d as well.
   test.each([
     { name: "before conf.d is linked", confd: false },

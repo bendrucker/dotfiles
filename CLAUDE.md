@@ -17,12 +17,9 @@ Every sync refuses a commit that is not signed by GitHub or by a key in `~/.conf
 
 ## Install Output
 
-`scripts/install` runs each step as `step <name> <command>`, from `scripts/shell/trace.sh`. That traces the step and pipes its output through `scripts/label`, which puts `[name]` in front of every line. A topic's install task gets `[topic:install]` the same way, with no code in the topic.
+`scripts/install` exports `MISE_TASK_OUTPUT=keep-order`, so mise puts `[task]` in front of every line a task prints. `MISE_TASK_OUTPUT=summary scripts/install` prints one line per task that passed instead.
 
-- Add an installer step with `step`, and give it a program, never a shell function.
-- Draw a `gum` prompt on the terminal with `2>/dev/tty`, as `github/install.sh` does. An installer's stdout and stderr are pipes, while its stdin is still the terminal.
-- Drop a line that reports a no-op with the tool's own flag at the step, as `brew bundle --quiet` does for `Using`.
-- Keep `:` out of a step name. `packages/jobs/cause.ts` reads a label with one as a mise task's.
+mise pipes a task's stdin and output. An installer prompts on `/dev/tty` and skips the prompt when that does not open, as `github/install.sh` does.
 
 ## Adding a Tool
 

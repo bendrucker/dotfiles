@@ -13,31 +13,21 @@ if [[ -z "${NONINTERACTIVE-}" ]] && [[ ! -t 0 ]]; then
   export NONINTERACTIVE=1
 fi
 
-# The innermost label around a failure records it here, and a run that stops
-# ends on the last record: the step that failed and the line that said why.
-export DOTFILES_STEP_FAILURES=$(mktemp)
-TRAPZERR() {
-  # A failing subshell runs this before the shell that started it does.
-  [[ -e $DOTFILES_STEP_FAILURES ]] || return 0
-  local name code cause
-  IFS=$'\t' read -r name code cause <<<"$(tail -n 1 $DOTFILES_STEP_FAILURES)"
-  if [[ -n $name ]]; then
-    print -u2 -r -- "[install] $name failed with exit $code: $cause"
-  fi
-  rm -f $DOTFILES_STEP_FAILURES
-}
+# mise labels each task's lines with its name. MISE_TASK_OUTPUT=summary prints
+# one line per task that passed instead.
+export MISE_TASK_OUTPUT=${MISE_TASK_OUTPUT:-keep-order}
 
-# brew bundle, from the pre-packages hook in homebrew/mise.toml. Run from the
-# topic so mise finds the hook before install-symlinks has linked conf.d.
-(cd homebrew && mise trust --yes --quiet mise.toml && zsh -f ../scripts/label packages mise bootstrap --only packages --yes)
+# brew bundle. Run from the topic so mise finds the task before install-symlinks
+# has linked conf.d, and without installing tools, which mise/install.sh does
+# over HTTPS.
+(cd homebrew && mise trust --yes --quiet mise.toml && DOTFILES_PATH=$PATH mise run --skip-tools homebrew:bundle)
 
 # Expose brew configuration to installers
 eval "$(brew shellenv)"
 
-step mise ./mise/install.sh
-
-# Activate mise shims so that installers can use any shell
-eval "$(mise activate --shims)"
+trace_begin mise
+source mise/install.sh
+trace_end
 
 # One-time cleanups older machines have left to do, which convergence cannot
 # express: it describes the state every machine should be in, and a machine
@@ -47,31 +37,35 @@ eval "$(mise activate --shims)"
 # for a link has to run before the links are laid. A failure is a warning: the
 # convergence around it has succeeded, and a cleanup that could not finish
 # tonight is retried tomorrow.
-step dotfiles-migrate ./bin/dotfiles-migrate || gum log --level warn "some migrations did not finish"
+trace_begin dotfiles-migrate
+(cd mise && mise run migrate) || gum log --level warn "some migrations did not finish"
+trace_end
 
-step install-symlinks ./scripts/install-symlinks
+trace_begin install-symlinks
+./scripts/install-symlinks
+trace_end
 
 # The rest of the mise config: macOS defaults, LaunchAgents, then the bootstrap
 # task, which runs each topic's install task. Packages, links, and tools ran
 # above, ahead of the migrations that depend on them. One job keeps the
-# installers in name order, and raw hands them the terminal, which
-# github/install.sh prompts on. Raw also leaves their output unprefixed, so the
-# shell mise runs each task in is scripts/label, which names the lines after the
-# task. A repo with local changes is skipped rather than failing the run, since
-# ~/.claude-repo routinely carries some.
-step mise-bootstrap env MISE_JOBS=1 MISE_RAW=1 \
-  MISE_UNIX_DEFAULT_INLINE_SHELL_ARGS="zsh -f $PWD/scripts/label --task sh -o errexit -c" \
-  mise bootstrap --yes --skip-dirty --skip packages,dotfiles,tools
+# installers in name order. Their output is piped, so one that prompts does it
+# on /dev/tty. A repo with local changes is skipped rather than failing the run,
+# since ~/.claude-repo routinely carries some.
+trace_begin mise-bootstrap
+MISE_JOBS=1 mise bootstrap --yes --skip-dirty --skip packages,dotfiles,tools
+trace_end
 
 # Reconcile theme-managed configs to the active flavor. Runs after every
 # installer so each config exists; failures here shouldn't abort an otherwise
 # successful install.
-step theme-sync mise run theme:sync || gum log --level warn "theme-sync had issues"
+trace_begin theme-sync
+mise run theme:sync || gum log --level warn "theme-sync had issues"
+trace_end
 
 # Hand the new config to whatever is already running with the old one, after
 # theme-sync has settled the flavor those configs carry. Reloads are in place
 # and never restart anything, so this is safe from the nightly job. A failure
 # here shouldn't abort an otherwise successful install.
-step dotfiles-reload ./bin/dotfiles-reload || gum log --level warn "some config reloads had issues"
-
-rm -f $DOTFILES_STEP_FAILURES
+trace_begin dotfiles-reload
+./bin/dotfiles-reload || gum log --level warn "some config reloads had issues"
+trace_end

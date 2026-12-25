@@ -2,8 +2,6 @@
 # Span markers for the bootstrap path, read by scripts/trace-report. Inert
 # unless DOTFILES_TRACE_DIR is set. POSIX: it is sourced before bun exists.
 # trace_begin <name> and trace_end bracket a step, keeping $?.
-# step <name> <command>… is both around one command, run from
-# the repo root with its output labelled by scripts/label.
 
 # Fractions are padded or cut to nine digits: zsh prints ten, bash six.
 trace_now() {
@@ -24,18 +22,6 @@ trace_mark() {
 
 trace_begin() { [ -n "${DOTFILES_TRACE_DIR-}" ] && trace_mark B 0 "$1"; return 0; }
 trace_end() { _trace_s=$?; [ -n "${DOTFILES_TRACE_DIR-}" ] && trace_mark E "$_trace_s" ""; return "$_trace_s"; }
-
-# The status is caught rather than left to set -e, which would quit inside the
-# function, where zsh runs no EXIT trap and the span would never close. That
-# turns set -e off inside the command, so it has to be a program, not a function.
-step() {
-  [ -n "${DOTFILES_STEP_FAILURES-}" ] && : >"$DOTFILES_STEP_FAILURES"
-  trace_begin "$1"
-  _step_s=0
-  zsh -f scripts/label "$@" || _step_s=$?
-  [ -n "${DOTFILES_TRACE_DIR-}" ] && trace_mark E "$_step_s" ""
-  return "$_step_s"
-}
 
 # A failure under set -e skips every trace_end, so an EXIT trap records the
 # exit status as an X line.
