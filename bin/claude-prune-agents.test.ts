@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentPrs, classifyAgent, formatAge, parseAgentState, parseAgents, parseArguments, plural, prDisplay, run, splitWorktreePath, summaryLine, summaryPrRefs } from "./claude-prune-agents";
+import { agentPrs, classifyAgent, classifySession, formatAge, parseAgentState, parseAgents, parseArguments, plural, prDisplay, run, splitWorktreePath, summaryLine, summaryPrRefs } from "./claude-prune-agents";
 import type { Candidate, Forge, Pr } from "./claude-prune-agents";
 import { columnize } from "#columns";
 
@@ -37,6 +37,21 @@ describe("classifyAgent", () => {
   // list, so a state carrying a space around a keyword matched it.
   test("matches a state as a whole value, not as a substring", () => {
     expect(classifyAgent(["NOT OPEN YET"])).toEqual({ action: "keep", reason: "unknown PR state" });
+  });
+});
+
+describe("classifySession", () => {
+  test.each<{ name: string; states: string[]; quiet: number; saved: boolean; action: string }>([
+    { name: "a merged PR", states: ["MERGED"], quiet: 86_400, saved: false, action: "stale" },
+    { name: "a merged PR, used today", states: ["MERGED"], quiet: 86_399, saved: true, action: "keep" },
+    { name: "an open PR with all its work", states: ["OPEN"], quiet: 86_400, saved: true, action: "stale" },
+    { name: "an open PR without all its work", states: ["OPEN"], quiet: 86_400, saved: false, action: "keep" },
+    { name: "a failed lookup", states: ["ERROR"], quiet: 86_400, saved: true, action: "keep" },
+    { name: "no PR and nothing unpushed", states: [], quiet: 3 * 86_400, saved: true, action: "stale" },
+    { name: "no PR and nothing unpushed, sooner", states: [], quiet: 2 * 86_400, saved: true, action: "keep" },
+    { name: "no PR and unpushed work", states: [], quiet: 3 * 86_400, saved: false, action: "skip" },
+  ])("$name -> $action", ({ states, quiet, saved, action }) => {
+    expect(classifySession(states, quiet, saved).action).toBe(action);
   });
 });
 
@@ -785,6 +800,28 @@ describe("run --force", () => {
     expect(removalLog()).not.toContain("rm flaky001");
   });
 
+  // The branch comes from the path, since the worktree is not a real checkout.
+  test.each<{ name: string; hours: number; signal: string | null }>([
+    { name: "ends a session idle for a day", hours: 25, signal: "SIGTERM" },
+    { name: "leaves one used since", hours: 23, signal: null },
+  ])("$name in a merged worktree", async ({ hours, signal }) => {
+    const child = Bun.spawn(["sleep", "60"]);
+    const sessionId = "5e551011-0000";
+    const cwd = join(repo, ".worktrees", "merged-branch");
+    writeAgents([{ pid: child.pid, sessionId, cwd, kind: "interactive", startedAt: 1, name: "live", status: "idle" }]);
+    const sessions = join(sandbox, ".claude", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    const statusUpdatedAt = Date.now() - hours * 3_600_000;
+    writeFileSync(join(sessions, `${child.pid}.json`), JSON.stringify({ sessionId, status: "idle", statusUpdatedAt }));
+
+    const outcome = await run(["--force"], false);
+
+    expect(outcome.stdout).toContain(signal === null ? "0 agents removed (1 kept)" : "1 agent removed");
+    await Promise.race([child.exited, Bun.sleep(signal === null ? 100 : 5000)]);
+    expect(child.signalCode).toBe(signal as typeof child.signalCode);
+    child.kill();
+  });
+
   test("prints no table", async () => {
     expect((await run(["--force"], false)).stdout).not.toContain("DECISION");
   });
@@ -800,7 +837,7 @@ describe("run --force", () => {
     expect(outcome.status).toBe(0);
     expect(outcome.stdout).toContain("0 agents removed (2 kept, 1 skipped: no PRs, 2 failed)");
     expect(gumLog()).toContain(
-      "log --level warn claude rm merged01 failed, likely unpushed commits",
+      "log --level warn claude rm merged01 failed, likely its worktree is still there",
     );
   });
 
@@ -813,7 +850,7 @@ describe("run --force", () => {
     const outcome = await run(["--force"], false);
 
     expect(outcome.status).toBe(0);
-    expect(outcome.stderr).toContain("claude rm merged01 failed, likely unpushed commits");
+    expect(outcome.stderr).toContain("claude rm merged01 failed, likely its worktree is still there");
     expect(outcome.stdout).toContain("2 failed");
   });
 });

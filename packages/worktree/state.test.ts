@@ -48,7 +48,7 @@ describe("readWorktrees", () => {
         {
           branch: "feature",
           head: { committed_at: "1970-01-01T00:16:40Z" },
-          worktree: { path: "/repo.feature", main: false, current: true, changes: clean },
+          worktree: { path: "/repo.feature", main: false, current: true, locked: { reason: null }, changes: clean },
           upstream: { remote: "origin", branch: "feature", ahead: 0, behind: 2 },
           display: { state: "diverged" },
         },
@@ -63,6 +63,7 @@ describe("readWorktrees", () => {
       timestamp: 1000,
       clean: true,
       onRemote: true,
+      locked: true,
       mainState: "diverged",
     });
   });
@@ -71,7 +72,7 @@ describe("readWorktrees", () => {
     const [row] = readWorktrees(
       envelope([{ branch: null, head: null, worktree: { path: "/wt", main: false, current: false, changes: null } }]),
     );
-    expect(row).toMatchObject({ branch: "", timestamp: 0, clean: false, onRemote: false, mainState: "" });
+    expect(row).toMatchObject({ branch: "", timestamp: 0, clean: false, onRemote: false, locked: false, mainState: "" });
   });
 
   test.each<{ name: string; conflicted: boolean | null | undefined; expected: boolean }>([

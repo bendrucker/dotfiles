@@ -38,6 +38,7 @@
 // by the pruner, and reported here so the pin does not go unseen.
 
 import { writeAll } from "#pipe";
+import { occupied } from "#worktree/activity";
 import { defaultBranch, holdsWorktrees, listWorktrees, minAge, parseDuration, prState, remoteHost, worktreeAgeSecs } from "#worktree/state";
 import type { Worktree } from "#worktree/state";
 
@@ -146,6 +147,11 @@ export async function audit(): Promise<Outcome> {
     // branch is the integration target. Nothing the pruner does can clear it,
     // so reporting it files the same to-do every night forever.
     if (defaultName !== "" && worktree.branch === defaultName) {
+      continue;
+    }
+
+    // The pruner releases a lock once no process is inside.
+    if (worktree.locked && (await occupied(worktree.path))) {
       continue;
     }
 

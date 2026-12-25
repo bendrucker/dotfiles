@@ -13,24 +13,30 @@
 // survives the worktree directory being deleted) and the PR references in the
 // agent's own summary text. Removal is `claude rm`, which owns the worktree and
 // refuses when there are unpushed commits.
+//
+// An interactive session idle in a worktree is closed on the same terms, or when
+// everything in the tree is pushed. It has no removal command, so it gets
+// SIGTERM, which runs its SessionEnd hooks and leaves it resumable.
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
+import { endSession, idleFor, isSaved, QUIET } from "#claude-session";
 import { isDirectory } from "#fs-probe";
 import { choose, log } from "#gum";
 import { mrRows, gitlabState, parseRemote, slugHost, summaryMrRefs } from "#forges";
 import type { Host, Repo } from "#forges";
 import { writeAll } from "#pipe";
 import { isJsonObject } from "#json";
+import type { JsonObject } from "#json";
 import { withSpinner } from "#spinner";
 import { columnize } from "#columns";
 
 const USAGE = [
   "Usage: claude-prune-agents [-f|--force] [-n|--dry-run]",
   "Remove completed background agents whose pull requests have all left the",
-  "open state.",
+  "open state, and end interactive sessions that are finished in a worktree.",
   "",
   "  -f, --force    remove every stale agent without prompting",
   "  -n, --dry-run  print the decision table, remove nothing",
@@ -66,10 +72,13 @@ export interface Candidate {
   cwd: string;
   started: number;
   name: string;
+  // Set for an interactive session, which is a process to end.
+  pid?: number;
 }
 
 export interface Row {
   id: string;
+  pid?: number;
   name: string;
   age: string;
   prs: string;
@@ -142,6 +151,16 @@ export function classifyAgent(states: string[]): Decision {
   }
 
   return { action: "stale", reason: reasons.join(", ") };
+}
+
+// An interactive session goes on the same terms once it has been idle a while,
+// or with an open PR or none when nothing exists only in its tree. One with no PR
+// gets longer, since it may be waiting on an answer to something it only said.
+export function classifySession(states: string[], quiet: number, saved: boolean): Decision {
+  const pushed = saved && (states.length === 0 || states.includes("OPEN"));
+  const decision: Decision = pushed ? { action: "stale", reason: "nothing unpushed" } : classifyAgent(states);
+  const active = decision.action === "stale" && quiet < (states.length === 0 ? 3 * QUIET : QUIET);
+  return active ? { action: "keep", reason: "recently active" } : decision;
 }
 
 export function formatAge(secs: number): string {
@@ -219,9 +238,10 @@ function asMilliseconds(value: unknown): number {
   return 0;
 }
 
-// Only completed background agents are candidates. Every other state -- working,
-// failed, anything new -- is left alone. Returns undefined when the payload is
-// not the array of agents `claude agents --json --all` promises.
+// Only completed background agents and interactive sessions idle in a worktree
+// are candidates. Every other state -- working, failed, anything new -- is left
+// alone. Returns undefined when the payload is not the array of agents
+// `claude agents --json --all` promises.
 export function parseAgents(text: string): Candidate[] | undefined {
   let payload: unknown;
   try {
@@ -238,10 +258,11 @@ export function parseAgents(text: string): Candidate[] | undefined {
     if (!isJsonObject(agent)) {
       continue;
     }
-    if (agent.kind !== "background" || agent.state !== "done") {
+    const pid = interactivePid(agent);
+    if (pid === undefined && (agent.kind !== "background" || agent.state !== "done")) {
       continue;
     }
-    const id = asString(agent.id);
+    const id = pid === undefined ? asString(agent.id) : asString(agent.sessionId).slice(0, 8);
     if (id === "") {
       continue;
     }
@@ -250,9 +271,15 @@ export function parseAgents(text: string): Candidate[] | undefined {
       cwd: asString(agent.cwd),
       started: asMilliseconds(agent.startedAt),
       name: asString(agent.name),
+      ...(pid === undefined ? null : { pid }),
     });
   }
   return candidates;
+}
+
+function interactivePid(agent: JsonObject): number | undefined {
+  const idle = agent.kind === "interactive" && agent.status === "idle" && splitWorktreePath(asString(agent.cwd));
+  return idle && typeof agent.pid === "number" ? agent.pid : undefined;
 }
 
 export interface AgentState {
@@ -491,15 +518,22 @@ export async function classifyCandidate(all: Forges, agent: Candidate, now: numb
   // cwd as the repo root even when it worked in a worktree.
   const worktree = splitWorktreePath(state.worktreePath || agent.cwd);
   const root = worktree ? worktree.root : agent.cwd;
-  const branch = worktree ? worktree.branch : "";
+  // The directory can be named for something else, so a surviving tree is asked.
+  const head = agent.pid === undefined ? "" : (await lookup(["git", "-C", agent.cwd, "branch", "--show-current"])).stdout.trim();
+  const branch = head || (worktree ? worktree.branch : "");
 
   const repo = await locateRepo(all, worktree, root, [state.worktreePath, agent.cwd]);
   const forge = all[repo.host];
   const prs = await agentPrs(forge, repo.slug, branch, state.summary);
-  const decision = classifyAgent(prs.map((pr) => pr.state));
+  const states = prs.map((pr) => pr.state);
+  const decision =
+    agent.pid === undefined
+      ? classifyAgent(states)
+      : classifySession(states, idleFor({ pid: agent.pid, id: agent.id }), await isSaved(agent.cwd));
 
   return {
     id: agent.id,
+    pid: agent.pid,
     name: agent.name,
     age: formatAge(now - Math.trunc(agent.started / 1000)),
     prs: prDisplay(prs, SIGIL[repo.host]),
@@ -571,19 +605,19 @@ interface Removal {
 // `claude rm` owns the worktree and refuses when there are unpushed commits, so
 // it is the guard against destroying work. Its stdin is closed so it cannot
 // consume the caller's input or block on a prompt.
-async function removeAgents(ids: string[]): Promise<Removal> {
+async function removeAgents(rows: Row[]): Promise<Removal> {
   const removal: Removal = { removed: 0, failed: 0, warnings: [] };
   const gum = haveGum();
 
-  for (const id of ids) {
-    const { exitCode: status } = await $`claude rm ${id} < /dev/null`.nothrow().quiet();
-    if (status === 0) {
+  for (const { id, pid } of rows) {
+    const closed = pid === undefined ? (await lookup(["claude", "rm", id])).status === 0 : endSession({ pid, id });
+    if (closed) {
       removal.removed += 1;
       continue;
     }
 
     removal.failed += 1;
-    const warning = `claude rm ${id} failed, likely unpushed commits`;
+    const warning = pid === undefined ? `claude rm ${id} failed, likely its worktree is still there` : `could not end session ${id}`;
     // The warning belongs on stderr whether or not gum is installed. Calling gum
     // unconditionally answers a failed removal with `command not found` on a
     // machine that has none.
@@ -714,7 +748,7 @@ export async function run(
     removeIds = await chooseStale(stale);
   }
 
-  const removal = await removeAgents(removeIds);
+  const removal = await removeAgents(stale.filter((row) => removeIds.includes(row.id)));
 
   stdout += `${
     dryRun

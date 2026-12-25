@@ -8,14 +8,17 @@
 // Integration pass: `wt step prune` removes worktrees integrated into the
 // default branch (including squash merges, via patch-id). Forge pass: for each
 // branch that survives, resolves the exact PR/MR state (gh/glab) and removes it
-// when merged, or when closed with the tip backed up on a remote and a clean
-// tree. Resolving per survivor (not a capped bulk list) catches PRs that merged
-// outside the recent window.
+// when merged, archiving a dirty tree first, or when closed with the tip backed
+// up on a remote and a clean tree. Resolving per survivor (not a capped bulk
+// list) catches PRs that merged outside the recent window.
 //
 // The integration pass leaves worktrees younger than $WT_PRUNE_MIN_AGE alone,
 // since a worktree branched off main reads as integrated before any work lands
 // in it. The forge pass has no such guard and does not need one: a MERGED PR is
 // proof the work is done however new the checkout is.
+//
+// A session that locks its worktree can leave the lock behind, so a lock counts
+// only while a process is working inside the tree.
 //
 // Age pass (--before [DURATION], default 1mo): removes clean worktree
 // directories idle that long that aren't integrated anywhere, keeping the
@@ -24,8 +27,10 @@
 // refs/archive/wt/<branch>/<date>, tracked and untracked files but not ignored
 // ones, then removed. A detached checkout under another checkout's tmp/ (a
 // benchmark arm, a lockfile regen) is archived as arms/<dir> the same way once
-// idle for 3 days. Idle time is the newest of the
-// tip commit, the worktree's creation, and its uncommitted edits.
+// idle for 3 days, and a clean one on a branch goes as soon. A clean worktree
+// whose open PR has every commit goes after a day, since `wt switch` recreates
+// it. Idle time is the newest of the tip commit, the worktree's creation, and
+// its uncommitted edits.
 //
 // Interactive (-i / --interactive, standalone only): after the auto passes,
 // present the ambiguous remainder as a `gum` multi-select checklist annotated
@@ -48,12 +53,12 @@ import { parseArgs } from "node:util";
 import { $ } from "bun";
 import { choose } from "#gum";
 import { writeAll } from "#pipe";
-import { idleSecs } from "#worktree/activity";
+import { idleSecs, occupied } from "#worktree/activity";
 import { archive, pruneArchives, RETENTION } from "#worktree/archive";
 import { pruneBranches } from "#worktree/branches";
 import { alignColumns } from "#worktree/table";
 import { capture, defaultBranch, holdsWorktrees, listWorktrees, minAge, parseDuration, prState, remoteHost, UNKNOWN } from "#worktree/state";
-import type { Worktree } from "#worktree/state";
+import type { PullRequest, Worktree } from "#worktree/state";
 import type { JsonObject } from "#json";
 
 const USAGE = [
@@ -75,6 +80,9 @@ const DEFAULT_ARCHIVE_AFTER = "2w";
 
 // Benchmark arms are throwaway copies, so they go after days rather than weeks.
 export const ARM_IDLE = 3 * 86_400;
+
+// How long a worktree stays once its open PR has every commit.
+export const PR_IDLE = 86_400;
 
 export interface Options {
   dryRun: boolean;
@@ -210,11 +218,11 @@ export function classifySurvivor(state: SurvivorState): Decision {
     return { action: "keep", reason: "holds worktrees" };
   }
 
-  // Merged upstream: the work landed, so the leftovers are cruft even when
-  // dirty or ahead. A squash merge leaves local commits, so the forge state is
-  // the only proof it landed, and it outranks a dirty tree.
+  // Merged upstream: the work landed, even when the branch reads as ahead. A
+  // squash merge leaves local commits, so the forge state is the only proof. The
+  // branch stays for the branch pass, which archives any commit no remote has.
   if (state.prState === "MERGED") {
-    return { action: "remove", reason: "merged", mode: "delete-branch" };
+    return { action: "remove", reason: "merged", mode: state.clean ? "keep-branch" : "archive" };
   }
 
   // Closed without merging is weaker than merged, so guard it: remove only when
@@ -335,6 +343,7 @@ async function prune(options: Options): Promise<Outcome> {
   // refuses.
   if (!options.dryRun) {
     await repairLinks();
+    await releaseLocks();
   }
 
   const seen = new Set<string>();
@@ -439,7 +448,8 @@ async function forgePass(
     // Read only when the age pass is on, since it runs `git status` in the tree.
     const idle = options.before === undefined ? undefined : await idleSecs(worktree);
 
-    const decision = classifySurvivor({
+    const inUse = (worktree.locked || pr?.state === "OPEN") && (await occupied(worktree.path));
+    const decision: Decision = inUse ? { action: "keep", reason: "in use" } : classifySurvivor({
       prState: pr?.state ?? "",
       onRemote: worktree.onRemote,
       clean: worktree.clean,
@@ -448,7 +458,7 @@ async function forgePass(
       // Interactive ignores the age pass and defers aged candidates to the
       // checklist instead of auto-removing them.
       beforeEnabled: options.before !== undefined && !options.interactive,
-      ageExceeded: exceeds(idle, options.before),
+      ageExceeded: exceeds(idle, ageLimit(worktree, pr, worktrees, options)),
       idleExceeded: exceeds(idle, options.archiveAfter),
     });
 
@@ -533,6 +543,17 @@ async function repairLinks(): Promise<void> {
   }
 }
 
+// `wt` leaves a locked tree alone even with --force.
+async function releaseLocks(): Promise<void> {
+  const listed = await capture(["git", "worktree", "list", "--porcelain"]);
+  for (const entry of listed.split("\n\n")) {
+    const path = /^worktree (.+)$/m.exec(entry)?.[1];
+    if (path !== undefined && /^locked/m.test(entry) && !(await occupied(path))) {
+      await silently(["git", "worktree", "unlock", path]);
+    }
+  }
+}
+
 function detached(worktrees: Worktree[]): Worktree[] {
   return worktrees.filter(
     (worktree) => worktree.kind === "worktree" && worktree.branch === "" && !worktree.isMain && !worktree.isCurrent,
@@ -557,6 +578,14 @@ async function armPass(
       gone.add(worktree.path);
     }
   }
+}
+
+// How long a clean worktree that has not landed may sit idle.
+function ageLimit(worktree: Worktree, pr: PullRequest | undefined, worktrees: Worktree[], options: Options): number | undefined {
+  if (pr?.state === "OPEN" && worktree.onRemote) {
+    return PR_IDLE;
+  }
+  return isArm(worktree.path, worktrees) ? ARM_IDLE : options.before;
 }
 
 function exceeds(idle: number | undefined, limit: number | undefined): boolean {

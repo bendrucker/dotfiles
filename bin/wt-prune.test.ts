@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { alignColumns } from "#worktree/table";
@@ -60,7 +60,13 @@ exit 0
 `;
 
 const SCRIPT = join(import.meta.dir, "wt-prune");
-const STUBBED = ["wt", "gh", "gum"];
+// Reports one process, working in $LSOF_CWD.
+const LSOF_STUB = `#!/usr/bin/env bash
+[ "$1" = "--stub-check" ] && { echo "lsof stub"; exit 0; }
+echo "n\${LSOF_CWD:-/}"
+`;
+
+const STUBBED = ["wt", "gh", "gum", "lsof"];
 const environment = { PATH: process.env.PATH, cwd: process.cwd() };
 
 let sandbox: string;
@@ -75,6 +81,7 @@ beforeEach(() => {
   writeStub(join(stubs, "wt"), WT_STUB);
   writeStub(join(stubs, "gh"), GH_STUB);
   writeStub(join(stubs, "gum"), GUM_STUB);
+  writeStub(join(stubs, "lsof"), LSOF_STUB);
 
   process.env.PATH = `${stubs}:${environment.PATH}`;
   process.env.WT_LIST_JSON = join(sandbox, "list.json");
@@ -199,6 +206,8 @@ interface Row {
   state?: string;
   upstream?: { ahead: number; behind: number } | null;
   dirty?: boolean;
+  locked?: boolean;
+  idleDays?: number;
 }
 
 // A `wt list --format=json` schema 2 item. An empty branch is a detached HEAD.
@@ -210,14 +219,17 @@ function worktree({
   state,
   upstream = { ahead: 0, behind: 0 },
   dirty = false,
+  locked = false,
+  idleDays = 20_000,
 }: Row) {
   return {
     branch: branch === "" ? null : branch,
-    head: { committed_at: "1970-01-01T00:16:40Z" },
+    head: { committed_at: new Date(Date.now() - idleDays * 86_400_000).toISOString() },
     worktree: {
       path,
       main,
       current,
+      locked: locked ? { reason: null } : null,
       changes: { staged: false, modified: dirty, untracked: false, renamed: false, deleted: false },
     },
     ...(upstream === null ? null : { upstream: { remote: "origin", ...upstream } }),
@@ -292,17 +304,16 @@ describe("classifySurvivor decision matrix", () => {
 
   const cases: [string, SurvivorState, Decision][] = [
     // Merged wins over a dirty tree and over local commits ahead. A squash
-    // merge leaves both, so only the MERGED forge state proves it landed, and
-    // the landed branch is safe to delete.
+    // merge leaves both, so only the MERGED forge state proves it landed.
     [
       "merged beats a dirty local-only tree",
       survivor({ prState: "MERGED", clean: false, beforeEnabled: true, ageExceeded: true }),
-      { action: "remove", reason: "merged", mode: "delete-branch" },
+      { action: "remove", reason: "merged", mode: "archive" },
     ],
     [
       "merged and clean",
       survivor({ prState: "MERGED", onRemote: true }),
-      { action: "remove", reason: "merged", mode: "delete-branch" },
+      { action: "remove", reason: "merged", mode: "keep-branch" },
     ],
     // Closed, backed up on a remote, clean: recoverable, so remove.
     [
@@ -422,6 +433,7 @@ describe("classifyArm", () => {
     timestamp: 0,
     clean: true,
     onRemote: false,
+    locked: false,
     mainState: "",
   }));
 
@@ -446,6 +458,7 @@ describe("holdsWorktrees", () => {
     timestamp: 0,
     clean: true,
     onRemote: false,
+    locked: false,
     mainState: "",
   });
   const outer = tree("/r/.worktrees/climb");
@@ -596,9 +609,9 @@ describe("prune (black box)", () => {
   // The removal half of the mode contract: a real removal passes the flags the
   // decision's mode implies, so branch deletion tracks the decision rather than
   // the wording of the reason.
-  test("force-deletes the branch of a merged worktree", () => {
+  test("force-deletes the branch of a closed worktree that a remote has", () => {
     mergedSurvivor();
-    prStateIs("MERGED");
+    prStateIs("CLOSED");
     const result = prune([]);
     expect(result.status).toBe(0);
     // Nothing but the summary reaches stdout, which is the line `wt all` parses.
@@ -614,6 +627,42 @@ describe("prune (black box)", () => {
     expect(result.stdout).toContain("worktree");
     expect(log("WT_REMOVE_LOG")).toContain("--foreground feature-x");
     expect(log("WT_REMOVE_LOG")).not.toContain("force-delete");
+  });
+
+  // `wt` leaves a locked tree alone even with --force, so one whose session left
+  // its lock behind leaked while the dry run listed it as removed.
+  test.each<{ name: string; inside: boolean; removed: boolean }>([
+    { name: "with no process inside", inside: false, removed: true },
+    { name: "with a process inside", inside: true, removed: false },
+  ])("a merged worktree locked $name is removed: $removed", ({ inside, removed }) => {
+    oldCommit();
+    const path = join(repo, ".worktrees", "feature-x");
+    git(["-C", repo, "worktree", "add", "-q", "--lock", "-b", "feature-x", path]);
+    listing([
+      worktree({ branch: "main", main: true, current: true, path: repo }),
+      worktree({ branch: "feature-x", path, locked: true }),
+    ]);
+    prune([], { LSOF_CWD: inside ? realpathSync(path) : "/" });
+    expect(log("WT_REMOVE_LOG").includes("feature-x")).toBe(removed);
+    expect(existsSync(join(repo, ".git", "worktrees", "feature-x", "locked"))).toBe(!removed);
+  });
+
+  test.each<{ name: string; row: Partial<Row>; pr: string; cwd?: string; removed: boolean }>([
+    { name: "a pushed open PR after a day", row: { idleDays: 2 }, pr: "OPEN", removed: true },
+    { name: "a pushed open PR sooner", row: { idleDays: 0 }, pr: "OPEN", removed: false },
+    { name: "a pushed open PR with a process inside", row: { idleDays: 2 }, pr: "OPEN", cwd: "/repo/tmp/feature-x", removed: false },
+    { name: "an open PR with unpushed commits", row: { idleDays: 2, upstream: null }, pr: "OPEN", removed: false },
+    { name: "an open PR with uncommitted changes", row: { idleDays: 2, dirty: true }, pr: "OPEN", removed: false },
+    { name: "a branch checked out under another tree's tmp/ after 3 days", row: { idleDays: 4 }, pr: "", removed: true },
+    { name: "one checked out sooner", row: { idleDays: 2 }, pr: "", removed: false },
+  ])("the age pass on $name removes it: $removed", ({ row, pr, cwd = "/", removed }) => {
+    listing([
+      worktree({ branch: "main", main: true, current: true, path: "/repo" }),
+      worktree({ branch: "feature-x", path: "/repo/tmp/feature-x", ...row }),
+    ]);
+    prStateIs(pr);
+    prune(["--before"], { LSOF_CWD: cwd });
+    expect(log("WT_REMOVE_LOG")).toBe(removed ? "remove remove --foreground feature-x\n" : "");
   });
 
   // The coupling the audit rests on: it models a guard the pruner must actually

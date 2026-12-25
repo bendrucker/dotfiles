@@ -166,11 +166,12 @@ interface Row {
   state?: string;
   upstream?: { ahead: number; behind: number } | null;
   dirty?: boolean;
+  locked?: boolean;
 }
 
 // One `wt list --format=json` schema 2 item, clean unless it says otherwise. An
 // empty branch is a detached HEAD.
-function worktree({ branch, path, main = false, current = false, state, upstream = { ahead: 0, behind: 0 }, dirty = false }: Row) {
+function worktree({ branch, path, main = false, current = false, state, upstream = { ahead: 0, behind: 0 }, dirty = false, locked = false }: Row) {
   return {
     branch: branch === "" ? null : branch,
     head: { committed_at: "1970-01-01T00:16:40Z" },
@@ -178,6 +179,7 @@ function worktree({ branch, path, main = false, current = false, state, upstream
       path,
       main,
       current,
+      locked: locked ? { reason: null } : null,
       changes: { staged: false, modified: dirty, untracked: false, renamed: false, deleted: false },
     },
     ...(upstream === null ? null : { upstream: { remote: "origin", ...upstream } }),
@@ -221,6 +223,16 @@ describe("the executable", () => {
     const outcome = runAudit();
     expect(outcome.status).toBe(0);
     expect(outcome.stdout).toBe("feature-x\tmerged PR survived\t/repo/.worktrees/feature-x\n");
+  });
+
+  test.each<{ cwd: string; flagged: boolean }>([
+    { cwd: "/", flagged: true },
+    { cwd: "/repo/.worktrees/feature-x", flagged: false },
+  ])("flags a locked merged survivor with a process in $cwd: $flagged", ({ cwd, flagged }) => {
+    listing([worktree({ branch: "feature-x", path: "/repo/.worktrees/feature-x", state: "diverged", locked: true })]);
+    writeStub(join(sandbox, "stub", "lsof"), `#!/bin/sh\necho n${cwd}\n`);
+
+    expect(runAudit().stdout.includes("feature-x")).toBe(flagged);
   });
 
   // This fixture path does not exist, so the age is unresolvable. An unknown age

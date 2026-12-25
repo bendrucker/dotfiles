@@ -231,6 +231,7 @@ export interface Worktree {
   timestamp: number;
   clean: boolean;
   onRemote: boolean;
+  locked: boolean;
   mainState: string;
 }
 
@@ -243,6 +244,7 @@ const Item = z.object({
       path: z.string(),
       main: z.boolean(),
       current: z.boolean(),
+      locked: z.object({}).nullish(),
       changes: z
         .object({
           staged: z.boolean(),
@@ -303,6 +305,7 @@ function toWorktree(item: z.infer<typeof Item>): Worktree {
     // No upstream reads as not backed up: the tip is only recoverable when the
     // remote has every commit.
     onRemote: item.upstream?.ahead === 0,
+    locked: item.worktree?.locked != null,
     mainState: item.display?.state ?? "",
   };
 }

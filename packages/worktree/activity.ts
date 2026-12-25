@@ -1,7 +1,7 @@
 // The tip commit is main's for a checkout with no commits of its own, and
 // uncommitted edits leave no commit, so three times are read.
 
-import { lstatSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { capture, nowSeconds, worktreeAgeSecs } from "#worktree/state";
 import type { Worktree } from "#worktree/state";
@@ -23,6 +23,15 @@ export async function idleSecs(
     return undefined;
   }
   return Math.max(0, now - Math.max(...times));
+}
+
+// Whether a process has its working directory inside the tree. An lsof that
+// cannot answer counts as one.
+export async function occupied(path: string): Promise<boolean> {
+  const captured = await capture(["lsof", "-w", "-a", "-d", "cwd", "-F", "n"]);
+  // lsof reports real paths, and macOS reaches /var and /tmp through a link.
+  const root = existsSync(path) ? realpathSync(path) : path;
+  return captured === "" || captured.split("\n").some((line) => `${line}/`.startsWith(`n${root}/`));
 }
 
 // Every untracked file is listed, since a directory's mtime misses edits to

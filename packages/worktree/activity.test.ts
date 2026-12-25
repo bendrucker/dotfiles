@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { utimesSync, writeFileSync } from "node:fs";
+import { realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { must, sandbox } from "#harness";
 import type { Sandbox } from "#harness";
-import { idleSecs, newestChange, statusPaths } from "./activity.ts";
+import { setEnv } from "#harness/env";
+import { idleSecs, newestChange, occupied, statusPaths } from "./activity.ts";
 import { nowSeconds } from "./state.ts";
 
 const DAY = 86_400;
@@ -89,5 +90,17 @@ describe("idleSecs", () => {
 
   test("is undefined when no clock reads", async () => {
     expect(await idleSecs({ path: box.path("gone"), timestamp: 0 })).toBeUndefined();
+  });
+});
+
+describe("occupied", () => {
+  test.each<{ name: string; lsof: () => string; expected: boolean }>([
+    { name: "a process below its root", lsof: () => `echo 'n${realpathSync(repo)}/src'`, expected: true },
+    { name: "a process in a sibling sharing its prefix", lsof: () => `echo 'n${realpathSync(repo)}-two'`, expected: false },
+    { name: "an lsof that cannot answer", lsof: () => "exit 1", expected: true },
+  ])("with $name is $expected", async ({ lsof, expected }) => {
+    box.stub("lsof", lsof());
+    setEnv({ PATH: `${box.bin}:${process.env.PATH}` });
+    expect(await occupied(repo)).toBe(expected);
   });
 });
