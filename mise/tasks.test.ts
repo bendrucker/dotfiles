@@ -62,8 +62,11 @@ describe("topic tasks", () => {
     return command?.startsWith("./") ? [[name, command, task] as const] : [];
   });
 
-  test.each(local)("%s runs %s, an executable in the repo", (_, command, task) => {
-    expect(task).toMatchObject({ dir: "{{config_root}}/.." });
+  // scripts/install runs these from a topic directory before conf.d is linked.
+  const beforeLinks = new Set(["migrate"]);
+
+  test.each(local)("%s runs %s, an executable in the repo", (name, command, task) => {
+    expect(task).toMatchObject({ dir: beforeLinks.has(name) ? "{{cwd}}/.." : "{{config_root}}/.." });
     expect(statSync(join(repoRoot, command)).mode & 0o100).toBe(0o100);
   });
 });
