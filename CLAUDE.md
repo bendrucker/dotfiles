@@ -15,6 +15,12 @@ Personal dotfiles for macOS. Everything outside `macos/` must also work on Linux
 
 Every sync refuses a commit that is not signed by GitHub or by a key in `~/.config/git/allowed_signers`. Land changes through a merged PR, which GitHub signs.
 
+## Install Output
+
+`scripts/install` exports `MISE_TASK_OUTPUT=prefix`, so mise puts `[task]` in front of every line a task prints. `MISE_TASK_OUTPUT=summary scripts/install` prints one line per task that passed instead.
+
+mise pipes a task's stdin and output. An installer prompts on `/dev/tty` and skips the prompt when that does not open, as `github/install.sh` does.
+
 ## Adding a Tool
 
 Put a tool that needs only a Brewfile line and a few aliases in an existing topic, in a file named for what it does, like `system/ls.zsh` or `system/networking.zsh`. Use `system/` when no topic fits. Give a tool its own directory only when it has config files to link, an installer, a `mise.toml`, or more shell config than one file holds.

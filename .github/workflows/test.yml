@@ -40,7 +40,7 @@ jobs:
       run: |
         changed="$RUNNER_TEMP/changed"
         git diff --name-only HEAD^1 HEAD | tee "$changed"
-        ci='^\.github/(workflows/test\.yml|mise\.toml)$'
+        ci='^\.github/(workflows/test\.yml|mise\.toml|group-log\.awk)$'
         bootstrap=false
         skill_tests=false
         # Docs, unit tests, Claude config, and the rest of .github never reach
@@ -216,8 +216,10 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     - name: Bootstrap
       id: bootstrap
-      # No terminal, as under the nightly LaunchAgent.
-      run: ./scripts/bootstrap </dev/null
+      # No terminal, as under the nightly LaunchAgent. Naming bash adds
+      # pipefail, which keeps the installer's exit status.
+      shell: bash
+      run: ./scripts/bootstrap </dev/null 2>&1 | awk -f .github/group-log.awk
       env: *bootstrap-env
     - name: Check that skipped formulae still resolve
       if: ${{ env.BOOTSTRAP_PASS == 'fresh' && env.HOMEBREW_DOTFILES_CORE_ONLY }}

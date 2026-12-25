@@ -7,6 +7,12 @@
 [tasks.bootstrap]
 depends = ["*:install"]
 
+# scripts/install runs this from mise/, where mise finds it before conf.d is
+# linked, hence {{cwd}}, as in homebrew/mise.toml.
+[tasks.migrate]
+run = "./bin/dotfiles-migrate"
+dir = "{{cwd}}/.."
+
 # Deletes tool versions no tracked config selects, after forgetting configs
 # whose files are gone, such as a removed worktree's. A tool dropped from a
 # topic's mise.toml needs no migration. The reshim clears its shims.

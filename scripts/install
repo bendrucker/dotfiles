@@ -13,9 +13,14 @@ if [[ -z "${NONINTERACTIVE-}" ]] && [[ ! -t 0 ]]; then
   export NONINTERACTIVE=1
 fi
 
-# brew bundle, from the pre-packages hook in homebrew/mise.toml. Run from the
-# topic so mise finds the hook before install-symlinks has linked conf.d.
-(cd homebrew && mise trust --yes --quiet mise.toml && mise bootstrap --only packages --yes)
+# mise labels each task's lines with its name. MISE_TASK_OUTPUT=summary prints
+# one line per task that passed instead.
+export MISE_TASK_OUTPUT=${MISE_TASK_OUTPUT:-prefix}
+
+# brew bundle. Run from the topic so mise finds the task before install-symlinks
+# has linked conf.d, and without installing tools, which mise/install.sh does
+# over HTTPS.
+(cd homebrew && mise trust --yes --quiet mise.toml && DOTFILES_PATH=$PATH mise run --skip-tools homebrew:bundle)
 
 # Expose brew configuration to installers
 eval "$(brew shellenv)"
@@ -33,7 +38,7 @@ trace_end
 # convergence around it has succeeded, and a cleanup that could not finish
 # tonight is retried tomorrow.
 trace_begin dotfiles-migrate
-./bin/dotfiles-migrate || gum log --level warn "some migrations did not finish"
+(cd mise && mise run migrate) || gum log --level warn "some migrations did not finish"
 trace_end
 
 trace_begin install-symlinks
@@ -42,12 +47,12 @@ trace_end
 
 # The rest of the mise config: macOS defaults, LaunchAgents, then the bootstrap
 # task, which runs each topic's install task. Packages, links, and tools ran
-# above, ahead of the migrations that depend on them. One job keeps the
-# installers in name order, and raw hands them the terminal, which
-# github/install.sh prompts on. A repo with local changes is skipped rather than
-# failing the run, since ~/.claude-repo routinely carries some.
+# above, ahead of the migrations that depend on them. One job runs the
+# installers one at a time, each after the ones it depends on. Their output is
+# piped, so one that prompts does it on /dev/tty. A repo with local changes is skipped rather than failing the run,
+# since ~/.claude-repo routinely carries some.
 trace_begin mise-bootstrap
-MISE_JOBS=1 MISE_RAW=1 mise bootstrap --yes --skip-dirty --skip packages,dotfiles,tools
+MISE_JOBS=1 mise bootstrap --yes --skip-dirty --skip packages,dotfiles,tools
 trace_end
 
 # Reconcile theme-managed configs to the active flavor. Runs after every
@@ -59,8 +64,9 @@ trace_end
 
 # Hand the new config to whatever is already running with the old one, after
 # theme-sync has settled the flavor those configs carry. Reloads are in place
-# and never restart anything, so this is safe from the nightly job. A failure
-# here shouldn't abort an otherwise successful install.
+# and never restart anything, so this is safe from the nightly job. One job
+# keeps their lines apart. A failure here shouldn't abort an otherwise
+# successful install.
 trace_begin dotfiles-reload
-./bin/dotfiles-reload || gum log --level warn "some config reloads had issues"
+MISE_JOBS=1 ./bin/dotfiles-reload || gum log --level warn "some config reloads had issues"
 trace_end
