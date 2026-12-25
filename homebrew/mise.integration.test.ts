@@ -48,12 +48,12 @@ describe("pre-packages hook", () => {
     { name: "before conf.d is linked", confd: false },
     { name: "once conf.d is linked", confd: true },
   ])("runs brew bundle once from the dotfiles root $name", ({ confd }) => {
-    const bundles = packages({}, confd).filter((line) => line.split("|")[1] === "bundle");
+    const bundles = packages({}, confd).filter((line) => line.split("|")[1] === "bundle --quiet");
     expect(bundles.map((line) => line.split("|")[0])).toEqual([repoRoot]);
   });
 
   test("brew bundle sees the self-updating casks left alone from the nightly job", () => {
-    const bundle = packages({ DOTFILES_JOB: "dotfiles-upgrade" }).find((line) => line.split("|")[1] === "bundle");
+    const bundle = packages({ DOTFILES_JOB: "dotfiles-upgrade" }).find((line) => line.split("|")[1] === "bundle --quiet");
     expect(bundle?.split("|")[2]).toBe("1");
   });
 });
