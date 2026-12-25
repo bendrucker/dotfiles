@@ -47,9 +47,9 @@ trace_end
 
 # The rest of the mise config: macOS defaults, LaunchAgents, then the bootstrap
 # task, which runs each topic's install task. Packages, links, and tools ran
-# above, ahead of the migrations that depend on them. One job keeps the
-# installers in name order. Their output is piped, so one that prompts does it
-# on /dev/tty. A repo with local changes is skipped rather than failing the run,
+# above, ahead of the migrations that depend on them. One job runs the
+# installers one at a time, each after the ones it depends on. Their output is
+# piped, so one that prompts does it on /dev/tty. A repo with local changes is skipped rather than failing the run,
 # since ~/.claude-repo routinely carries some.
 trace_begin mise-bootstrap
 MISE_JOBS=1 mise bootstrap --yes --skip-dirty --skip packages,dotfiles,tools
@@ -64,8 +64,9 @@ trace_end
 
 # Hand the new config to whatever is already running with the old one, after
 # theme-sync has settled the flavor those configs carry. Reloads are in place
-# and never restart anything, so this is safe from the nightly job. A failure
-# here shouldn't abort an otherwise successful install.
+# and never restart anything, so this is safe from the nightly job. One job
+# keeps their lines apart. A failure here shouldn't abort an otherwise
+# successful install.
 trace_begin dotfiles-reload
-./bin/dotfiles-reload || gum log --level warn "some config reloads had issues"
+MISE_JOBS=1 ./bin/dotfiles-reload || gum log --level warn "some config reloads had issues"
 trace_end
