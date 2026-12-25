@@ -1,24 +1,34 @@
 #!/usr/bin/env bun
 //
-// Remove completed background agents whose pull requests or GitLab merge requests
-// have all left the open state.
+// Close Claude sessions that are finished: remove completed background agents,
+// and end interactive sessions left idle in a worktree.
 //
-// Completed agents (`claude agents`) accumulate indefinitely, and most of them
-// shipped a PR that has since merged. An agent is prunable when every PR it
-// produced has left the open state: a single open PR keeps it, and an agent with
-// no discoverable PR is reported but never auto-removed.
+// Both accumulate indefinitely (`claude agents`), and an interactive one also
+// holds its worktree. An agent goes once every PR it produced has left the open
+// state, or once an open PR holds all its work and it has been quiet for a day.
+// An agent with no discoverable PR is reported but never auto-removed.
+//
+// An interactive session ends on the same terms, or after 3 quiet days with no
+// PR. Until its PR lands it also stays while its worktree has uncommitted
+// changes or a commit that exists nowhere else. Claude Code has no command to
+// end one, so it gets SIGTERM, on which it runs its SessionEnd hooks and exits.
+// `claude --resume` reopens either kind.
 //
 // PRs are discovered two ways, unioned and deduped by <owner>/<repo>#<number>:
-// the branch the agent worked on (resolved from its worktree path, which
-// survives the worktree directory being deleted) and the PR references in the
+// the branch the agent worked on (the one its worktree has checked out, or the
+// one its path names once the directory is gone) and the PR references in the
 // agent's own summary text. Removal is `claude rm`, which owns the worktree and
-// refuses when there are unpushed commits.
+// refuses when there are unpushed commits. It also refuses every worktree a
+// WorktreeCreate hook made, as Worktrunk's plugin does, so there `wt remove`
+// takes the tree first.
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { $ } from "bun";
 import { isDirectory } from "#fs-probe";
+import { endSession, listAgents, lookup, parseAgents, removeAgent, splitWorktreePath } from "#claude-sessions";
+import type { Candidate, Capture, Kind, Tree, Worktree } from "#claude-sessions";
+import { lastMessageSeconds } from "#claude-transcript";
 import { choose, log } from "#gum";
 import { mrRows, gitlabState, parseRemote, slugHost, summaryMrRefs } from "#forges";
 import type { Host, Repo } from "#forges";
@@ -26,15 +36,22 @@ import { writeAll } from "#pipe";
 import { isJsonObject } from "#json";
 import { withSpinner } from "#spinner";
 import { columnize } from "#columns";
+import { text as asString } from "#worktree/forge";
+import { backedUp, capture } from "#worktree/state";
 
 const USAGE = [
   "Usage: claude-prune-agents [-f|--force] [-n|--dry-run]",
-  "Remove completed background agents whose pull requests have all left the",
-  "open state.",
+  "Remove completed background agents and end idle interactive sessions whose",
+  "work has landed or is all in a pull request.",
   "",
-  "  -f, --force    remove every stale agent without prompting",
-  "  -n, --dry-run  print the decision table, remove nothing",
+  "  -f, --force    close every stale session without prompting",
+  "  -n, --dry-run  print the decision table, close nothing",
 ].join("\n");
+
+// How long a session stays after its last message, by whether it has a PR. One
+// without may be waiting on an answer to something it only said.
+export const PR_QUIET = 86_400;
+export const NO_PR_QUIET = 3 * 86_400;
 
 export interface Outcome {
   status: number;
@@ -42,8 +59,8 @@ export interface Outcome {
   stderr: string;
 }
 
-//   stale  every PR is in a terminal state, so the agent is removable
-//   keep   at least one PR is still open, or could not be resolved
+//   stale  finished, so the session can be closed
+//   keep   still in use, holds work of its own, or could not be resolved
 //   skip   no PR was discovered, so there is nothing to judge
 export type Action = "stale" | "keep" | "skip";
 
@@ -59,51 +76,30 @@ export interface Decision {
 export interface Pr {
   number: string;
   state: string;
+  // The tip commit the forge holds, known only for PRs found by branch.
+  head?: string;
 }
 
-export interface Candidate {
-  id: string;
-  cwd: string;
-  started: number;
-  name: string;
+export interface Session {
+  kind: Kind;
+  states: string[];
+  // Seconds since the last message, undefined when the transcript gives none.
+  quiet: number | undefined;
+  // Undefined when the worktree is gone, or when there never was one.
+  tree: Tree | undefined;
 }
 
 export interface Row {
+  agent: Candidate;
+  tree: Tree | undefined;
+  // The tree may go: nothing in it is the only copy.
+  disposable: boolean;
   id: string;
   name: string;
   age: string;
   prs: string;
   action: Action;
   reason: string;
-}
-
-export interface Worktree {
-  root: string;
-  branch: string;
-  // Set when the path itself names the repo, so no lookup in root is needed.
-  slug?: string;
-}
-
-// Worktrunk uses .worktrees/, the built-in harness uses .claude/worktrees/. The
-// split is pure string work and never stats the directory, because a finished
-// agent's worktree is usually already gone and the path is the only surviving
-// record of its branch.
-const WORKTREE = /^(.+)\/(?:\.worktrees|\.claude\/worktrees)\/([^/]+)/;
-
-// Worktrunk's central layout, <base>/.worktrees/<project path>/<branch>, where
-// the project path is owner/repo on GitHub and may nest subgroups on GitLab.
-// Worktrunk sanitizes the slashes out of branch names, so three or more
-// components after the marker separate it from a per-repo path. Components that
-// start with a dot are excluded so a nested .claude/worktrees stays per-repo.
-const CENTRAL_WORKTREE = /^(.+)\/\.worktrees\/((?:[^/.][^/]*\/)+[^/.][^/]*)\/([^/]+)\/?$/;
-
-export function splitWorktreePath(path: string): Worktree | undefined {
-  const central = CENTRAL_WORKTREE.exec(path);
-  if (central) {
-    return { root: central[1], branch: central[3], slug: central[2] };
-  }
-  const match = WORKTREE.exec(path);
-  return match ? { root: match[1], branch: match[2] } : undefined;
 }
 
 // The single source of truth for the decision. Pure: it reads only its argument,
@@ -142,6 +138,41 @@ export function classifyAgent(states: string[]): Decision {
   }
 
   return { action: "stale", reason: reasons.join(", ") };
+}
+
+// Whether a session can be closed. A finished agent whose PRs all landed goes at
+// once, since `claude rm` makes its own checks. Everything else also has to be
+// quiet, and work that has not landed must not exist only here.
+export function classifySession(session: Session): Decision {
+  const { kind, states, quiet, tree } = session;
+  const decision = classifyAgent(states);
+  const open = states.includes("OPEN");
+  if (states.includes("ERROR") || (decision.action === "keep" && !open)) {
+    return decision;
+  }
+  if (kind === "background" && !open) {
+    return decision;
+  }
+
+  const keep = (note: string): Decision => ({ action: "keep", reason: open ? `open PR, ${note}` : note });
+  if (tree !== undefined && decision.action !== "stale") {
+    if (!tree.clean) {
+      return keep("uncommitted changes");
+    }
+    if (!tree.backedUp) {
+      return keep("unpushed commits");
+    }
+  }
+  if (quiet === undefined) {
+    return keep("last message unknown");
+  }
+  if (quiet < (states.length === 0 ? NO_PR_QUIET : PR_QUIET)) {
+    return keep("recently active");
+  }
+  if (decision.action === "stale") {
+    return decision;
+  }
+  return { action: "stale", reason: open ? "open PR, pushed" : "nothing unpushed" };
 }
 
 export function formatAge(secs: number): string {
@@ -202,59 +233,6 @@ export function plural(n: number, noun: string): string {
 }
 
 
-function asString(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-// zsh arithmetic reads a missing or non-numeric timestamp as 0, which yields an
-// epoch-sized age rather than an error. Reproduced so a state file this program
-// cannot read still produces a row.
-function asMilliseconds(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string" && /^-?[0-9]+$/.test(value)) {
-    return Number(value);
-  }
-  return 0;
-}
-
-// Only completed background agents are candidates. Every other state -- working,
-// failed, anything new -- is left alone. Returns undefined when the payload is
-// not the array of agents `claude agents --json --all` promises.
-export function parseAgents(text: string): Candidate[] | undefined {
-  let payload: unknown;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  if (!Array.isArray(payload)) {
-    return undefined;
-  }
-
-  const candidates: Candidate[] = [];
-  for (const agent of payload) {
-    if (!isJsonObject(agent)) {
-      continue;
-    }
-    if (agent.kind !== "background" || agent.state !== "done") {
-      continue;
-    }
-    const id = asString(agent.id);
-    if (id === "") {
-      continue;
-    }
-    candidates.push({
-      id,
-      cwd: asString(agent.cwd),
-      started: asMilliseconds(agent.startedAt),
-      name: asString(agent.name),
-    });
-  }
-  return candidates;
-}
-
 export interface AgentState {
   worktreePath: string;
   summary: string;
@@ -283,18 +261,6 @@ export function parseAgentState(text: string): AgentState {
     worktreePath: asString(payload.worktreePath),
     summary: `${asString(payload.detail)} ${result}`,
   };
-}
-
-interface Capture {
-  status: number;
-  stdout: string;
-}
-
-// A command that could not be run answers nonzero with no output, which
-// resolved nothing, the failure every caller here already handles.
-async function lookup(cmd: string[], cwd?: string): Promise<Capture> {
-  const child = await $`${cmd} < /dev/null`.cwd(cwd ?? process.cwd()).nothrow().quiet();
-  return { status: child.exitCode, stdout: child.stdout.toString() };
 }
 
 function lines(text: string): string[] {
@@ -344,9 +310,9 @@ export function ghForge(): Forge {
         "--state",
         "all",
         "--json",
-        "number,state",
+        "number,state,headRefOid",
         "--jq",
-        String.raw`.[] | "\(.number)\t\(.state)"`,
+        String.raw`.[] | "\(.number)\t\(.state)\t\(.headRefOid)"`,
       ]);
     },
     async refState(slug: string, number: string): Promise<string> {
@@ -445,12 +411,12 @@ export async function agentPrs(forge: Forge, slug: string, branch: string, summa
       prs.push({ number: "-", state: "ERROR" });
     } else {
       for (const line of lines(listing.stdout)) {
-        const [number, state] = line.split("\t");
+        const [number, state, head] = line.split("\t");
         if (!number) {
           continue;
         }
         seen.add(`${slug}#${number}`);
-        prs.push({ number, state: state ?? "" });
+        prs.push({ number, state: state ?? "", ...(head ? { head } : null) });
       }
     }
   }
@@ -484,21 +450,39 @@ function readAgentState(id: string): AgentState {
   }
 }
 
+// Undefined once the directory is gone. An unreadable status counts as dirty.
+async function readTree(path: string, prs: Pr[]): Promise<Tree | undefined> {
+  if (!isDirectory(path)) {
+    return undefined;
+  }
+  const status = await lookup(["git", "--no-optional-locks", "-C", path, "status", "--porcelain"]);
+  const heads = prs.flatMap((pr) => (pr.head === undefined ? [] : [pr.head]));
+  return { path, clean: status.status === 0 && status.stdout === "", backedUp: await backedUp(path, heads) };
+}
+
 export async function classifyCandidate(all: Forges, agent: Candidate, now: number): Promise<Row> {
-  const state = readAgentState(agent.id);
+  const state = agent.kind === "background" ? readAgentState(agent.id) : { worktreePath: "", summary: "" };
 
   // The worktree path is the branch signal, not cwd: a finished agent reports
   // cwd as the repo root even when it worked in a worktree.
-  const worktree = splitWorktreePath(state.worktreePath || agent.cwd);
+  const path = state.worktreePath || agent.cwd;
+  const worktree = splitWorktreePath(path);
   const root = worktree ? worktree.root : agent.cwd;
-  const branch = worktree ? worktree.branch : "";
+  const branch = worktree ? (await capture(["git", "-C", path, "branch", "--show-current"])) || worktree.branch : "";
 
   const repo = await locateRepo(all, worktree, root, [state.worktreePath, agent.cwd]);
   const forge = all[repo.host];
   const prs = await agentPrs(forge, repo.slug, branch, state.summary);
-  const decision = classifyAgent(prs.map((pr) => pr.state));
+  const states = prs.map((pr) => pr.state);
+  const tree = worktree ? await readTree(path, prs) : undefined;
+  const last = agent.sessionId === "" ? undefined : lastMessageSeconds(agentHome(), agent.sessionId);
+  const quiet = last === undefined ? undefined : now - last;
+  const decision = classifySession({ kind: agent.kind, states, quiet, tree });
 
   return {
+    agent,
+    tree,
+    disposable: tree !== undefined && tree.clean && (tree.backedUp || states.includes("MERGED")),
     id: agent.id,
     name: agent.name,
     age: formatAge(now - Math.trunc(agent.started / 1000)),
@@ -511,31 +495,38 @@ export async function classifyCandidate(all: Forges, agent: Candidate, now: numb
 export function decisionTable(rows: Row[]): string {
   const table = [["ID", "NAME", "AGE", "PRS", "DECISION", "REASON"]];
   for (const row of rows) {
-    table.push([row.id, row.name, row.age, row.prs, row.action, row.reason]);
+    const action = row.agent.kind === "interactive" && row.action === "stale" ? "end" : row.action;
+    table.push([row.id, row.name, row.age, row.prs, action, row.reason]);
   }
   return columnize(table)
     .map((line) => `${line}\n`)
     .join("");
 }
 
-export function summaryLine(
-  counted: number,
-  verb: "removed" | "removable",
-  kept: number,
-  skipped: number,
-  failed: number,
-): string {
+export interface Counts {
+  agents: number;
+  sessions: number;
+  kept: number;
+  skipped: number;
+  failed: number;
+}
+
+export function summaryLine(counts: Counts, dryRun: boolean): string {
   const notes: string[] = [];
-  if (kept) {
-    notes.push(`${kept} kept`);
+  if (counts.kept) {
+    notes.push(`${counts.kept} kept`);
   }
-  if (skipped) {
-    notes.push(`${skipped} skipped: no PRs`);
+  if (counts.skipped) {
+    notes.push(`${counts.skipped} skipped: no PRs`);
   }
-  if (failed) {
-    notes.push(`${failed} failed`);
+  if (counts.failed) {
+    notes.push(`${counts.failed} failed`);
   }
-  const summary = `${plural(counted, "agent")} ${verb}`;
+  const closed = [`${plural(counts.agents, "agent")} ${dryRun ? "removable" : "removed"}`];
+  if (counts.sessions) {
+    closed.push(`${plural(counts.sessions, "session")} ${dryRun ? "to end" : "ended"}`);
+  }
+  const summary = closed.join(", ");
   return notes.length === 0 ? summary : `${summary} (${notes.join(", ")})`;
 }
 
@@ -546,44 +537,35 @@ function haveGum(): boolean {
 // The stale set as a preselected checklist: enter accepts the batch, individual
 // rows can be deselected, and esc removes nothing. An escape and a gum that
 // could not run both come back as no selection.
-async function chooseStale(rows: Row[]): Promise<string[]> {
+async function chooseStale(rows: Row[]): Promise<Row[]> {
   const labels = columnize(rows.map((row) => [row.id, row.name, row.age, row.prs]));
-  const idByLabel = new Map(labels.map((label, index) => [label, rows[index].id]));
+  const byLabel = new Map(labels.map((label, index) => [label, rows[index]]));
 
-  const chosen = await choose(labels, { limit: "none", selected: "*", header: "Select agents to remove" });
-
-  const ids: string[] = [];
-  for (const line of chosen) {
-    const id = idByLabel.get(line);
-    if (id !== undefined) {
-      ids.push(id);
-    }
-  }
-  return ids;
+  const chosen = await choose(labels, { limit: "none", selected: "*", header: "Select sessions to close" });
+  return chosen.map((line) => byLabel.get(line)).filter((row) => row !== undefined);
 }
 
 interface Removal {
   removed: number;
+  ended: number;
   failed: number;
   warnings: string[];
 }
 
-// `claude rm` owns the worktree and refuses when there are unpushed commits, so
-// it is the guard against destroying work. Its stdin is closed so it cannot
-// consume the caller's input or block on a prompt.
-async function removeAgents(ids: string[]): Promise<Removal> {
-  const removal: Removal = { removed: 0, failed: 0, warnings: [] };
+
+async function closeSessions(rows: Row[]): Promise<Removal> {
+  const removal: Removal = { removed: 0, ended: 0, failed: 0, warnings: [] };
   const gum = haveGum();
 
-  for (const id of ids) {
-    const { exitCode: status } = await $`claude rm ${id} < /dev/null`.nothrow().quiet();
-    if (status === 0) {
-      removal.removed += 1;
+  for (const row of rows) {
+    const interactive = row.agent.kind === "interactive";
+    const warning = interactive ? await endSession(row.agent) : await removeAgent(row.id, row.disposable ? row.tree?.path : undefined);
+    if (warning === undefined) {
+      removal[interactive ? "ended" : "removed"] += 1;
       continue;
     }
 
     removal.failed += 1;
-    const warning = `claude rm ${id} failed, likely unpushed commits`;
     // The warning belongs on stderr whether or not gum is installed. Calling gum
     // unconditionally answers a failed removal with `command not found` on a
     // machine that has none.
@@ -647,7 +629,7 @@ export async function run(
   }
   const { dryRun, force } = parsed.flags;
 
-  const listing = (await lookup(["claude", "agents", "--json", "--all"])).stdout.replace(/\n+$/, "");
+  const listing = await listAgents();
   // A claude that is missing, broken, or unauthenticated produces empty output,
   // which is indistinguishable here from a machine with no agents.
   if (listing === "" || listing === "[]") {
@@ -686,11 +668,11 @@ export async function run(
 
   let stdout = dryRun ? decisionTable(rows) : "";
 
-  let removeIds: string[];
+  let closing: Row[];
   if (stale.length === 0 || dryRun) {
-    removeIds = [];
+    closing = [];
   } else if (force) {
-    removeIds = stale.map((row) => row.id);
+    closing = stale;
   } else {
     // Without a checklist there is no way to approve the batch, and silently
     // removing nothing would read as "nothing was stale". Name the two flags
@@ -711,16 +693,15 @@ export async function run(
           "claude-prune-agents: interactive selection needs a terminal; use --force or --dry-run\n",
       };
     }
-    removeIds = await chooseStale(stale);
+    closing = await chooseStale(stale);
   }
 
-  const removal = await removeAgents(removeIds);
-
-  stdout += `${
-    dryRun
-      ? summaryLine(stale.length, "removable", kept, skipped, removal.failed)
-      : summaryLine(removal.removed, "removed", kept, skipped, removal.failed)
-  }\n`;
+  const removal = await closeSessions(closing);
+  const sessions = stale.filter((row) => row.agent.kind === "interactive").length;
+  const closed = dryRun
+    ? { agents: stale.length - sessions, sessions }
+    : { agents: removal.removed, sessions: removal.ended };
+  stdout += `${summaryLine({ ...closed, kept, skipped, failed: removal.failed }, dryRun)}\n`;
 
   return {
     status: 0,

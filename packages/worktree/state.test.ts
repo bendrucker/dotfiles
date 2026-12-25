@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { sandbox } from "#harness";
+import { writeFileSync } from "node:fs";
+import { must, sandbox } from "#harness";
 import type { Sandbox } from "#harness";
-import { capture, defaultBranch, listWorktrees, prState, readWorktrees, remoteHost, UNKNOWN } from "./state.ts";
+import { backedUp, capture, defaultBranch, listWorktrees, prState, readWorktrees, remoteHost, UNKNOWN } from "./state.ts";
 
 let box: Sandbox;
 let originalPath: string | undefined;
@@ -133,15 +134,15 @@ describe("readers over capture", () => {
       name: "gh answers for a github host",
       host: "github.com",
       tool: "gh",
-      stdout: String.raw`MERGED\t12\n`,
-      expected: { state: "MERGED", number: "12" },
+      stdout: String.raw`MERGED\t12\tabc123\n`,
+      expected: { state: "MERGED", number: "12", head: "abc123" },
     },
     {
       name: "glab answers for a gitlab host, and OPENED reads as OPEN",
       host: "gitlab.example.com",
       tool: "glab",
-      stdout: '[{"state":"opened","iid":7}]',
-      expected: { state: "OPEN", number: "7" },
+      stdout: '[{"state":"opened","iid":7,"sha":"abc123"}]',
+      expected: { state: "OPEN", number: "7", head: "abc123" },
     },
   ])("prState: $name", async ({ host, tool, stdout, expected }) => {
     box.stub(tool, `printf '${stdout}'`);
@@ -178,6 +179,38 @@ describe("readers over capture", () => {
     expect(await prState("feature", host)).toEqual(expected);
   });
 
+  describe("a PR opened from a fork", () => {
+    const both = String.raw`remote.origin.url https://github.com/up/r.git\nremote.fork.url git@github.com:Me/r.git`;
+
+    function forge(remotes: string, listing: string): void {
+      box.stub("git", `printf '${remotes}'`);
+      box.stub("gh", `echo "$2" >> "${box.path("gh.calls")}"
+[ "$2" = view ] && { echo 'no pull requests found for branch "feature"' >&2; exit 1; }
+${listing}`);
+    }
+
+    test("is found by name when its head is in one of the remotes", async () => {
+      forge(both, String.raw`printf 'MERGED\t9\tbad\tstranger\nOPEN\t7\tabc123\tme\n'`);
+      expect(await prState("feature", "github.com")).toEqual({ state: "OPEN", number: "7", head: "abc123" });
+    });
+
+    test("is not one a stranger opened from a branch of the same name", async () => {
+      forge(both, String.raw`printf 'MERGED\t9\tbad\tstranger\n'`);
+      expect(await prState("feature", "github.com")).toBeUndefined();
+    });
+
+    test("is unknown when the listing fails", async () => {
+      forge(both, "exit 1");
+      expect(await prState("feature", "github.com")).toEqual({ state: UNKNOWN, number: "" });
+    });
+
+    test("is not looked for in a clone with one remote", async () => {
+      forge("remote.origin.url https://github.com/up/r.git", "exit 1");
+      expect(await prState("feature", "github.com")).toBeUndefined();
+      expect(box.read("gh.calls")).toBe("view\n");
+    });
+  });
+
   // The stubs above answer whatever they are asked, so they cannot catch a flag
   // glab rejects. Real glab exits on an unknown flag, which made every GitLab
   // lookup UNKNOWN and left every dirty survivor deferred.
@@ -198,5 +231,42 @@ describe("readers over capture", () => {
   test("prState is unknown when the forge CLI is absent", async () => {
     process.env.PATH = box.bin;
     expect(await prState("feature", "github.com")).toEqual({ state: UNKNOWN, number: "" });
+  });
+});
+
+describe("backedUp", () => {
+  let repo: string;
+
+  function commit(text: string): string {
+    writeFileSync(box.path("repo", "file"), text);
+    must(["git", "-C", repo, "add", "file"]);
+    must(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "commit.gpgsign=false", "commit", "-q", "-m", text]);
+    return must(["git", "-C", repo, "rev-parse", "HEAD"]).trim();
+  }
+
+  beforeEach(() => {
+    repo = box.mkdir("repo");
+    must(["git", "init", "-q", "-b", "main", repo]);
+    must(["git", "-C", repo, "update-ref", "refs/remotes/origin/main", commit("base")]);
+  });
+
+  test("holds for a tip on a remote-tracking branch", async () => {
+    expect(await backedUp(repo, [])).toBe(true);
+  });
+
+  test("holds for a tip only the PR has", async () => {
+    const tip = commit("pushed to a bare URL");
+    expect(await backedUp(repo, [])).toBe(false);
+    expect(await backedUp(repo, ["other", tip])).toBe(true);
+  });
+
+  test("fails for a commit made since the PR was pushed", async () => {
+    const pushed = commit("pushed");
+    commit("not pushed");
+    expect(await backedUp(repo, [pushed])).toBe(false);
+  });
+
+  test("fails for a path git cannot read", async () => {
+    expect(await backedUp(box.path("gone"), [])).toBe(false);
   });
 });

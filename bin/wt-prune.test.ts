@@ -23,8 +23,8 @@ esac
 exit 0
 `;
 
-// `gh pr view <branch> --json state,number --jq …` resolves to the state under
-// test. An empty state file mimics a branch with no PR, where real gh exits
+// `gh pr view <branch> --json … --jq …` resolves to the state under test, with
+// $PR_HEAD as the tip the forge holds. An empty state file mimics a branch with no PR, where real gh exits
 // nonzero and says so on stderr, and FAIL mimics a lookup that failed. Every call is logged, so a case can assert the
 // forge was never consulted.
 const GH_STUB = `#!/usr/bin/env bash
@@ -36,7 +36,7 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
     "") echo "no pull requests found for branch \\"$3\\"" >&2; exit 1 ;;
     FAIL) echo "HTTP 401: Bad credentials" >&2; exit 1 ;;
   esac
-  printf '%s\\t42\\n' "$state"
+  printf '%s\\t42\\t%s\\n' "$state" "\${PR_HEAD:-}"
 fi
 exit 0
 `;
@@ -124,6 +124,7 @@ afterEach(() => {
     "GH_LOG",
     "GUM_LOG",
     "PR_STATE_FILE",
+    "PR_HEAD",
     "LSOF_CWDS",
     "WT_ALL",
     "WT_PRUNE_MIN_AGE",
@@ -289,6 +290,17 @@ function lockedSurvivor(days: number): string {
   return path;
 }
 
+// A pushed worktree with an open PR, last touched `days` ago, on the same clock.
+function openSurvivor(days: number, row: Partial<Row> = {}): string {
+  const path = join(repo, ".worktrees", "feature-x");
+  listing([
+    worktree({ branch: "main", main: true, current: true, path: repo }),
+    worktree({ branch: "feature-x", path, upstream: { ahead: 0, behind: 0 }, committed: daysAgo(days), ...row }),
+  ]);
+  prStateIs("OPEN");
+  return path;
+}
+
 function daysAgo(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString();
 }
@@ -331,6 +343,7 @@ describe("classifySurvivor decision matrix", () => {
     integrated: false,
     lock: "none",
     armIdle: false,
+    resting: false,
     beforeEnabled: false,
     ageExceeded: false,
     idleExceeded: false,
@@ -338,13 +351,12 @@ describe("classifySurvivor decision matrix", () => {
   });
 
   const cases: [string, SurvivorState, Decision][] = [
-    // Merged wins over a dirty tree and over local commits ahead. A squash
-    // merge leaves both, so only the MERGED forge state proves it landed, and
-    // the landed branch is safe to delete.
+    // Merged wins over a dirty tree and over local commits ahead, which a
+    // squash merge leaves. The uncommitted files never landed, so they are kept.
     [
       "merged beats a dirty local-only tree",
       survivor({ prState: "MERGED", clean: false, beforeEnabled: true, ageExceeded: true }),
-      { action: "remove", reason: "merged", mode: "delete-branch" },
+      { action: "remove", reason: "merged, archived", mode: "archive" },
     ],
     [
       "merged and clean",
@@ -372,6 +384,31 @@ describe("classifySurvivor decision matrix", () => {
       "an open PR is preserved",
       survivor({ prState: "OPEN", onRemote: true }),
       { action: "keep", reason: "open PR" },
+    ],
+    [
+      "an open PR holding all of a resting worktree's work",
+      survivor({ prState: "OPEN", onRemote: true, beforeEnabled: true, resting: true }),
+      { action: "remove", reason: "open PR, pushed", mode: "keep-branch" },
+    ],
+    [
+      "a resting open PR with unpushed commits",
+      survivor({ prState: "OPEN", beforeEnabled: true, resting: true }),
+      { action: "keep", reason: "open PR" },
+    ],
+    [
+      "a resting open PR with the age pass off",
+      survivor({ prState: "OPEN", onRemote: true, resting: true }),
+      { action: "keep", reason: "open PR" },
+    ],
+    [
+      "a resting open PR with a stale lock",
+      survivor({ prState: "OPEN", onRemote: true, beforeEnabled: true, resting: true, lock: "stale" }),
+      { action: "remove", reason: "open PR, pushed", mode: "keep-branch" },
+    ],
+    [
+      "a closed PR with a stale lock",
+      survivor({ prState: "CLOSED", onRemote: true, lock: "stale" }),
+      { action: "remove", reason: "closed, recoverable", mode: "delete-branch" },
     ],
     // The current worktree is never force-removed, even when merged.
     [
@@ -428,7 +465,7 @@ describe("classifySurvivor decision matrix", () => {
     [
       "merged and dirty with a stale lock",
       survivor({ prState: "MERGED", clean: false, lock: "stale" }),
-      { action: "remove", reason: "merged, lock stale", mode: "archive" },
+      { action: "remove", reason: "merged, archived", mode: "archive" },
     ],
     [
       "aged out with a stale lock on work that has not landed",
@@ -950,6 +987,45 @@ describe("prune (black box)", () => {
     expect(prune([], { WT_REMOVE_RC: "2" }).stdout).toBe("");
     expect(log("WT_REMOVE_LOG")).toContain("feature-x");
     expect(lockReason()).toBe("nightly run");
+  });
+
+  test("removes a worktree whose open PR holds its work, keeping the branch", () => {
+    openSurvivor(2);
+    expect(prune(["--before"]).stdout).toBe("1 worktree\n");
+    expect(log("WT_REMOVE_LOG")).toContain("--foreground feature-x");
+    expect(log("WT_REMOVE_LOG")).not.toContain("--force");
+  });
+
+  test.each<{ name: string; days: number; row?: Partial<Row>; cwds: (path: string) => string[] }>([
+    { name: "active within a day", days: 0, cwds: () => ["/"] },
+    { name: "with a process inside", days: 2, cwds: (path) => ["/", path] },
+    { name: "that lsof cannot answer for", days: 2, cwds: () => [] },
+    { name: "with unpushed commits", days: 2, row: { upstream: { ahead: 1, behind: 0 } }, cwds: () => ["/"] },
+    { name: "with uncommitted changes", days: 2, row: { dirty: true }, cwds: () => ["/"] },
+  ])("keeps an open PR's worktree $name", ({ days, row, cwds }) => {
+    processesIn(cwds(openSurvivor(days, row)));
+    expect(prune(["--before", "--dry-run"]).stdout).toMatch(/feature-x +OPEN#42 +keep +open PR/);
+    expect(prune(["--before"]).stdout).toBe("");
+    expect(log("WT_REMOVE_LOG")).toBe("");
+  });
+
+  // A push to a bare URL records no upstream, so only the PR shows the commit
+  // left the machine.
+  test.each<{ name: string; pushed: boolean; decision: RegExp }>([
+    { name: "the PR holds", pushed: true, decision: /CLOSED#42 +remove +closed, recoverable/ },
+    { name: "the PR lacks", pushed: false, decision: /CLOSED#42 +keep +local-only/ },
+  ])("judges a branch with no upstream by whether its tip is one $name", ({ pushed, decision }) => {
+    oldCommit();
+    const path = join(repo, ".worktrees", "feature-x");
+    git(["-C", repo, "worktree", "add", "-q", "-b", "feature-x", path]);
+    git(["-C", path, "-c", "user.name=t", "-c", "user.email=t@t.test", "commit", "-q", "--allow-empty", "-m", "work"]);
+    listing([
+      worktree({ branch: "main", main: true, current: true, path: repo }),
+      worktree({ branch: "feature-x", path, upstream: null }),
+    ]);
+    prStateIs("CLOSED");
+    const tip = Bun.spawnSync({ cmd: ["git", "-C", path, "rev-parse", "HEAD"] }).stdout.toString().trim();
+    expect(prune(["--dry-run"], { PR_HEAD: pushed ? tip : "0".repeat(40) }).stdout).toMatch(decision);
   });
 
   // A repo renamed after a worktree was added leaves the worktree's .git file

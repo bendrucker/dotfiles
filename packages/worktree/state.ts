@@ -9,6 +9,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
 import { z } from "zod";
+import { parseRemote } from "#forges";
 import { isJsonObject } from "#json";
 import { text } from "#worktree/forge";
 
@@ -135,6 +136,8 @@ export async function remoteHost(): Promise<string> {
 export interface PullRequest {
   state: string;
   number: string;
+  // The tip commit the forge holds for it.
+  head?: string;
 }
 
 // What prState answers when the forge could not say: an absent CLI, an expired
@@ -157,22 +160,54 @@ async function pullRequest(branch: string): Promise<PullRequest | undefined> {
     "view",
     branch,
     "--json",
-    "state,number",
+    "state,number,headRefOid",
     "--jq",
-    String.raw`"\(.state)\t\(.number)"`,
+    String.raw`"\(.state)\t\(.number)\t\(.headRefOid)"`,
   ]} < /dev/null`
     .nothrow()
     .quiet();
   if (run.exitCode !== 0) {
-    return /no pull requests found/i.test(run.stderr.toString()) ? undefined : { state: UNKNOWN, number: "" };
+    return /no pull requests found/i.test(run.stderr.toString()) ? forkPullRequest(branch) : { state: UNKNOWN, number: "" };
   }
   const captured = run.stdout.toString().trim();
   if (captured === "") {
     return { state: UNKNOWN, number: "" };
   }
 
-  const [state, number] = captured.split("\t");
-  return { state, number: number ?? "" };
+  const [state, number, head] = captured.split("\t");
+  return { state, number: number ?? "", ...(head ? { head } : null) };
+}
+
+// `gh pr view` misses a PR opened from a fork unless the branch is configured to
+// track it. A listing by name also returns strangers' branches, so the PR counts
+// only when its head sits in a repo this clone has as a remote.
+async function forkPullRequest(branch: string): Promise<PullRequest | undefined> {
+  const urls = await capture(["git", "config", "--get-regexp", String.raw`^remote\..*\.url$`]);
+  const owners = urls.split("\n").map((line) => parseRemote(line.slice(line.indexOf(" ") + 1))?.slug.split("/")[0].toLowerCase());
+  if (owners.length < 2) {
+    return undefined;
+  }
+  const run = await $`${[
+    "gh",
+    "pr",
+    "list",
+    "--head",
+    branch,
+    "--state",
+    "all",
+    "--json",
+    "state,number,headRefOid,headRepositoryOwner",
+    "--jq",
+    String.raw`.[] | "\(.state)\t\(.number)\t\(.headRefOid)\t\(.headRepositoryOwner.login)"`,
+  ]} < /dev/null`
+    .nothrow()
+    .quiet();
+  if (run.exitCode !== 0) {
+    return { state: UNKNOWN, number: "" };
+  }
+  const rows = run.stdout.toString().trim().split("\n").map((line) => line.split("\t"));
+  const own = rows.find((row) => owners.includes((row[3] ?? "").toLowerCase()));
+  return own && { state: own[0], number: own[1], head: own[2] };
 }
 
 async function mergeRequest(branch: string): Promise<PullRequest | undefined> {
@@ -215,7 +250,19 @@ async function mergeRequest(branch: string): Promise<PullRequest | undefined> {
   const state = text(newest.state).toUpperCase();
   // GitLab's own word for an open MR, spelled the way the rest of this reads
   // it, so one classifier covers both forges.
-  return { state: state === "OPENED" ? "OPEN" : state, number: scalar(newest.iid) };
+  const head = text(newest.sha);
+  return { state: state === "OPENED" ? "OPEN" : state, number: scalar(newest.iid), ...(head === "" ? null : { head }) };
+}
+
+// Whether every commit in a checkout also exists off this machine: on a
+// remote-tracking branch, or as the tip a PR holds. The second covers a push to
+// a bare URL, which updates no tracking branch.
+export async function backedUp(path: string, heads: string[]): Promise<boolean> {
+  const tip = await capture(["git", "-C", path, "rev-parse", "--verify", "-q", "HEAD"]);
+  if (tip === "") {
+    return false;
+  }
+  return heads.includes(tip) || (await capture(["git", "-C", path, "rev-list", "--count", tip, "--not", "--remotes"])) === "0";
 }
 
 const DIRT = ["staged", "modified", "untracked", "renamed", "deleted", "conflicted"] as const;
