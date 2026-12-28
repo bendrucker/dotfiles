@@ -4,5 +4,5 @@
 # `collie update` refuses a mise install, so Renovate moves the pin. The service
 # keeps serving the old version's directory until `collie restart`.
 [tools."github:AltanS/collie"]
-version = "1.32.2"
+version = "1.32.3"
 os = ["macos"]
