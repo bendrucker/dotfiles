@@ -7,7 +7,7 @@
 # install_env keeps GOPRIVATE out of the shell, where it would replace any value
 # set for other modules.
 [tools."go:github.com/bendrucker/rex-mcp/cmd/rex-mcp"]
-version = "0.0.0-20261217065906-38714de9da5f"
+version = "0.1.3"
 os = ["macos"]
 install_env = { GOPRIVATE = "github.com/bendrucker/rex-mcp" }
 
