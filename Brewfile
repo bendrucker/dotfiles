@@ -78,6 +78,8 @@ cask 'hazel'
 cask 'jordanbaird-ice'
 cask 'istat-menus'
 cask 'linearmouse'
+cask 'lm-studio' unless corporate
+cask 'lm-studio-bionic' unless corporate
 cask 'monitorcontrol'
 cask 'monodraw'
 cask 'raycast'
