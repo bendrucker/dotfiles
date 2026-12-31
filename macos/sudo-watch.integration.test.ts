@@ -16,6 +16,7 @@ describe.skipIf(!disposable)("sudo-watch", () => {
     run([script, "uninstall"]);
   });
 
+  // Each install compiles the module, which is slow on a cold runner.
   test("installs a module that sudo loads, and installs over itself", () => {
     for (const _ of [1, 2]) {
       const r = run([script, "install"]);
@@ -26,7 +27,7 @@ describe.skipIf(!disposable)("sudo-watch", () => {
     expect(existsSync(module)).toBe(true);
     expect(existsSync(policy)).toBe(true);
     expect(run(["sudo", "-n", "true"]).status).toBe(0);
-  });
+  }, 120_000);
 
   test("uninstalls everything it installed", () => {
     expect(run([script, "uninstall"]).status).toBe(0);
