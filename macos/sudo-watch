@@ -19,11 +19,6 @@
 
 set -eu
 
-# Read the module's source before moving the pin. It decides who gets root.
-commit=ce04b062ccb70ac781a68c832f9d84bb42816718
-sha256=25517b885e476bee7168b5f29491c46070f65ec2f189ffed62bef9b1f9a1c77f
-source=https://raw.githubusercontent.com/mostpinkest/pam-watchid/$commit/Sources/pam-watchid/pam_watchid.swift
-
 module=/usr/local/lib/pam/pam_watchid.so
 policy=/etc/pam.d/sudo_local
 rule="auth       sufficient     $module"
@@ -42,9 +37,7 @@ case "${1-}" in
 install)
   build=$(mktemp -d)
   trap 'rm -rf "$build"' EXIT
-  curl -fsSL -o "$build/pam_watchid.swift" "$source"
-  echo "$sha256  $build/pam_watchid.swift" | shasum -a 256 -c - >/dev/null || fail "the source doesn't match its checksum"
-  swiftc -O -emit-library -o "$build/pam_watchid.so" "$build/pam_watchid.swift"
+  swiftc -O -emit-library -o "$build/pam_watchid.so" "$(dirname "$0")/pam_watchid.swift"
 
   # One root shell does every step, so it can still undo them if the new policy
   # breaks sudo. sudo loads the policy even when root runs it, so `sudo -n true`
