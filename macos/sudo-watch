@@ -1,0 +1,71 @@
+#!/bin/sh
+#
+# Let an Apple Watch approve sudo on this Mac, ahead of the password.
+#
+# Usage: macos/sudo-watch install | uninstall
+#
+# Run it by hand on each Mac that wants it. No installer calls it, because it
+# changes how sudo authenticates and takes the password once.
+#
+# The watch prompt doesn't name the command, and any process running as you can
+# raise one, so approve only what you just started. Dismiss it, or leave the
+# watch out of range, and sudo asks for the password.
+#
+# PAM rejects a whole policy when one of its modules won't load, which takes the
+# password away too. If sudo ever says "unable to initialize PAM", this drops
+# the policy without it:
+#
+#   osascript -e 'do shell script "rm /etc/pam.d/sudo_local" with administrator privileges'
+
+set -eu
+
+# Read the module's source before moving the pin. It decides who gets root.
+commit=ce04b062ccb70ac781a68c832f9d84bb42816718
+sha256=25517b885e476bee7168b5f29491c46070f65ec2f189ffed62bef9b1f9a1c77f
+source=https://raw.githubusercontent.com/mostpinkest/pam-watchid/$commit/Sources/pam-watchid/pam_watchid.swift
+
+module=/usr/local/lib/pam/pam_watchid.so
+policy=/etc/pam.d/sudo_local
+rule="auth       sufficient     $module"
+
+fail() {
+  printf 'sudo-watch: %s\n' "$*" >&2
+  exit 1
+}
+
+[ "$(uname -sm)" = "Darwin arm64" ] || fail "needs a Mac with Apple silicon"
+if [ -e "$policy" ] && [ "$(cat "$policy")" != "$rule" ]; then
+  fail "$policy has other rules, so edit this one by hand: $rule"
+fi
+
+case "${1-}" in
+install)
+  build=$(mktemp -d)
+  trap 'rm -rf "$build"' EXIT
+  curl -fsSL -o "$build/pam_watchid.swift" "$source"
+  echo "$sha256  $build/pam_watchid.swift" | shasum -a 256 -c - >/dev/null || fail "the source doesn't match its checksum"
+  swiftc -O -emit-library -o "$build/pam_watchid.so" "$build/pam_watchid.swift"
+
+  # One root shell does every step, so it can still undo them if the new policy
+  # breaks sudo. sudo loads the policy even when root runs it, so `sudo -n true`
+  # fails there exactly when it would fail for everyone.
+  # shellcheck disable=SC2016
+  sudo sh -c '
+    install -d -o root -g wheel -m 755 "${2%/*}" &&
+      install -o root -g wheel -m 444 "$1" "$2" &&
+      printf "%s\n" "$4" >"$3" &&
+      chmod 444 "$3" &&
+      sudo -n true && exit
+    rm -f "$3" "$2"
+    exit 1
+  ' sh "$build/pam_watchid.so" "$module" "$policy" "$rule" || fail "the install failed and was undone"
+  echo "Installed. Try it with: sudo -k && sudo -v"
+  ;;
+uninstall)
+  # The policy goes first, since one that names a missing module breaks sudo.
+  sudo rm -f "$policy" "$module"
+  ;;
+*)
+  fail "usage: sudo-watch install | uninstall"
+  ;;
+esac

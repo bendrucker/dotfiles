@@ -13,6 +13,12 @@ if [[ -z "${NONINTERACTIVE-}" ]] && [[ ! -t 0 ]]; then
   export NONINTERACTIVE=1
 fi
 
+# brew passes `sudo -A` when this is set. With no one here to answer, that fails
+# a cask's sudo at once, where the watch prompt from macos/sudo-watch would wait.
+if [[ -n "${NONINTERACTIVE-}" ]]; then
+  export SUDO_ASKPASS=/usr/bin/false
+fi
+
 # mise labels each task's lines with its name. MISE_TASK_OUTPUT=summary prints
 # one line per task that passed instead.
 export MISE_TASK_OUTPUT=${MISE_TASK_OUTPUT:-prefix}

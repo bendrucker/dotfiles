@@ -2,7 +2,7 @@
 
 ## Externally Managed Casks
 
-The nightly job has no terminal, so a cask upgrade that needs sudo fails with `sudo: a terminal is required`. That leaves a real app directory in the Caskroom, and every later run fails on `It seems there is already an App at '<caskroom path>'`. Both stop once nothing attempts the upgrade.
+The nightly job has no terminal, so `scripts/install` sets `SUDO_ASKPASS=/usr/bin/false` and a cask upgrade that needs sudo fails. That leaves a real app directory in the Caskroom, and every later run fails on `It seems there is already an App at '<caskroom path>'`. Both stop once nothing attempts the upgrade.
 
 The nightly job avoids those upgrades in two ways:
 
