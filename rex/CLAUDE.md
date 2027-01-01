@@ -24,6 +24,7 @@ A Rex plugin is a folder of Rex config that gives people palette actions and giv
 - `ctx.block_id` is the focused block the invoking client reports. Use it to place something beside the pane a keybinding or the Mac palette ran from, never from the iPad palette, which can report it stale. To choose where to act, use `ctx.session_id` and that session's active window.
 - Decoding and re-encoding JSON in Lua sorts keys and drops nulls. An empty table encodes as `{}`.
 - `rex do` ignores `$REX_SESSION`. Pass `-s <session>` to set `ctx.session_id`, which is nil otherwise. `ctx.block_id` is nil from `rex do`, and `ctx.origin` is `api`.
+- `rex.block.call` in an action reaches only blocks in `ctx.session_id`. For a block in any session, find it with `target.resolve` and call `block.method` through `rex.call`, as `config/blocked/init.lua` does.
 
 ## Lua Blocks
 
