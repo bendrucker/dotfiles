@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ignoresModes, writeStub } from "#harness";
+import { thingsStub } from "#harness/things";
 import { fixture } from "#harness/fixture";
 import { call } from "#harness/call";
 import { setEnv } from "#harness/env";
@@ -383,9 +384,9 @@ beforeEach(() => {
       "exit 0",
     ].join("\n"),
   );
-  // A to-do is filed by handing a things:/// URL to `open`, so a logged line is
-  // the whole observation of whether a latch let one through.
-  writeStub(join(stubs, "open"), `printf '%s\\n' "$2" >>"${join(sandbox, "todos")}"`);
+  // A logged line is the whole observation of whether a latch let a to-do
+  // through.
+  writeStub(join(stubs, "things"), thingsStub(join(sandbox, "todos")));
   writeStub(join(stubs, "osascript"), `printf '%s\\n' "$2" >>"${join(sandbox, "notifications")}"`);
   // A to-do names the machine it was filed from and is keyed on the hardware, so
   // both answers come from a stub rather than from whichever machine runs this.
@@ -402,7 +403,6 @@ beforeEach(() => {
     PATH: `${stubs}:${runnerPath}`,
     XDG_STATE_HOME: join(sandbox, "state"),
     CLAUDE_MANAGED_DIR: join(sandbox, "managed"),
-    THINGS_DATABASE: join(sandbox, "things.sqlite"),
     CLAUDE_PLUGIN_LOG: join(sandbox, "plugin.log"),
     CLAUDE_REPO_HOME: process.env.CLAUDE_REPO_HOME,
     CLAUDECODE: process.env.CLAUDECODE,
@@ -1407,7 +1407,7 @@ describe("main", () => {
 
     expect(await syncCall("main", ["--full"])).toBe(1);
     expect(todoCount()).toBe(1);
-    expect(readLog("todos")).toContain("Claude%20sync%20failed");
+    expect(readLog("todos")).toContain("Claude sync failed");
   });
 
   test("runs the interactive sync through the re-exec without --full", async () => {

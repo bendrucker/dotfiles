@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeStub } from "#harness";
+import { thingsStub, thingsWrites } from "#harness/things";
 import { setEnv } from "#harness/env";
 import { auditRows, capturedLog, driftFingerprint, driftTitle, findingsTable, investigation, main, orphanTable, parseFinding, parseOrphan, repoPath } from "./worktree-prune";
 import type { Finding, Orphan } from "./worktree-prune";
@@ -298,15 +299,8 @@ interface Todo {
   notes: string;
 }
 
-// What `open` was handed, read back as the to-do Things would have created.
 function todos(): Todo[] {
-  return readLines(todosFile).map((url) => {
-    const parsed = new URL(url);
-    return {
-      title: parsed.searchParams.get("title") ?? "",
-      notes: parsed.searchParams.get("notes") ?? "",
-    };
-  });
+  return thingsWrites(todosFile).map(({ attributes: { title = "", notes = "" } }) => ({ title, notes }));
 }
 
 // The script's own status lines. The reporter logs through gum too, and those
@@ -338,8 +332,8 @@ beforeEach(() => {
 
   // A drift run files a Things to-do, and on the Mac this suite also runs on
   // that is a real to-do in the real Today list. The drift path is one example
-  // away at all times, so `open` and `osascript` are not optional.
-  stub("open", `printf '%s\\n' "$2" >> ${shQuote(todosFile)}\n`);
+  // away at all times, so `things` and `osascript` are not optional.
+  stub("things", thingsStub(todosFile));
   stub("gum", `printf '%s\\t%s\\n' "$3" "$4" >> ${shQuote(gumFile)}\n`);
   stub("osascript", "exit 0\n");
 
@@ -358,7 +352,6 @@ beforeEach(() => {
     HOME: sandbox,
     DOTFILES_HOME: dotfiles,
     XDG_STATE_HOME: state,
-    THINGS_DATABASE: join(sandbox, "things.sqlite"),
     PROJECTS: undefined,
     WT_PRUNE_MIN_AGE: undefined,
   });
@@ -366,10 +359,10 @@ beforeEach(() => {
   // A stub that failed to shadow the real command would file real to-dos, so
   // prove the shadowing before every example rather than discovering it from
   // the Today list.
-  Bun.spawnSync({ cmd: ["open", "-g", "stub-probe"], env: process.env });
+  Bun.spawnSync({ cmd: ["things", "--input", "stub-probe", "probe"], env: process.env });
   const filed = readFileSync(todosFile, "utf8");
   if (!filed.startsWith("stub-probe")) {
-    throw new Error(`open resolved to ${filed}`);
+    throw new Error(`things resolved to ${filed}`);
   }
   rmSync(todosFile);
 });
@@ -670,7 +663,7 @@ describe("the sweep pass", () => {
   });
 });
 
-// A refused `open` means nothing was recorded anywhere a person will see it.
+// A refused to-do means nothing was recorded anywhere a person will see it.
 // Carrying the filer's own status out says that, where the 1 a reported failure
 // already exits with, or the 0 a drift report does, reads as a handled run.
 describe("a filing Things refused", () => {
@@ -681,7 +674,7 @@ describe("a filing Things refused", () => {
     { name: "the audit found drift", stubs: { audit: { stdout: LEAK } } },
   ])("carries the refusal out when $name", async ({ stubs: refused }) => {
     stubWtAll(refused);
-    stub("open", "exit 7\n");
+    stub("things", "exit 7\n");
 
     expect(await main()).toBe(7);
   });

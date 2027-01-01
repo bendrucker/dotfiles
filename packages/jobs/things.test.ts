@@ -1,180 +1,136 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { findOpenTodo, findOpenTodos, markerQuery, thingsDatabase, thingsUrl } from "#jobs/things";
+import { rmSync } from "node:fs";
+import { sandbox } from "#harness";
+import type { Sandbox } from "#harness";
+import type { ThingsWrite } from "#harness/things";
+import { addTodo, editTodo, findOpenTodos, localDate } from "#jobs/things";
 
-let sandbox: string;
-const database = process.env.THINGS_DATABASE;
+const MARKER = "dotfiles-job a1b2c3d4/dotfiles-sync/";
+const PATH = process.env.PATH;
 
-// The columns of Things' own TMTask that the read depends on. A schema change
-// upstream shows up as this fixture disagreeing with the query.
-const SCHEMA =
-  "create table TMTask (uuid text, title text, notes text," +
-  " status integer, trashed integer, type integer, creationDate real)";
+let box: Sandbox;
 
-interface Row {
-  uuid: string;
-  notes: string;
-  status?: number;
-  trashed?: number;
-  type?: number;
-}
-
-function makeDatabase(rows: Row[]): string {
-  const path = join(sandbox, `things-${rows.length}-${Math.random()}.sqlite`);
-  const db = new Database(path, { create: true });
-  db.run(SCHEMA);
-  for (const [index, row] of rows.entries()) {
-    db.run("insert into TMTask values (?, ?, ?, ?, ?, ?, ?)", [
-      row.uuid,
-      "Dotfiles sync failed",
-      row.notes,
-      row.status ?? 0,
-      row.trashed ?? 0,
-      row.type ?? 0,
-      index,
-    ]);
-  }
-  db.close();
-  return path;
-}
-
-const MARKER = "dotfiles-job a1b2c3d4/dotfiles-sync/9f8e7d6c5b4a";
-
+// Nothing but the stub is reachable, so a call that escapes it fails instead of
+// changing the real to-dos.
 beforeEach(() => {
-  sandbox = mkdtempSync(join(tmpdir(), "jobs-things-"));
+  box = sandbox("jobs-things");
+  process.env.PATH = box.bin;
+  box.stub("things", `printf '%s\\n' "$@" > '${box.path("args")}'; exec /bin/cat '${box.path("printed")}'`);
+  box.write("printed", "{}\n");
 });
 
 afterEach(() => {
-  if (database === undefined) {
-    delete process.env.THINGS_DATABASE;
-  } else {
-    process.env.THINGS_DATABASE = database;
-  }
-  rmSync(sandbox, { recursive: true, force: true });
+  process.env.PATH = PATH;
+  box.remove();
 });
 
-describe("findOpenTodo", () => {
-  function find(rows: Row[]): ReturnType<typeof findOpenTodo> {
-    process.env.THINGS_DATABASE = makeDatabase(rows);
-    return findOpenTodo(markerQuery(MARKER));
-  }
+function args(): string[] {
+  return box.read("args").split("\n").filter(Boolean);
+}
 
-  test("finds the open to-do carrying the marker, and how much note it has spent", () => {
-    const notes = `- **Machine:** Studio\n\n\`${MARKER}\``;
-    expect(find([{ uuid: "abc", notes }])).toEqual({
-      readable: true,
-      todo: { id: "abc", notesLength: notes.length },
-    });
-  });
+// The one item a write was asked for.
+function written(): ThingsWrite {
+  const [flag, input, tool] = args();
+  expect([flag, tool]).toEqual(["--input", "CreateOrUpdateItems"]);
+  return JSON.parse(input).items[0];
+}
 
-  // Things counts the field in UTF-16 code units, and so does String.length.
-  // SQLite's own length() counts code points, so a note carrying an emoji read
-  // shorter than it is and the append computed against it overran the limit,
-  // losing the tail of the run it was there to record.
-  test("measures a note in the units Things spends its limit in", () => {
-    const notes = `\u{1F525}\u{1F525}\n\`${MARKER}\``;
-    const found = find([{ uuid: "abc", notes }]);
-    expect(found.readable && found.todo?.notesLength).toBe(notes.length);
-    expect(notes.length).toBe([...notes].length + 2);
-  });
+interface Item {
+  id: string;
+  notes: string;
+  created?: string;
+  trashed?: boolean;
+}
 
-  test("ignores a to-do carrying a different marker", () => {
-    const rows = [{ uuid: "abc", notes: "dotfiles-job a1b2c3d4/dotfiles-sync/other" }];
-    expect(find(rows)).toEqual({ readable: true, todo: undefined });
-  });
+function page(...items: Item[]): string {
+  const found = items.map(({ id, notes, created = "2026-12-30T11:00:00Z", trashed }) => ({
+    id,
+    type: "to-do",
+    attributes: { notes, trashed, "creation-date": created },
+  }));
+  return `${JSON.stringify({ items: found })}\n`;
+}
 
-  // Finishing the to-do is how Ben says he dealt with the cause, so its return
-  // afterwards is news and files again rather than reopening what he closed.
-  test.each([
-    { name: "completed", row: { status: 3 } },
-    { name: "canceled", row: { status: 2 } },
-    { name: "trashed", row: { trashed: 1 } },
-    { name: "a project rather than a to-do", row: { type: 1 } },
-  ])("passes over $name", ({ row }) => {
-    expect(find([{ uuid: "abc", notes: MARKER, ...row }])).toEqual({
-      readable: true,
-      todo: undefined,
-    });
-  });
-
-  // A store that answered says the cause was dealt with. One that could not be
-  // read says nothing either way, and the caller's latch decides instead.
-  test("separates a store it could not read from one holding nothing", () => {
-    process.env.THINGS_DATABASE = join(sandbox, "absent.sqlite");
-    expect(findOpenTodo(markerQuery(MARKER))).toEqual({ readable: false });
-  });
-});
-
-// A success completes every cause a job has open, so the read takes a job's
-// marker prefix and returns all of them rather than the newest.
 describe("findOpenTodos", () => {
-  const PREFIX = "dotfiles-job a1b2c3d4/dotfiles-sync/";
+  test("asks for every page of open to-dos holding the marker", async () => {
+    box.write("printed", page());
+    expect(await findOpenTodos(MARKER)).toEqual({ readable: true, todos: [] });
 
-  test("returns every open to-do under the prefix, newest first", () => {
-    process.env.THINGS_DATABASE = makeDatabase([
-      { uuid: "old", notes: `${PREFIX}aaaa` },
-      { uuid: "done", notes: `${PREFIX}bbbb`, status: 3 },
-      { uuid: "other", notes: "dotfiles-job a1b2c3d4/dotfiles-sync-nightly/cccc" },
-      { uuid: "new", notes: `${PREFIX}dddd` },
-    ]);
-    expect(findOpenTodos(markerQuery(PREFIX))).toEqual({
+    const [all, flag, input, tool] = args();
+    expect([all, flag, tool]).toEqual(["--all", "--input", "FindItems"]);
+    expect(JSON.parse(input)).toEqual({ notes: MARKER, types: ["to-do"], status: ["open"] });
+  });
+
+  test("returns the to-dos of every page, newest first", async () => {
+    box.write(
+      "printed",
+      page({ id: "old", notes: `${MARKER}aaaa`, created: "2026-12-28T11:00:00Z" }) +
+        page({ id: "new", notes: `${MARKER}bbbb`, created: "2026-12-30T11:00:00Z" }),
+    );
+    expect(await findOpenTodos(MARKER)).toEqual({
       readable: true,
       todos: [
-        { id: "new", notes: `${PREFIX}dddd` },
-        { id: "old", notes: `${PREFIX}aaaa` },
+        { id: "new", notes: `${MARKER}bbbb` },
+        { id: "old", notes: `${MARKER}aaaa` },
       ],
     });
   });
 
-  test("separates a store it could not read from one holding nothing", () => {
-    process.env.THINGS_DATABASE = join(sandbox, "absent.sqlite");
-    expect(findOpenTodos(markerQuery(PREFIX))).toEqual({ readable: false });
-    process.env.THINGS_DATABASE = makeDatabase([]);
-    expect(findOpenTodos(markerQuery(PREFIX))).toEqual({ readable: true, todos: [] });
+  test.each([
+    { name: "trashed", item: { id: "abc", notes: `${MARKER}aaaa`, trashed: true } },
+    { name: "a match only when case is ignored", item: { id: "abc", notes: MARKER.toUpperCase() } },
+  ])("passes over a to-do that is $name", async ({ item }) => {
+    box.write("printed", page(item));
+    expect(await findOpenTodos(MARKER)).toEqual({ readable: true, todos: [] });
+  });
+
+  // Things holding nothing says the cause was dealt with. Things that could not
+  // be read says nothing either way, and the caller's latch decides instead.
+  test("separates Things it could not read from Things holding nothing", async () => {
+    box.write("printed", "not json\n");
+    expect(await findOpenTodos(MARKER)).toEqual({ readable: false });
+    box.stub("things", "exit 3");
+    expect(await findOpenTodos(MARKER)).toEqual({ readable: false });
+    rmSync(box.path("bin", "things"));
+    expect(await findOpenTodos(MARKER)).toEqual({ readable: false });
   });
 });
 
-// A marker reaches SQLite as a LIKE pattern, where _ matches any character and %
-// any run of them. Both are legal in a job name.
-describe("markerQuery", () => {
-  test("escapes the wildcards LIKE would otherwise read", () => {
-    expect(markerQuery("a_b%c")).toBe(String.raw`%a\_b\%c%`);
+describe("addTodo", () => {
+  const todo = { title: 'Say "hi" & 100%', notes: "one\ntwo $HOME `x`", when: "anytime", tags: ["dotfiles"] };
+
+  test("creates the to-do as given", async () => {
+    expect(await addTodo(todo)).toBe(0);
+    expect(written()).toEqual({ type: "to-do", attributes: todo });
   });
 
-  test("does not match a marker that merely fits the pattern", () => {
-    process.env.THINGS_DATABASE = makeDatabase([
-      { uuid: "abc", notes: "dotfiles-job k/wt-prune/aaaa" },
-    ]);
-    expect(findOpenTodo(markerQuery("dotfiles-job k/wt_prune/aaaa"))).toEqual({
-      readable: true,
-      todo: undefined,
-    });
+  test("carries out the status of a refusal", async () => {
+    box.stub("things", "exit 4");
+    expect(await addTodo(todo)).toBe(4);
+    rmSync(box.path("bin", "things"));
+    expect(await addTodo(todo)).toBe(127);
   });
 });
 
-describe("thingsDatabase", () => {
-  test("takes the override when one is set", () => {
-    process.env.THINGS_DATABASE = "/somewhere/main.sqlite";
-    expect(thingsDatabase()).toBe("/somewhere/main.sqlite");
+describe("editTodo", () => {
+  test("sends only what changes", async () => {
+    expect(await editTodo({ id: "abc", title: "Stale (2 runs)", appendNotes: "" })).toBe(true);
+    expect(written()).toEqual({ type: "to-do", operation: "update", id: "abc", attributes: { title: "Stale (2 runs)" } });
+  });
+
+  test("moves a to-do to Today by date", async () => {
+    await editTodo({ id: "abc", moveToToday: true });
+    expect(written()).toHaveProperty("attributes.when", localDate(new Date()));
+  });
+
+  test("reports a refusal", async () => {
+    box.stub("things", "exit 1");
+    expect(await editTodo({ id: "abc", completed: true })).toBe(false);
   });
 });
 
-describe("thingsUrl", () => {
-  test("percent-encodes every field, so no value can split the URL apart", () => {
-    expect(thingsUrl("add", { title: "a&b=c", notes: "100%" })).toBe(
-      "things:///add?title=a%26b%3Dc&notes=100%25",
-    );
-  });
-
-  // encodeURIComponent spares !'()*, which the unreserved set does not.
-  test("encodes the characters encodeURIComponent leaves behind", () => {
-    expect(thingsUrl("add", { title: "a!'()*" })).toBe("things:///add?title=a%21%27%28%29%2A");
-  });
-
-  test("leaves out a field with nothing in it", () => {
-    expect(thingsUrl("update", { id: "abc", title: "" })).toBe("things:///update?id=abc");
+describe("localDate", () => {
+  test("pads the month and the day", () => {
+    expect(localDate(new Date(2027, 0, 3, 3, 0))).toBe("2027-01-03");
   });
 });

@@ -177,7 +177,7 @@ beforeEach(() => {
   );
 
   writeStub(join(stubs, "osascript"), `printf '%s\\n' "$2" >>"${join(sandbox, "notifications")}"`);
-  writeStub(join(stubs, "open"), `printf 'todo\\n' >>"${join(sandbox, "todos")}"`);
+  writeStub(join(stubs, "things"), `printf 'todo\\n' >>"${join(sandbox, "todos")}"`);
 
   copyRepo(sandbox);
 });

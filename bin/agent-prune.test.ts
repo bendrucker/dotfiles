@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { run, sandbox, stubGum, writeStub } from "#harness";
 import type { Sandbox } from "#harness";
+import { thingsStub } from "#harness/things";
 
 const script = join(import.meta.dir, "agent-prune");
 
@@ -10,7 +11,7 @@ let box: Sandbox;
 beforeEach(() => {
   box = sandbox("agent-prune");
   stubGum(box);
-  box.stub("open", `printf '%s\\n' "$2" >>"${box.path("todos")}"`);
+  box.stub("things", thingsStub(box.path("todos")));
   box.stub("scutil", String.raw`printf '%s\n' Testbox`);
   box.stub("ioreg", `printf '"IOPlatformUUID" = "%s"\\n' 0000-TEST`);
 });
@@ -27,7 +28,6 @@ function prune() {
     env: {
       DOTFILES_HOME: box.path("dotfiles"),
       XDG_STATE_HOME: box.path("state"),
-      THINGS_DATABASE: box.path("things.sqlite"),
     },
   });
 }
@@ -44,7 +44,7 @@ test("removes stale agents without prompting and clears the latch", () => {
 test("files a to-do carrying both streams when the prune fails", () => {
   stubPruneAgents("echo listed; echo 'claude exploded' >&2; exit 2");
   expect(prune().status).toBe(1);
-  const todo = decodeURIComponent(box.read("todos"));
+  const todo = box.read("todos");
   expect(todo).toContain("Nightly agent prune failed");
   expect(todo).toContain("listed");
   expect(todo).toContain("claude exploded");
