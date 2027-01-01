@@ -119,6 +119,16 @@ Picking a session focuses the pane already showing it. Otherwise a second picker
 - A floating pane opened right after a `rex.ui` prompt may not get focus ([Discord](https://discord.com/channels/1546797889009881158/1572841696285298688)).
 - The Mac app can ignore a new or changed Lua action after `rex config reload` until it is relaunched.
 
+## Blocked Terminals
+
+An agent that leaves a terminal waiting on you, such as at a sign-in, marks it as blocked so that Rex shows which tab needs you and why:
+
+```sh
+rex do blocked block=<id> kind=auth msg='Press Enter, then sign in to Docker'
+```
+
+`kind` is `permission`, `question`, or `auth`. The mark leaves typed text alone and goes away at the terminal's next shell prompt. The action prints a [program status](https://www.superlogical.com/rex/docs/build/program-status) report on the terminal's tty, because Rex has no command that sets one.
+
 ## Projects
 
 A Rex session is a project: an area of work that spans several repositories and has feeds of candidate work. The `[[session]]` tables in `~/.config/rex/sessions.toml` describe each project. The file is machine-local and untracked, so employer projects stay out of this repository. The projects plugin reads it. `$REX_SESSIONS` names another file in its place, for a preview on fixture projects.
