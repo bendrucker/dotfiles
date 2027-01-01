@@ -195,7 +195,7 @@ beforeEach(async () => {
   );
 
   stub("osascript", `printf '%s\\n' "$2" >>"${join(sandbox, "notifications")}"`);
-  stub("open", `printf 'todo\\n' >>"${join(sandbox, "todos")}"`);
+  stub("things", `printf 'todo\\n' >>"${join(sandbox, "todos")}"`);
 
   process.env.PATH = `${stubs}:${environment.PATH}`;
   delete process.env.GUM_CHOICE;

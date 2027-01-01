@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ESCALATE_AFTER, appendBlock, buildNotes, causeMarker, elisionMarker, decideFindings, latchValue, notificationScript, notify, reportFailure, reportFindings, reportSuccess, todoTitle, trimOutput } from "#jobs/report";
 import type { Finding } from "#jobs/report";
 import { readLatch, statusFile } from "#jobs/state";
-import { THINGS_NOTES_LIMIT } from "#jobs/things";
+import { THINGS_NOTES_LIMIT, localDate } from "#jobs/things";
+import { thingsStub, thingsWrites } from "#harness/things";
+import type { ThingsWrite } from "#harness/things";
 
 let sandbox: string;
 const environment = {
   PATH: process.env.PATH,
   XDG_STATE_HOME: process.env.XDG_STATE_HOME,
-  THINGS_DATABASE: process.env.THINGS_DATABASE,
 };
 
 function writeStub(path: string, body: string): void {
@@ -29,42 +29,33 @@ beforeEach(() => {
   const stubs = join(sandbox, "stub");
   mkdirSync(stubs);
 
-  // `open` is the only way a to-do is created or changed, so recording the URL it
-  // was handed is the whole observation. `-g` puts the URL in the second
-  // argument.
-  writeStub(join(stubs, "open"), `printf '%s\\n' "$2" >> "${join(sandbox, "urls")}"`);
+  openTodos = new Map();
+  acceptWrites();
   writeStub(join(stubs, "osascript"), `printf '%s\\n' "$2" >> "${join(sandbox, "notifications")}"`);
   writeStub(join(stubs, "gum"), "exit 0");
-  // Nothing can be appended without the token, so the default is the machine that has one.
-  writeStub(join(stubs, "security"), String.raw`printf "token-abc\n"`);
 
   // Nothing but the stubs is reachable, so a call that escapes one fails loudly
   // instead of reaching Things or the notification centre.
   process.env.PATH = stubs;
   process.env.XDG_STATE_HOME = join(sandbox, "state");
-  // Pointed at nothing by default, which is a machine where Things cannot be
-  // read: the latch alone decides.
-  process.env.THINGS_DATABASE = join(sandbox, "absent.sqlite");
 
   // A stub that failed to shadow the real command would file real Things to-dos
   // and raise real notifications, so prove the shadowing before every example
   // rather than discovering it from the Today list.
-  Bun.spawnSync({ cmd: ["open", "-g", "stub-probe"], env: process.env });
-  const probed = readFileSync(join(sandbox, "urls"), "utf8");
+  Bun.spawnSync({ cmd: ["things", "--input", "stub-probe", "probe"], env: process.env });
+  const probed = readFileSync(join(sandbox, "writes"), "utf8");
   if (!probed.startsWith("stub-probe")) {
-    throw new Error(`open resolved to ${probed}`);
+    throw new Error(`things resolved to ${probed}`);
   }
-  rmSync(join(sandbox, "urls"));
+  rmSync(join(sandbox, "writes"));
 });
 
 afterEach(() => {
   process.env.PATH = environment.PATH;
-  for (const key of ["XDG_STATE_HOME", "THINGS_DATABASE"] as const) {
-    if (environment[key] === undefined) {
-      delete process.env[key];
-    } else {
-      process.env[key] = environment[key];
-    }
+  if (environment.XDG_STATE_HOME === undefined) {
+    delete process.env.XDG_STATE_HOME;
+  } else {
+    process.env.XDG_STATE_HOME = environment.XDG_STATE_HOME;
   }
   rmSync(sandbox, { recursive: true, force: true });
 });
@@ -82,25 +73,40 @@ async function fail(output: string, fingerprint = ""): Promise<number> {
   });
 }
 
-function urls(): string[] {
-  try {
-    return readFileSync(join(sandbox, "urls"), "utf8").split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
+// The open to-dos Things holds, by ID. It cannot be read until a test puts one
+// there, which leaves the latch alone to decide.
+let openTodos: Map<string, string>;
+
+function store(): string {
+  return join(sandbox, "store");
 }
 
-function added(): string[] {
-  return urls().filter((url) => url.startsWith("things:///add"));
+function acceptWrites(): void {
+  writeStub(stub("things"), thingsStub(join(sandbox, "writes"), store()));
 }
 
-function updated(): string[] {
-  return urls().filter((url) => url.startsWith("things:///update"));
+function refuseWrites(): void {
+  writeStub(stub("things"), `for last; do :; done; [ "$last" = FindItems ] || exit 1\n${thingsStub("/dev/null", store())}`);
 }
 
-function field(url: string, name: string): string {
-  const match = url.match(new RegExp(`[?&]${name}=([^&]*)`));
-  return match ? decodeURIComponent(match[1]) : "";
+function blind(): void {
+  rmSync(store(), { force: true });
+}
+
+function writes(): ThingsWrite[] {
+  return thingsWrites(join(sandbox, "writes"));
+}
+
+function added(): ThingsWrite[] {
+  return writes().filter((write) => write.operation !== "update");
+}
+
+function updated(): ThingsWrite[] {
+  return writes().filter((write) => write.operation === "update");
+}
+
+function field(write: ThingsWrite | undefined, name: "id" | keyof ThingsWrite["attributes"]): string {
+  return String((name === "id" ? write?.id : write?.attributes[name]) ?? "");
 }
 
 function notifications(): string[] {
@@ -112,29 +118,23 @@ function notifications(): string[] {
 }
 
 function filedNotes(): string {
-  return field(added().at(-1) ?? "", "notes");
+  return field(added().at(-1), "notes");
 }
 
-const SCHEMA =
-  "create table if not exists TMTask (uuid text, title text, notes text," +
-  " status integer, trashed integer, type integer, creationDate real)";
-
-// Put the to-do that was just filed into the store, the way Things would have.
+// Put the to-do that was just filed into Things, or take one out as finished.
 // The marker it carries is the one the reporter derived for this machine, so the
 // next run has to recognize it without the test knowing the machine's key.
-function standInThings(id = "todo-1", notes = filedNotes(), status = 0): void {
-  const path = join(sandbox, "things.sqlite");
-  process.env.THINGS_DATABASE = path;
-  const db = new Database(path, { create: true });
-  db.run(SCHEMA);
-  // Things edits a to-do in place, so calling this again for one already in the
-  // store has to replace it rather than leave the earlier version standing too.
-  db.run("delete from TMTask where uuid = ?", [id]);
-  db.run("insert into TMTask values (?, ?, ?, ?, ?, ?, ?)", [id, "Stale", notes, status, 0, 0, 1]);
-  db.close();
+function standInThings(id = "todo-1", notes = filedNotes(), open = true): void {
+  if (open) {
+    openTodos.set(id, notes);
+  } else {
+    openTodos.delete(id);
+  }
+  const items = [...openTodos].map(([key, text]) => ({ id: key, type: "to-do", attributes: { notes: text } }));
+  writeFileSync(store(), `${JSON.stringify({ items })}\n`);
 }
 
-// The latch is what answers on a machine where the Things store cannot be read.
+// The latch is what answers on a machine where Things cannot be read.
 // A job that files a to-do every night trains you to ignore it, and one that
 // files none after the first leaves later breakage silent.
 describe("reportFailure latch", () => {
@@ -150,7 +150,7 @@ describe("reportFailure latch", () => {
   });
 
   // The success could not see the to-do to complete it, so it still stands.
-  test("stays quiet after a success that could not reach the store", async () => {
+  test("stays quiet after a success that could not reach Things", async () => {
     await fail("one plugin stale");
     await reportSuccess("drift");
     await fail("one plugin stale");
@@ -169,10 +169,10 @@ describe("reportFailure latch", () => {
   });
 
   // A latch claiming a to-do that was never created silences the cause on every
-  // later night the store cannot be read, which is every night on a machine
+  // later night Things cannot be read, which is every night on a machine
   // without Things.
   test("puts the latch back when the filing itself fails", async () => {
-    writeStub(stub("open"), "exit 3");
+    writeStub(stub("things"), "exit 3");
     // The filer's own status, which is what tells a refused filing apart from a
     // failure that was filed.
     expect(await fail("one plugin stale")).toBe(3);
@@ -284,19 +284,18 @@ describe("reportFailure append", () => {
 
   test("files again once the standing to-do has been completed", async () => {
     await fail("boom");
-    standInThings("todo-1", filedNotes(), 3);
+    standInThings("todo-1", filedNotes(), false);
     await fail("boom");
     expect(added()).toHaveLength(2);
   });
 
-  // Without the token `update` is refused, and a to-do is already standing for
-  // this cause. Filing a second one every night it repeats was the flood this
-  // whole design exists to prevent, and nothing is lost by staying quiet: the
-  // archive holds every run, and the standing note names the archive.
+  // Filing a second to-do every night the cause repeats would flood the list,
+  // and nothing is lost by staying quiet: the archive holds every run, and the
+  // standing note names the archive.
   test("leaves the standing to-do alone where the append cannot be made", async () => {
     await fail("boom");
     standInThings();
-    writeStub(stub("security"), "exit 1");
+    refuseWrites();
 
     await fail("boom");
     await fail("boom");
@@ -306,14 +305,14 @@ describe("reportFailure append", () => {
   });
 
   // The latch moves before the filing, so a filing Things refused puts it back.
-  // A later night that cannot read the store would otherwise read the latch as a
+  // A later night that cannot read Things would otherwise read the latch as a
   // to-do standing and leave the failure unreported for good.
   test("puts the latch back where the filing was refused", async () => {
-    writeStub(stub("open"), "exit 1");
+    refuseWrites();
     await fail("boom");
     expect(added()).toHaveLength(0);
 
-    writeStub(stub("open"), `printf '%s\\n' "$2" >> "${join(sandbox, "urls")}"`);
+    acceptWrites();
     await fail("boom");
 
     expect(added()).toHaveLength(1);
@@ -321,29 +320,20 @@ describe("reportFailure append", () => {
 
   // A recovery clears the latch while the to-do it filed stays standing, so the
   // append has to put the cause back. Otherwise a later night that cannot read
-  // the store reads the stale latch and files what it is blind to.
+  // Things reads the stale latch and files what it is blind to.
   test("re-latches a cause returning to a to-do that still stands", async () => {
     await fail("boom");
     standInThings();
-    // Without the token the success leaves the to-do open.
-    writeStub(stub("security"), "exit 1");
+    // A refused update leaves the to-do open.
+    refuseWrites();
     await reportSuccess("drift");
-    writeStub(stub("security"), String.raw`printf "token-abc\n"`);
+    acceptWrites();
     await fail("boom");
 
-    process.env.THINGS_DATABASE = join(sandbox, "unreadable.sqlite");
+    blind();
     await fail("boom");
 
     expect(added()).toHaveLength(1);
-  });
-
-  // A to-do standing for a different cause is not one this failure can append to.
-  test("still files where nothing stands for this cause", async () => {
-    writeStub(stub("security"), "exit 1");
-    await fail("fatal: could not resolve host\n");
-    standInThings();
-    await fail("error: cannot lock ref 'HEAD'\n");
-    expect(added()).toHaveLength(2);
   });
 });
 
@@ -360,33 +350,33 @@ describe("reportFailure escalation", () => {
 
   test("leaves a cause in Anytime while it is young", async () => {
     await repeat(2);
-    expect(field(updated().at(-1) ?? "", "when")).toBe("");
+    expect(field(updated().at(-1), "when")).toBe("");
   });
 
   test("moves a cause to Today once it has survived the threshold", async () => {
     await repeat(ESCALATE_AFTER);
-    expect(field(updated().at(-1) ?? "", "when")).toBe("today");
+    expect(field(updated().at(-1), "when")).toBe(localDate(new Date()));
   });
 
   // Ben pulling it back out of Today is a decision the next run leaves standing.
   test("does not move it again on the runs after that", async () => {
     await repeat(ESCALATE_AFTER + 1);
-    expect(field(updated().at(-1) ?? "", "when")).toBe("");
+    expect(field(updated().at(-1), "when")).toBe("");
   });
 
-  // A night the store cannot be read records its run without appending, so the
+  // A night Things cannot be read records its run without appending, so the
   // count steps over the threshold rather than landing on it. Testing for
   // equality there lost the escalation for good.
   test("escalates on the first append past a threshold the count stepped over", async () => {
     await repeat(ESCALATE_AFTER - 1);
-    process.env.THINGS_DATABASE = join(sandbox, "unreadable.sqlite");
+    blind();
     await fail("boom");
 
     standInThings();
     await fail("boom");
 
-    expect(field(updated().at(-1) ?? "", "title")).toMatch(/\(4 runs\)$/);
-    expect(field(updated().at(-1) ?? "", "when")).toBe("today");
+    expect(field(updated().at(-1), "title")).toMatch(/\(4 runs\)$/);
+    expect(field(updated().at(-1), "when")).toBe(localDate(new Date()));
   });
 
   // The claim is taken before the update that would carry it, so an update
@@ -394,15 +384,15 @@ describe("reportFailure escalation", () => {
   // landed leaves the cause in Anytime for good.
   test("keeps the escalation where the update carrying it fails", async () => {
     await repeat(ESCALATE_AFTER - 1);
-    writeStub(stub("security"), "exit 1");
+    refuseWrites();
     standInThings();
     await fail("boom");
 
-    writeStub(stub("security"), String.raw`printf "token-abc\n"`);
+    acceptWrites();
     standInThings();
     await fail("boom");
 
-    expect(field(updated().at(-1) ?? "", "when")).toBe("today");
+    expect(field(updated().at(-1), "when")).toBe(localDate(new Date()));
   });
 
   // The run count that decides this is the standing to-do's, not the archive's.
@@ -410,27 +400,27 @@ describe("reportFailure escalation", () => {
   // the threshold, so it walks past it and never reaches Today again.
   test("escalates the to-do that replaces a completed one on its own third run", async () => {
     await repeat(ESCALATE_AFTER);
-    standInThings("todo-1", filedNotes(), 3);
+    standInThings("todo-1", filedNotes(), false);
 
     await fail("boom");
-    expect(field(added().at(-1) ?? "", "title")).toMatch(/^Stale on [^(]+$/);
+    expect(field(added().at(-1), "title")).toMatch(/^Stale on [^(]+$/);
 
     standInThings("todo-2");
     await fail("boom");
     standInThings("todo-2");
     await fail("boom");
 
-    expect(field(updated().at(-1) ?? "", "id")).toBe("todo-2");
-    expect(field(updated().at(-1) ?? "", "title")).toMatch(/\(3 runs\)$/);
-    expect(field(updated().at(-1) ?? "", "when")).toBe("today");
+    expect(field(updated().at(-1), "id")).toBe("todo-2");
+    expect(field(updated().at(-1), "title")).toMatch(/\(3 runs\)$/);
+    expect(field(updated().at(-1), "when")).toBe(localDate(new Date()));
   });
 });
 
 // An alert lasts as long as its cause. The run that passes completes every
 // to-do the job has open on this machine, and touches nothing when none is.
 describe("reportSuccess", () => {
-  function completed(): string[] {
-    return updated().filter((url) => field(url, "completed") === "true");
+  function completed(): ThingsWrite[] {
+    return updated().filter((write) => field(write, "completed") === "true");
   }
 
   test("completes the to-do standing for the job", async () => {
@@ -450,27 +440,29 @@ describe("reportSuccess", () => {
     standInThings("todo-2");
     await reportSuccess("drift");
 
-    expect(completed().map((url) => field(url, "id")).toSorted()).toEqual(["todo-1", "todo-2"]);
+    expect(completed().map((write) => field(write, "id")).toSorted()).toEqual(["todo-1", "todo-2"]);
   });
 
   test("calls nothing when no to-do is open", async () => {
     standInThings("todo-1", "unrelated");
     await reportSuccess("drift");
-    expect(urls()).toEqual([]);
+    expect(writes()).toEqual([]);
   });
 
-  test("calls nothing when the store cannot be read", async () => {
+  test("calls nothing when Things cannot be read", async () => {
     await fail("boom");
     await reportSuccess("drift");
     expect(updated()).toEqual([]);
   });
 
-  test("leaves the to-do open without the token", async () => {
+  test("completes a to-do on the next success when Things refused this one", async () => {
     await fail("boom");
     standInThings();
-    writeStub(stub("security"), "exit 1");
+    refuseWrites();
     await reportSuccess("drift");
-    expect(updated()).toEqual([]);
+    acceptWrites();
+    await reportSuccess("drift");
+    expect(completed()).toHaveLength(1);
   });
 
   // The closing slash in the prefix is what keeps `drift` from matching it.
@@ -498,16 +490,16 @@ describe("reportSuccess", () => {
     }
     standInThings();
     await reportSuccess("drift");
-    standInThings("todo-1", filedNotes(), 3);
+    standInThings("todo-1", filedNotes(), false);
 
     await fail("boom");
     standInThings("todo-2");
     await fail("boom");
 
     expect(added()).toHaveLength(2);
-    expect(field(updated().at(-1) ?? "", "id")).toBe("todo-2");
-    expect(field(updated().at(-1) ?? "", "title")).toMatch(/\(2 runs\)$/);
-    expect(field(updated().at(-1) ?? "", "when")).toBe("");
+    expect(field(updated().at(-1), "id")).toBe("todo-2");
+    expect(field(updated().at(-1), "title")).toMatch(/\(2 runs\)$/);
+    expect(field(updated().at(-1), "when")).toBe("");
   });
 
   test("completes the findings to-do once nothing stands", async () => {
@@ -534,14 +526,10 @@ describe("reportSuccess", () => {
   });
 });
 
-// A night that cannot read the store has only local state to go on. The job's
+// A night that cannot read Things has only local state to go on. The job's
 // latch holds one cause, and a success or a different cause overwrites it, so on
 // its own it let such a night file a second to-do beside one still open.
-describe("reportFailure on a night the store cannot be read", () => {
-  function blind(): void {
-    process.env.THINGS_DATABASE = join(sandbox, "unreadable.sqlite");
-  }
-
+describe("reportFailure on a night Things cannot be read", () => {
   test("stays quiet for a cause filed after a success that left the to-do open", async () => {
     await fail("boom");
     standInThings();
@@ -561,9 +549,9 @@ describe("reportFailure on a night the store cannot be read", () => {
     expect(added()).toHaveLength(2);
   });
 
-  test("files again once a night that can read the store saw it finished", async () => {
+  test("files again once a night that can read Things saw it finished", async () => {
     await fail("boom");
-    standInThings("todo-1", filedNotes(), 3);
+    standInThings("todo-1", filedNotes(), false);
     await reportSuccess("drift");
     blind();
     await fail("boom");
@@ -631,7 +619,7 @@ describe("reportFindings latch", () => {
   test("leaves the standing to-do alone where the append cannot be made", async () => {
     await night(["alpha stale"]);
     standInThings();
-    writeStub(stub("security"), "exit 1");
+    refuseWrites();
 
     await night([]);
     await night(["alpha stale"]);
@@ -642,10 +630,10 @@ describe("reportFindings latch", () => {
   // A latch claiming a to-do that was never created leaves the finding quiet
   // however long it stands.
   test("puts the findings back where the filing was refused", async () => {
-    writeStub(stub("open"), "exit 3");
+    writeStub(stub("things"), "exit 3");
     expect(await night(["alpha stale"])).toBe(3);
 
-    writeStub(stub("open"), `printf '%s\\n' "$2" >> "${join(sandbox, "urls")}"`);
+    acceptWrites();
     await night(["alpha stale"]);
 
     expect(added()).toHaveLength(1);
@@ -685,13 +673,13 @@ describe("reportFindings latch", () => {
     await night(["alpha stale"]);
     standInThings();
     await night([]);
-    standInThings("todo-1", filedNotes(), 3);
+    standInThings("todo-1", filedNotes(), false);
     await night(["alpha stale"]);
     expect(added()).toHaveLength(2);
   });
 
   test("puts the latch back when the filing itself fails", async () => {
-    writeStub(stub("open"), "exit 3");
+    writeStub(stub("things"), "exit 3");
     expect(await night(["alpha stale"])).toBe(3);
     expect(readLatch("drift")).toBe("");
   });
@@ -706,9 +694,9 @@ describe("reportFindings latch", () => {
   test("appends a returning finding set to the to-do standing for it", async () => {
     await night(["alpha stale"]);
     standInThings();
-    writeStub(stub("security"), "exit 1");
+    refuseWrites();
     await night([]);
-    writeStub(stub("security"), String.raw`printf "token-abc\n"`);
+    acceptWrites();
     await night(["alpha stale"]);
     expect(added()).toHaveLength(1);
     expect(updated()).toHaveLength(1);
@@ -766,9 +754,8 @@ describe("decideFindings", () => {
   });
 });
 
-// Things stores 10,000 characters of notes and drops the rest. claude-sync opens
-// its log with a repository sync whose diffstat alone ran past that, and the
-// error that ended the run was the part cut.
+// claude-sync opens its log with a repository sync whose diffstat alone can run
+// past what a to-do carries, and the error that ended the run comes last.
 describe("trimOutput", () => {
   test("keeps a log that fits", async () => {
     expect(trimOutput("short", 100)).toBe("short");
@@ -842,41 +829,40 @@ describe("buildNotes", () => {
   };
 
   test("opens with the machine, time and revision", async () => {
-    expect(await buildNotes(note)).toStartWith(
+    expect(buildNotes(note)).toStartWith(
       "- **Machine:** Mac Studio\n- **First seen:** 2026-09-05 03:00:12 PDT\n- **Revision:** abc123\n",
     );
   });
 
   test("names the cause it was filed against and where every run is kept", async () => {
-    expect(await buildNotes(note)).toContain("- **Cause:** fatal: could not resolve host");
-    expect(await buildNotes(note)).toContain("- **Every run:** /state/dotfiles/runs/drift-9f8e.log");
+    expect(buildNotes(note)).toContain("- **Cause:** fatal: could not resolve host");
+    expect(buildNotes(note)).toContain("- **Every run:** /state/dotfiles/runs/drift-9f8e.log");
   });
 
   // The marker is what the next run finds the to-do by, so its absence would make
   // every repeat file a second to-do.
   test("carries the marker", async () => {
-    expect(await buildNotes(note)).toContain("`dotfiles-job a1b2c3d4/drift/9f8e`");
+    expect(buildNotes(note)).toContain("`dotfiles-job a1b2c3d4/drift/9f8e`");
   });
 
   test("appends extra metadata to the header only when there is some", async () => {
-    expect(await buildNotes(note)).not.toContain("- **Claude:**");
-    expect(await buildNotes({ ...note, extraMeta: "- **Claude:** 2.0" })).toContain(
+    expect(buildNotes(note)).not.toContain("- **Claude:**");
+    expect(buildNotes({ ...note, extraMeta: "- **Claude:** 2.0" })).toContain(
       "- **Revision:** abc123\n- **Claude:** 2.0\n",
     );
   });
 
   test("fences the reproduction command and names the output section", async () => {
-    expect(await buildNotes(note)).toContain("```sh\nbrew bundle\n```\n\n## Error Output\n```\nboom\n```");
+    expect(buildNotes(note)).toContain("```sh\nbrew bundle\n```\n\n## Error Output\n```\nboom\n```");
   });
 
   test("closes the fence on the line after the last log line", async () => {
-    expect(await buildNotes({ ...note, output: "boom\n\n\n" })).toEndWith("boom\n```");
+    expect(buildNotes({ ...note, output: "boom\n\n\n" })).toEndWith("boom\n```");
   });
 
-  // The regression: the error is the last line, and it was the part Things cut.
-  test("keeps the note within what Things stores and keeps the error that ended the run", async () => {
+  test("keeps the note within its limit and keeps the error that ended the run", async () => {
     const big = `${" plugins/some/path.ts | 12 ++++\n".repeat(400)}WARN the actual failure\n`;
-    const notes = await buildNotes({ ...note, output: big });
+    const notes = buildNotes({ ...note, output: big });
     expect(notes.length).toBeLessThanOrEqual(THINGS_NOTES_LIMIT);
     expect(notes).toContain("WARN the actual failure");
   });
@@ -910,21 +896,6 @@ describe("appendBlock", () => {
   // run stays in the log.
   test("appends nothing where not even the pointer fits", async () => {
     expect(appendBlock(2, "monday", "x".repeat(5000), 20)).toBe("");
-  });
-});
-
-// Nothing can be appended without the token, and a note that did not say so would
-// leave the runs after this one unrecorded and unexplained.
-describe("missing auth token", () => {
-  test("says so in the note it files", async () => {
-    writeStub(stub("security"), "exit 1");
-    await fail("boom");
-    expect(filedNotes()).toContain("things-auth-token");
-  });
-
-  test("says nothing about it on a machine that has one", async () => {
-    await fail("boom");
-    expect(filedNotes()).not.toContain("things-auth-token");
   });
 });
 

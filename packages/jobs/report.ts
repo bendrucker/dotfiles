@@ -2,7 +2,7 @@
 // cause per machine, with the runs after the first appended to it. The to-do is
 // the record, carrying a marker that names the machine, the job and the cause.
 // Completing it says the cause was dealt with, so its return files again. The
-// next run that passes completes it, where the store can be read.
+// next run that passes completes it, where Things can be read.
 //
 // They land in Anytime rather than Today, which is the working list Ben builds
 // each morning. A cause that survives ESCALATE_AFTER runs moves to Today.
@@ -27,12 +27,10 @@ import { TRAILING_NEWLINES, readLatch, writeLatch } from "#jobs/state";
 import {
   THINGS_NOTES_LIMIT,
   addTodo,
-  authToken,
   editTodo,
-  findOpenTodo,
   findOpenTodos,
-  markerQuery,
 } from "#jobs/things";
+import type { Todo } from "#jobs/things";
 
 const LANDING = "anytime";
 const TAG = "dotfiles";
@@ -125,7 +123,7 @@ export interface FailureNote {
   output: string;
 }
 
-export async function buildNotes(note: FailureNote): Promise<string> {
+export function buildNotes(note: FailureNote): string {
   let notes =
     `- **Machine:** ${note.machine}\n` +
     `- **First seen:** ${note.time}\n` +
@@ -137,11 +135,6 @@ export async function buildNotes(note: FailureNote): Promise<string> {
     notes += `\n- **Cause:** ${note.cause}`;
   }
   notes += `\n- **Every run:** ${note.logPath}`;
-  // Without the token nothing can be appended here, so the note says so once
-  // rather than the runs after this one going unrecorded and unexplained.
-  if (!(await authToken())) {
-    notes += `\n- **Appends are off:** ${TOKEN_REMEDY}`;
-  }
   notes += `\n\n\`${note.marker}\``;
 
   const suffix = "\n```";
@@ -154,9 +147,6 @@ export async function buildNotes(note: FailureNote): Promise<string> {
   // trailing blank lines in the log would otherwise push it away from the text.
   return notes + trimmed.replace(TRAILING_NEWLINES, "") + suffix;
 }
-
-const TOKEN_REMEDY =
-  "store the Things auth token as the `things-auth-token` keychain item";
 
 // What a repeat adds to a to-do that already exists, sized to what the note has
 // left and reduced to a pointer at the log where the output will not fit at all.
@@ -171,7 +161,7 @@ export function appendBlock(run: number, at: string, output: string, budget: num
     return `${heading}${fences}${trimmed.replace(TRAILING_NEWLINES, "")}\n\`\`\``;
   }
 
-  // An empty append-notes drops out of the URL, so the run count in the title
+  // An empty block is left out of the edit, so the run count in the title
   // still lands and the run is still in the log.
   const pointer = `${heading}${POINTER}`;
   return pointer.length <= budget ? pointer : "";
@@ -221,19 +211,16 @@ export async function reportSuccess(job: string): Promise<void> {
 
 const CAUSE_IN_MARKER = /^[0-9a-f]+/;
 
-// LIKE matches ASCII case-insensitively, so a note can match the query without
-// holding the prefix as written.
 function causeIn(notes: string, prefix: string): string | undefined {
-  const at = notes.indexOf(prefix);
-  return at === -1 ? undefined : notes.slice(at + prefix.length).match(CAUSE_IN_MARKER)?.[0];
+  return notes.slice(notes.indexOf(prefix) + prefix.length).match(CAUSE_IN_MARKER)?.[0];
 }
 
 async function closeStanding(job: string): Promise<void> {
   const prefix = jobMarker(await machineKeyOf(), job);
-  const lookup = findOpenTodos(markerQuery(prefix));
+  const lookup = await findOpenTodos(prefix);
   if (!lookup.readable) {
     // The to-do stays filed in the record, so a return on a night that cannot
-    // see the store appends nothing and files nothing beside it.
+    // see Things appends nothing and files nothing beside it.
     if (filedCauses(job).length > 0) {
       await log("info", `${job} passed, but Things could not be read to complete its to-do`);
     }
@@ -248,11 +235,6 @@ async function closeStanding(job: string): Promise<void> {
     }
   }
   if (open.length === 0) {
-    return;
-  }
-
-  if (!(await authToken())) {
-    await log("warn", `${job} passed, but its to-do stays open: ${TOKEN_REMEDY}`);
     return;
   }
 
@@ -287,7 +269,7 @@ export interface FailureReport {
 
 // File a Things to-do for the failure, or append this run to the one already
 // standing for it. Returns the exit status the CLI should carry: nonzero only
-// when Things refused the URL.
+// when Things refused the to-do.
 export async function reportFailure(report: FailureReport): Promise<number> {
   const cause = report.fingerprint
     ? causeOf([report.fingerprint])
@@ -306,7 +288,7 @@ interface Filing {
   cause: string;
   // The line of output the cause was read from, for the note to name.
   causeLine: string;
-  // The job whose latch stands in for Things where the store cannot be read.
+  // The job whose latch stands in for Things where it cannot be read.
   // Omitted by a caller that has already decided this report is new.
   latchJob?: string;
 }
@@ -317,8 +299,8 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
   const at = timestamp();
   const runs = recordRun(report.job, cause, { at, output: report.output });
 
-  const lookup = findOpenTodo(markerQuery(marker));
-  const standing = lookup.readable ? lookup.todo : undefined;
+  const lookup = await findOpenTodos(marker);
+  const standing = lookup.readable ? lookup.todos[0] : undefined;
   if (standing) {
     markFiled(report.job, cause);
     // A refused append leaves the standing to-do alone. It already names this
@@ -331,7 +313,7 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
         : `${report.job} still failing - the to-do already standing could not be appended to`,
     );
     // The latch follows the to-do it can see, so a later night that cannot read
-    // the store holds the same answer instead of filing what it is blind to.
+    // Things holds the same answer instead of filing what it is blind to.
     if (latchJob) {
       writeLatch(latchJob, latchValue(cause));
     }
@@ -359,7 +341,7 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
   // The new to-do counts from its own first run. Everything the finished one
   // carried stays in the archive, where it is history rather than this to-do's.
   resetRuns(report.job, cause);
-  const notes = await buildNotes({
+  const notes = buildNotes({
     machine,
     time: at,
     revision: report.revision,
@@ -373,10 +355,10 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
   });
 
   const title = todoTitle(report.title, machine, FIRST_RUN);
-  const filed = await addTodo({ title, notes, when: LANDING, tags: TAG });
+  const filed = await addTodo({ title, notes, when: LANDING, tags: [TAG] });
   if (filed !== 0) {
     // Nothing was filed, so the latch goes back where it was. A later night that
-    // cannot read the store would otherwise read it as a to-do standing and
+    // cannot read Things would otherwise read it as a to-do standing and
     // leave this failure unreported for good.
     if (latchJob) {
       writeLatch(latchJob, priorLatch);
@@ -389,9 +371,9 @@ async function file({ report, cause, causeLine, latchJob }: Filing): Promise<num
   return 0;
 }
 
-// Whether a to-do should be filed, with the latch moved either way. A store read
-// with nothing standing means the to-do was completed, so the cause returning is
-// news whatever the latch says. A store that could not be read leaves the latch
+// Whether a to-do should be filed, with the latch moved either way. Things
+// holding nothing for it means the to-do was completed, so the cause returning is
+// news whatever the latch says. Things that could not be read leaves the latch
 // as the whole answer.
 function filesAgainst(job: string, cause: string, finished: boolean, prior: string): boolean {
   const latch = latchValue(cause);
@@ -401,7 +383,7 @@ function filesAgainst(job: string, cause: string, finished: boolean, prior: stri
 }
 
 async function appendRun(
-  standing: { id: string; notesLength: number },
+  standing: Todo,
   from: { report: FailureReport; machine: string },
   run: { at: string; runs: number; cause: string },
 ): Promise<boolean> {
@@ -409,11 +391,11 @@ async function appendRun(
     run.runs,
     run.at,
     from.report.output,
-    THINGS_NOTES_LIMIT - standing.notesLength,
+    THINGS_NOTES_LIMIT - standing.notes.length,
   );
 
-  // Claimed rather than tested against the threshold for equality. A night the
-  // store could not be read records its run without appending, so the count
+  // Claimed rather than tested against the threshold for equality. A night Things
+  // could not be read records its run without appending, so the count
   // steps over the threshold instead of landing on it.
   const escalating = run.runs >= ESCALATE_AFTER && claimEscalation(from.report.job, run.cause);
 
@@ -421,7 +403,7 @@ async function appendRun(
     id: standing.id,
     appendNotes: block,
     title: todoTitle(from.report.title, from.machine, run.runs),
-    when: escalating ? "today" : undefined,
+    moveToToday: escalating,
   });
 
   // The update that would have carried the move to Today failed, so the claim

@@ -15,6 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { writeStub } from "#harness";
+import { thingsStub, thingsWrites } from "#harness/things";
+import type { ThingsWrite } from "#harness/things";
 import { skipMessage } from "#jobs/sync-gate";
 import {
   credentialFindings,
@@ -144,7 +146,7 @@ let sandbox: string;
 let stubs: string;
 let home: string;
 let state: string;
-let opened: string;
+let filed: string;
 
 function writeExecutable(path: string, body: string): void {
   writeFileSync(path, body);
@@ -191,7 +193,6 @@ function runUpgrade(options: { path?: string; args?: string[]; env?: Record<stri
       PATH: options.path ?? stubs,
       DOTFILES_HOME: home,
       XDG_STATE_HOME: state,
-      THINGS_DATABASE: join(sandbox, "things.sqlite"),
       ...options.env,
     },
     stdin: "ignore",
@@ -205,23 +206,12 @@ function runUpgrade(options: { path?: string; args?: string[]; env?: Record<stri
   } satisfies Run;
 }
 
-// report_failure files the to-do by handing a things:/// URL to `open`. The stub
-// records it rather than launching Things.
-function filedTodos(): string[] {
-  try {
-    return readFileSync(opened, "utf8")
-      .split("\n")
-      .filter((line) => line.includes("things:///add"));
-  } catch {
-    return [];
-  }
+function filedTodos(): ThingsWrite[] {
+  return thingsWrites(filed).filter((write) => write.operation !== "update");
 }
 
-// URL.searchParams would read a `+` in a cask token as a space, and Homebrew
-// allows one.
-function field(url: string, name: string): string {
-  const match = url.match(new RegExp(`[?&]${name}=([^&]*)`));
-  return match ? decodeURIComponent(match[1]) : "";
+function field(todo: ThingsWrite, name: "title" | "notes"): string {
+  return todo.attributes[name] ?? "";
 }
 
 function latch(job: string): string {
@@ -237,7 +227,7 @@ beforeEach(() => {
   stubs = join(sandbox, "stub");
   home = join(sandbox, "dotfiles");
   state = join(sandbox, "state");
-  opened = join(sandbox, "opened");
+  filed = join(sandbox, "filed");
   mkdirSync(stubs);
   mkdirSync(join(home, "bin"), { recursive: true });
   mkdirSync(join(home, "scripts"), { recursive: true });
@@ -250,7 +240,7 @@ beforeEach(() => {
   stub("gum", GUM_STUB);
   // The only shared stub naming its sandbox, so the only one whose content is
   // new to the exec check every time. The launcher keeps that content constant.
-  writeStub(join(stubs, "open"), `printf '%s\\n' "$2" >> '${opened}'`);
+  writeStub(join(stubs, "things"), thingsStub(filed));
   stub("osascript", "#!/bin/sh\nexit 0\n");
   // Unstubbed, `mise run` here runs this machine's own topic updates.
   stub("mise", "#!/bin/sh\nexit 0\n");
@@ -405,8 +395,7 @@ describe("the sync step", () => {
     expect(latch("dotfiles-sync")).toBe("ok\n");
   });
 
-  // A failure ends at the end of its log, and Things drops a note past 10,000
-  // characters from the tail, which is the wrong end to lose.
+  // A failure ends at the end of its log, so that is the end to keep.
   test("carries the end of a long log and none of the escapes in it", () => {
     const lines = Array.from({ length: 153 }, (_, index) => `${ESC}[32mstep ${index + 1}${ESC}[0m`);
     syncStub(`#!/bin/sh\ncat <<'LOG' >&2\n${lines.join("\n")}\nLOG\nexit 1\n`);
@@ -836,7 +825,7 @@ describe("the run as a whole", () => {
   // back, since nothing was filed for it to stand for.
   test("carries the status of a refused sync filing", () => {
     syncStub("#!/bin/sh\nexit 1\n");
-    stub("open", "#!/bin/sh\nexit 7\n");
+    stub("things", "#!/bin/sh\nexit 7\n");
 
     const run = runUpgrade();
     expect(run.status).toBe(7);
@@ -845,7 +834,7 @@ describe("the run as a whole", () => {
 
   test("stops a drift filing that is refused before clearing the upgrade latch", () => {
     driftStub("#!/bin/sh\necho \"brew 'cmake'\"\n");
-    stub("open", "#!/bin/sh\nexit 7\n");
+    stub("things", "#!/bin/sh\nexit 7\n");
 
     const run = runUpgrade();
     expect(run.status).toBe(7);
