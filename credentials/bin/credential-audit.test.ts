@@ -89,6 +89,11 @@ describe("reporting", () => {
       contents: JSON.stringify({ v: 1, alg: "aes-256-gcm", iv: "x", tag: "x", ciphertext: "x" }),
     },
     {
+      name: "a bridge config that leaves the pairing to the keychain",
+      path: "home/.config/plannotator-bridge/config.json",
+      contents: "{}\n",
+    },
+    {
       name: "a gh config that keeps its token in the keychain",
       path: "home/.config/gh/hosts.yml",
       contents: "github.com:\n    git_protocol: ssh\n    user: someone\n",
@@ -128,6 +133,12 @@ describe("reporting", () => {
       path: "home/.config/anthropic/credentials/default.json",
       contents: JSON.stringify({ version: "1.0", access_token: "xxx", expires_at: 0, refresh_token: "xxx" }),
       subject: "~/.config/anthropic/credentials/default.json",
+    },
+    {
+      name: "a bridge config carrying a pairing string",
+      path: "home/.config/plannotator-bridge/config.json",
+      contents: JSON.stringify({ pairing: "plannotator-pairing-2.xxx" }),
+      subject: "~/.config/plannotator-bridge/config.json",
     },
     {
       name: "a token scoped to a registry naming a port",

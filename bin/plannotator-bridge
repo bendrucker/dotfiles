@@ -1,0 +1,61 @@
+#!/usr/bin/env bun
+//
+// Bridges decisions from Claude cloud sessions and project threads into the
+// Plannotator Inbox, and wakes the asking session with the person's answer.
+//
+//   plannotator-bridge pair    store a cloud-agent pairing in the keychain
+//   plannotator-bridge mcp     the stdio MCP server tailgate spawns
+//   plannotator-bridge watch   the launchd watcher that wakes sessions
+
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { call, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, Whoami } from "#plannotator-bridge/inbox";
+import { serve } from "#plannotator-bridge/mcp";
+import { Store } from "#plannotator-bridge/store";
+import { defaultDeps, watch } from "#plannotator-bridge/watch";
+
+export function configPath(env = process.env): string {
+  return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config"), "plannotator-bridge", "config.json");
+}
+
+async function pair(): Promise<number> {
+  console.log("Paste the pairing string from Plannotator Settings, Cloud agents, New pairing (preset Other).");
+  // The value is read at the prompt, so it never appears in argv or shell history.
+  const stored = Bun.spawnSync(["security", "add-generic-password", "-U", "-s", KEYCHAIN_SERVICE, "-a", KEYCHAIN_ACCOUNT, "-w"], {
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if (stored.exitCode !== 0) {
+    return 1;
+  }
+  const me = await call("whoami", {}, Whoami);
+  const path = configPath();
+  if (!existsSync(path)) {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, "{}\n");
+  }
+  console.log(`Paired as ${me.name}. Run scripts/install to load the watcher.`);
+  return 0;
+}
+
+export async function main(argv = process.argv.slice(2)): Promise<number> {
+  const [command] = argv;
+  if (command === "pair") {
+    return pair();
+  }
+  if (command === "mcp") {
+    await serve(new Store());
+    return 0;
+  }
+  if (command === "watch") {
+    return watch(defaultDeps(new Store()));
+  }
+  console.error("usage: plannotator-bridge pair|mcp|watch");
+  return 2;
+}
+
+if (import.meta.main) {
+  process.exit(await main());
+}

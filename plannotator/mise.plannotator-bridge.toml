@@ -1,0 +1,15 @@
+# Wakes a Claude cloud session or project thread with what the person wrote in
+# reply to a question it asked through the bridge's MCP server, which tailgate
+# serves. Loads only where mise/miserc.toml.tera finds the config that
+# `plannotator-bridge pair` writes, since the watcher exits without a pairing.
+#
+# A restart loses no answers, because the database keeps each thread's cursor.
+[bootstrap.macos.launchd.agents.plannotator-bridge]
+program = "/bin/zsh"
+args = ["-c", 'export PATH="$HOME/.local/bin:$PATH"; exec "$HOME/.dotfiles/bin/plannotator-bridge" watch']
+run_at_load = true
+keep_alive = true
+throttle_interval = 60
+stdout_path = "~/Library/Logs/plannotator-bridge.log"
+stderr_path = "~/Library/Logs/plannotator-bridge.log"
+environment = { PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
